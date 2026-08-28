@@ -1,0 +1,142 @@
+:root {
+  /* Brand Palette (§1) */
+  --atlas-navy: #14213D;
+  --atlas-navy-dark: #0B1323;
+  --atlas-navy-light: #1E3159;
+  --atlas-yellow: #FCA311;
+  --atlas-yellow-hover: #E5920B;
+  --atlas-yellow-light: #FFF5E6;
+  --atlas-black: #000000;
+  --atlas-grey: #E2E8F0;
+  --atlas-grey-light: #F1F5F9;
+  --atlas-white: #FFFFFF;
+
+  /* Native control rendering (date pickers, selects, scrollbars) */
+  color-scheme: light;
+
+  /* Semantic Workspace Layout Tokens */
+  --atlas-card-bg: #FFFFFF;
+  --atlas-bg: #F8FAFC;
+  --atlas-surface-muted: #F1F5F9;
+  --atlas-sidebar-bg: #14213D;
+  --atlas-sidebar-border: rgba(255, 255, 255, 0.08);
+  --atlas-topbar-bg: #FFFFFF;
+  --atlas-text-primary: #0F172A;
+  --atlas-text-secondary: #64748B;
+  --atlas-text-muted: #94A3B8;
+  --atlas-text-body: #334155;
+  --atlas-text-body-muted: #475569;
+  --atlas-border: #E2E8F0;
+  --atlas-auth-bg: #FFFFFF;
+
+  /* Text placed on solid status-color fills */
+  --on-status-text: #FFFFFF;
+
+  /* Semantic Status */
+  --status-active: #10B981;
+  --status-active-bg: #ECFDF5;
+  --status-warning: #F59E0B;
+  --status-warning-bg: #FFFBEB;
+  --status-danger: #EF4444;
+  --status-danger-bg: #FEF2F2;
+  --status-info: #3B82F6;
+  --status-info-bg: #EFF6FF;
+
+  /* Strong status text (readable on tinted surfaces in both themes) */
+  --atlas-success-strong: #059669;
+  --atlas-warning-strong: #B45309;
+  --atlas-danger-strong: #DC2626;
+  --atlas-info-strong: #1E40AF;
+  --atlas-success-badge-text: #065F46;
+  --atlas-danger-badge-text: #991B1B;
+
+  /* Typography */
+  --font-ui: 'League Spartan', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-editorial: 'Libre Baskerville', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+
+  /* Shadows & Elevation (§2.4) */
+  --shadow-sm: 0 1px 2px 0 rgba(20, 33, 61, 0.05);
+  --shadow-md: 0 4px 12px -2px rgba(20, 33, 61, 0.08), 0 2px 6px -1px rgba(20, 33, 61, 0.04);
+  --shadow-lg: 0 12px 28px -4px rgba(20, 33, 61, 0.12), 0 4px 10px -2px rgba(20, 33, 61, 0.06);
+  --shadow-glass: 0 20px 40px -12px rgba(20, 33, 61, 0.25);
+
+  /* Glassmorphism (§2.2) */
+  --glass-bg: rgba(255, 255, 255, 0.88);
+  --glass-border: 1px solid rgba(20, 33, 61, 0.12);
+  --glass-blur: blur(16px);
+
+  /* Transitions */
+  --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-smooth: 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  
+  /* Radii */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-pill: 9999px;
+}
+
+[data-theme="dark"] {
+  /* Native control rendering */
+  color-scheme: dark;
+
+  /* Dark Theme Palette Tokens */
+  --atlas-navy: #F8FAFC;
+  --atlas-navy-dark: #0B1323;
+  --atlas-navy-light: #1E293B;
+  --atlas-yellow: #FCA311;
+  --atlas-yellow-hover: #E5920B;
+  --atlas-yellow-light: rgba(252, 163, 17, 0.15);
+  --atlas-black: #FFFFFF;
+  --atlas-grey: #334155;
+  --atlas-grey-light: #1E293B;
+  --atlas-white: #1E293B;
+
+  /* Semantic Workspace Layout Tokens (Dark) */
+  --atlas-card-bg: #14213D;
+  --atlas-bg: #0B1120;
+  --atlas-surface-muted: #1E2E4A;
+  --atlas-sidebar-bg: #0B1323;
+  --atlas-sidebar-border: rgba(255, 255, 255, 0.06);
+  --atlas-topbar-bg: #0E1626;
+  --atlas-text-primary: #F8FAFC;
+  --atlas-text-secondary: #94A3B8;
+  --atlas-text-muted: #7C8DB0;
+  --atlas-text-body: #CBD5E1;
+  --atlas-text-body-muted: #A9BAD1;
+  --atlas-border: #24355A;
+  --atlas-auth-bg: #0B1120;
+
+  /* Text placed on solid status-color fills */
+  --on-status-text: #14213D;
+
+  /* Semantic Status Dark */
+  --status-active: #34D399;
+  --status-active-bg: rgba(16, 185, 129, 0.18);
+  --status-warning: #FBBF24;
+  --status-warning-bg: rgba(245, 158, 11, 0.18);
+  --status-danger: #F87171;
+  --status-danger-bg: rgba(239, 68, 68, 0.18);
+  --status-info: #60A5FA;
+  --status-info-bg: rgba(59, 130, 246, 0.18);
+
+  /* Strong status text (dark) */
+  --atlas-success-strong: #34D399;
+  --atlas-warning-strong: #FBBF24;
+  --atlas-danger-strong: #F87171;
+  --atlas-info-strong: #93C5FD;
+  --atlas-success-badge-text: #6EE7B7;
+  --atlas-danger-badge-text: #FCA5A5;
+
+  /* Shadows Dark */
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 12px -2px rgba(0, 0, 0, 0.5), 0 2px 6px -1px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 12px 28px -4px rgba(0, 0, 0, 0.6), 0 4px 10px -2px rgba(0, 0, 0, 0.4);
+  --shadow-glass: 0 20px 40px -12px rgba(0, 0, 0, 0.8);
+
+  /* Glassmorphism Dark */
+  --glass-bg: rgba(20, 33, 61, 0.85);
+  --glass-border: 1px solid rgba(255, 255, 255, 0.12);
+}

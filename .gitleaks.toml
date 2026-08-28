@@ -1,0 +1,39 @@
+# Gitleaks Configuration for Atlas Workspace (§₹0 Cost Rule)
+
+title = "Atlas Gitleaks Config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Global allowlist for public keys and non-sensitive identifiers"
+regexes = [
+  '''(?i)eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+''', # Supabase public anon key
+  '''(?i)placeholder-anon-key''',
+  '''(?i)your-anon-key-here''',
+  '''(?i)https://[a-zA-Z0-9_-]+\.supabase\.co'''
+]
+paths = [
+  '''\.env\.example''',
+  '''package-lock\.json''',
+  '''dist/.*''',
+  '''node_modules/.*'''
+]
+
+[[rules]]
+id = "supabase-service-role-key"
+description = "Supabase Service Role Key (Forbidden in frontend code)"
+regex = '''(?i)eyJ[a-zA-Z0-9_-]+\.eyJ[a-zA-Z0-9_-]*"role"\s*:\s*"service_role"[a-zA-Z0-9_-]*\.[a-zA-Z0-9_-]+'''
+tags = ["supabase", "security", "high"]
+
+[[rules]]
+id = "google-oauth-client-secret"
+description = "Google OAuth Client Secret"
+regex = '''(?i)GOCSPX-[a-zA-Z0-9_-]{28}'''
+tags = ["google", "oauth", "high"]
+
+[[rules]]
+id = "generic-private-key"
+description = "Generic Private Key Block"
+regex = '''-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----'''
+tags = ["key", "high"]

@@ -1,0 +1,39 @@
+name: Atlas CI / CD Quality Gate
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  quality-gate:
+    name: Security Scan, Lint, Typecheck & Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Secret Scanning (Local & Gitleaks)
+        run: node scripts/check-secrets.js
+
+      - name: Code Quality & Lint Check
+        run: npm run lint
+
+      - name: TypeScript Typecheck & Build Bundle
+        run: npm run build
+
+      - name: Run Unit & Service Test Suites
+        run: npm run test:unit

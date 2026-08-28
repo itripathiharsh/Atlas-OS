@@ -1,0 +1,891 @@
+@import './tokens.css';
+
+/* Base Reset */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  height: 100%;
+  font-family: var(--font-sans);
+  background-color: var(--atlas-bg);
+  color: var(--atlas-navy);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#root {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Typography Base */
+h1, h2, h3, h4, h5, h6, .font-ui {
+  font-family: var(--font-ui);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--atlas-navy);
+}
+
+.font-editorial {
+  font-family: var(--font-editorial);
+  line-height: 1.7;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+  font-size: inherit;
+}
+
+/* Layout Shell */
+.app-container {
+  display: flex;
+  min-height: 100vh;
+  width: 100%;
+  background-color: var(--atlas-bg);
+}
+
+/* Sidebar (§3) */
+.sidebar {
+  width: 260px;
+  background-color: var(--atlas-sidebar-bg, #14213D);
+  color: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  border-right: 1px solid var(--atlas-sidebar-border, rgba(255, 255, 255, 0.08));
+  transition: width var(--transition-smooth);
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  z-index: 40;
+}
+
+.sidebar.collapsed {
+  width: 72px;
+}
+
+.sidebar-header {
+  padding: 20px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--atlas-sidebar-border, rgba(255, 255, 255, 0.08));
+}
+
+.brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand-logo-mark {
+  width: 32px;
+  height: 32px;
+  background: #14213D;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15);
+}
+
+.brand-wordmark {
+  font-family: var(--font-ui);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--atlas-white);
+}
+
+.brand-badge {
+  font-family: var(--font-ui);
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: rgba(252, 163, 17, 0.2);
+  color: var(--atlas-yellow);
+  padding: 2px 6px;
+  border-radius: 4px;
+  letter-spacing: 0.08em;
+}
+
+.sidebar-nav {
+  padding: 16px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+.nav-section-title {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.4);
+  padding: 12px 10px 4px;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 13.5px;
+  font-weight: 500;
+  transition: all var(--transition-fast);
+  position: relative;
+  cursor: pointer;
+}
+
+.nav-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--atlas-white);
+}
+
+.nav-item.active {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--atlas-white);
+  font-weight: 600;
+}
+
+.nav-item.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  background-color: var(--atlas-yellow);
+  border-radius: 0 3px 3px 0;
+}
+
+.nav-badge {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--atlas-yellow);
+  color: var(--atlas-navy);
+}
+
+.sidebar-footer {
+  padding: 14px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.15);
+}
+
+.user-profile-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.user-profile-bar:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.avatar-wrapper {
+  position: relative;
+}
+
+.avatar-img {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+}
+
+.status-dot {
+  width: 9px;
+  height: 9px;
+  background-color: var(--status-active);
+  border: 2px solid var(--atlas-navy);
+  border-radius: 50%;
+  position: absolute;
+  bottom: -1px;
+  right: -1px;
+}
+
+/* Main Content Workspace */
+.main-wrapper {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-x: hidden;
+}
+
+/* Top App Bar */
+.topbar {
+  height: 60px;
+  background-color: var(--atlas-topbar-bg, #FFFFFF);
+  border-bottom: 1px solid var(--atlas-border, #E2E8F0);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 28px;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--atlas-text-secondary);
+  font-weight: 500;
+}
+
+.breadcrumb-active {
+  color: var(--atlas-navy);
+  font-weight: 700;
+}
+
+.topbar-search-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  background: var(--atlas-surface-muted);
+  border: 1px solid var(--atlas-grey);
+  border-radius: var(--radius-md);
+  color: var(--atlas-text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.topbar-search-btn:hover {
+  border-color: var(--atlas-navy);
+  color: var(--atlas-navy);
+  background: var(--atlas-white);
+}
+
+.kbd-badge {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--atlas-white);
+  border: 1px solid var(--atlas-border);
+  color: var(--atlas-text-body-muted);
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Hero Briefing Band (Deep Navy Dark Anchor §2.6) */
+.hero-band {
+  background: linear-gradient(135deg, #14213D 0%, #0B1323 100%);
+  color: #FFFFFF;
+  padding: 28px 36px;
+  position: relative;
+  overflow: hidden;
+  border-bottom: 2px solid var(--atlas-yellow);
+}
+
+.hero-band::after {
+  content: '';
+  position: absolute;
+  top: -50%;
+  right: -10%;
+  width: 400px;
+  height: 400px;
+  background: radial-gradient(circle, rgba(252, 163, 17, 0.12) 0%, rgba(20, 33, 61, 0) 70%);
+  pointer-events: none;
+}
+
+.hero-title {
+  font-size: 26px;
+  font-weight: 700;
+  color: #FFFFFF !important;
+  margin-bottom: 6px;
+}
+
+.hero-subtitle {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.85) !important;
+}
+
+/* Content Container */
+.page-container {
+  padding: 28px 36px;
+  max-width: 1440px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+/* UI Cards */
+.atlas-card {
+  background-color: var(--atlas-white);
+  border: 1px solid var(--atlas-grey);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  transition: all var(--transition-fast);
+}
+
+.atlas-card:hover {
+  box-shadow: var(--shadow-md);
+}
+
+.card-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--atlas-grey-light);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.card-body {
+  padding: 20px;
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: var(--radius-md);
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  border: 1px solid transparent;
+  outline: none;
+}
+
+.btn-primary {
+  background-color: var(--atlas-yellow);
+  color: var(--atlas-navy);
+  border-color: var(--atlas-yellow);
+}
+
+.btn-primary:hover {
+  background-color: var(--atlas-yellow-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(252, 163, 17, 0.3);
+}
+
+.btn-secondary {
+  background-color: var(--atlas-navy);
+  color: var(--atlas-white);
+}
+
+.btn-secondary:hover {
+  background-color: var(--atlas-navy-light);
+  transform: translateY(-1px);
+}
+
+.btn-outline {
+  background-color: transparent;
+  border-color: var(--atlas-grey);
+  color: var(--atlas-navy);
+}
+
+.btn-outline:hover {
+  background-color: var(--atlas-surface-muted);
+  border-color: var(--atlas-navy);
+}
+
+.btn-ghost {
+  background-color: transparent;
+  color: var(--atlas-text-secondary);
+}
+
+.btn-ghost:hover {
+  background-color: var(--atlas-surface-muted);
+  color: var(--atlas-navy);
+}
+
+.btn-sm {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+/* Badges & Tags */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.badge-yellow {
+  background: var(--atlas-yellow-light);
+  color: var(--atlas-warning-strong);
+  border: 1px solid rgba(252, 163, 17, 0.3);
+}
+
+.badge-navy {
+  background: rgba(20, 33, 61, 0.08);
+  color: var(--atlas-navy);
+  border: 1px solid rgba(20, 33, 61, 0.15);
+}
+
+.badge-success {
+  background: var(--status-active-bg);
+  color: var(--atlas-success-badge-text); border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.badge-danger {
+  background: var(--status-danger-bg);
+  color: var(--atlas-danger-badge-text); border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+/* Progress Bars */
+.progress-bar-container {
+  width: 100%;
+  height: 6px;
+  background-color: var(--atlas-grey-light);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background-color: var(--atlas-yellow);
+  border-radius: var(--radius-pill);
+  transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Decision Cards (§11 & §28) */
+.decision-card {
+  border-left: 4px solid var(--atlas-yellow);
+  background: var(--atlas-white);
+  padding: 16px 20px;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  box-shadow: var(--shadow-sm);
+  border-top: 1px solid var(--atlas-grey);
+  border-right: 1px solid var(--atlas-grey);
+  border-bottom: 1px solid var(--atlas-grey);
+  margin-bottom: 14px;
+}
+
+.decision-badge {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 800;
+  background: var(--atlas-navy);
+  color: var(--atlas-yellow);
+  padding: 2px 8px;
+  border-radius: 4px;
+  display: inline-block;
+  margin-bottom: 6px;
+}
+
+/* Restrained Glassmorphism Overlays (§2.2) */
+.glass-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 33, 61, 0.45);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  z-index: 100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 80px;
+  animation: fadeIn 150ms ease-out;
+}
+
+.glass-modal {
+  background: var(--glass-bg);
+  border: var(--glass-border);
+  box-shadow: var(--shadow-glass);
+  border-radius: var(--radius-xl);
+  width: 100%;
+  max-width: 680px;
+  overflow: hidden;
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}
+
+/* Tables */
+.atlas-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.atlas-table th {
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--atlas-text-secondary);
+  background: var(--atlas-surface-muted);
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--atlas-grey);
+}
+
+.atlas-table td {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--atlas-grey-light);
+  font-size: 13.5px;
+}
+
+.atlas-table tr:hover td {
+  background-color: rgba(248, 249, 250, 0.8);
+}
+
+/* Partnership CRM pipeline cards */
+.partner-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  background-color: var(--atlas-white);
+  border: 1px solid var(--atlas-grey);
+  border-radius: 10px;
+  cursor: pointer;
+  min-height: 128px;
+  height: 100%;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.partner-card:hover {
+  border-color: var(--atlas-navy);
+  box-shadow: 0 6px 16px rgba(20, 33, 61, 0.10);
+  transform: translateY(-1px);
+}
+
+.partner-card:focus-visible {
+  outline: 2px solid var(--atlas-navy);
+  outline-offset: 2px;
+}
+
+/* Priority indicator (partnership_priority) */
+.priority-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 999px;
+  line-height: 1;
+}
+
+.priority-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.priority-high {
+  background: rgba(220, 38, 38, 0.10);
+  color: var(--atlas-danger-strong);
+}
+
+.priority-medium {
+  background: rgba(252, 163, 17, 0.18);
+  color: var(--atlas-warning-strong);
+}
+
+.priority-low {
+  background: var(--atlas-surface-muted);
+  color: var(--atlas-text-secondary);
+}
+
+/* Floating AI Assistant Drawer */
+.ai-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 440px;
+  height: 100vh;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(20px);
+  border-left: 1px solid var(--atlas-grey);
+  box-shadow: -10px 0 30px rgba(20, 33, 61, 0.12);
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  animation: slideInRight 220ms var(--transition-smooth);
+}
+
+/* Animations */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slideInRight {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+/* Responsive Breakpoints (§25) */
+@media (max-width: 1024px) {
+  .page-container {
+    padding: 20px;
+  }
+}
+
+@media (max-width: 768px) {
+  .sidebar {
+    position: fixed;
+    left: -260px;
+    top: 0;
+    bottom: 0;
+  }
+  .sidebar.mobile-open {
+    left: 0;
+  }
+  .page-container {
+    padding: 16px;
+  }
+  .hero-band {
+    padding: 20px 16px;
+  }
+}
+
+/* =========================================================================
+   Kanban Board (shared by My Work workspace)
+   Layout-neutral styling: keeps the existing stacking flow, adds
+   theme-aware surfaces so cards/columns are distinguishable in both modes.
+   ========================================================================= */
+.kanban-board {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.kanban-column {
+  background: var(--atlas-bg);
+  border: 1px solid var(--atlas-grey);
+  border-radius: var(--radius-lg);
+  padding: 12px;
+}
+
+.kanban-column-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--atlas-text-secondary);
+  padding: 2px 4px 10px;
+}
+
+.kanban-cards-container {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.kanban-card {
+  background: var(--atlas-white);
+  border: 1px solid var(--atlas-grey);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow var(--transition-fast), transform var(--transition-fast);
+}
+
+.kanban-card:hover {
+  box-shadow: var(--shadow-md);
+}
+
+/* Status-dot ring must match the always-dark sidebar, not the themed navy */
+.status-dot {
+  border-color: var(--atlas-sidebar-bg);
+}
+
+/* Native select popup options */
+select option,
+select optgroup {
+  background-color: var(--atlas-white);
+  color: var(--atlas-text-primary);
+}
+
+/* Focus visibility for form controls (both themes) */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--atlas-yellow);
+  outline-offset: 1px;
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--atlas-text-muted);
+  opacity: 1;
+}
+
+/* =========================================================================
+   Dark Mode Theme Support
+   ========================================================================= */
+[data-theme="dark"] .topbar {
+  background-color: var(--atlas-card-bg);
+  border-bottom: 1px solid var(--atlas-border);
+}
+
+[data-theme="dark"] .breadcrumbs {
+  color: var(--atlas-text-secondary);
+}
+
+[data-theme="dark"] .atlas-card {
+  background-color: var(--atlas-card-bg);
+  border: 1px solid var(--atlas-border);
+  color: var(--atlas-navy);
+}
+
+[data-theme="dark"] .badge-navy {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: var(--atlas-border);
+}
+
+[data-theme="dark"] .atlas-table tr:hover td {
+  background-color: rgba(255, 255, 255, 0.04);
+}
+
+[data-theme="dark"] select option,
+[data-theme="dark"] select optgroup {
+  background-color: var(--atlas-card-bg);
+  color: var(--atlas-navy);
+}
+
+[data-theme="dark"] .kanban-column {
+  background: rgba(255, 255, 255, 0.025);
+  border-color: var(--atlas-border);
+}
+
+[data-theme="dark"] .kanban-card {
+  background: var(--atlas-card-bg);
+  border-color: var(--atlas-border);
+}
+
+[data-theme="dark"] .glass-overlay {
+  background: rgba(4, 8, 18, 0.65);
+}
+
+[data-theme="dark"] .partner-card:hover {
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme="dark"] ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+[data-theme="dark"] ::-webkit-scrollbar-thumb {
+  background: #2A3B5E;
+  border-radius: var(--radius-pill);
+}
+
+[data-theme="dark"] ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+[data-theme="dark"] .ai-drawer {
+  background: rgba(15, 23, 42, 0.95);
+  border-left: 1px solid var(--atlas-border);
+  color: var(--atlas-navy);
+}
+
+[data-theme="dark"] input,
+[data-theme="dark"] select,
+[data-theme="dark"] textarea {
+  background-color: var(--atlas-bg);
+  color: var(--atlas-navy);
+  border-color: var(--atlas-border);
+}
+
+[data-theme="dark"] .btn-outline {
+  border-color: var(--atlas-border);
+  color: var(--atlas-navy);
+}
+
+[data-theme="dark"] .btn-outline:hover {
+  background-color: var(--atlas-surface-muted);
+}
+
+[data-theme="dark"] .kbd-badge {
+  background: var(--atlas-surface-muted);
+  border-color: var(--atlas-border);
+  color: var(--atlas-navy);
+}
+
+/* Print Stylesheet for Executive PDF Exports */
+@media print {
+  body {
+    background: #FFF !important;
+    color: #000 !important;
+  }
+  .sidebar, .topbar, .no-print, button, .ai-drawer {
+    display: none !important;
+  }
+  .app-container, .main-wrapper, .page-container {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #FFF !important;
+  }
+  .atlas-card {
+    box-shadow: none !important;
+    border: 1px solid #CBD5E1 !important;
+    break-inside: avoid;
+    margin-bottom: 16px !important;
+    background: #FFF !important;
+    color: #000 !important;
+  }
+}
+
