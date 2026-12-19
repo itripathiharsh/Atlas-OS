@@ -110,6 +110,13 @@ export const filesService = {
     if (file.size > MAX_FILE_SIZE) {
       return { error: `File too large: ${Math.round(file.size/1024/1024)}MB exceeds ${MAX_FILE_SIZE/1024/1024}MB limit` };
     }
+    const mime = (file.type || '').toLowerCase();
+    const isAllowedMime = !mime || ALLOWED_MIME_PREFIXES.some((prefix) => mime.startsWith(prefix)) ||
+      mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+      mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    if (!isAllowedMime) {
+      return { error: `Unsupported file type: ${file.type}` };
+    }
 
     if (projectId) {
       const { data: proj, error: projErr } = await supabase.from('projects').select('id').eq('id', projectId).maybeSingle();
@@ -117,7 +124,10 @@ export const filesService = {
       if (!proj) return { error: 'Project not found or not accessible' };
     }
 
-    const path = `uploads/${user.id}/${Date.now()}_${file.name.replace(/\s+/g, '_')}`;
+    // Tenant-prefix storage path so restrictive Storage RLS enforces multi-tenant isolation
+    const { data: profileRow } = await supabase.from('profiles').select('organisation_id').eq('id', user.id).maybeSingle();
+    const orgPrefix = (profileRow as any)?.organisation_id || '00000000-0000-4000-8000-000000000001';
+    const path = `${orgPrefix}/${user.id}/${Date.now()}_${file.name.replace(/\s+/g, '_')}`;
 
     const { error: storageErr } = await supabase.storage.from('atlas-files').upload(path, file, {
       cacheControl: '3600',

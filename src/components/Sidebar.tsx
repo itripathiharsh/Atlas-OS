@@ -32,6 +32,8 @@ import {
   X,
   ChevronDown,
   Inbox,
+  Receipt,
+  FileText,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -159,6 +161,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       ? [{ label: 'My Team', icon: Users, path: '/my-team' }]
       : []),
     { label: 'Payroll', icon: Wallet, path: '/payroll' },
+    { label: 'Expenses', icon: Receipt, path: '/expenses' },
+    { label: 'Documents', icon: FileText, path: '/documents' },
     { label: 'Performance', icon: Target, path: '/performance' },
     { label: 'Hiring & Assets', icon: Briefcase, path: '/talent' },
     { label: 'Organisation', icon: Building2, path: '/organisation' },
@@ -179,6 +183,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const systemNav: NavItemDef[] = [
     ...(accessControlService.canAccessRoute(user, 'insights')
       ? [{ label: 'Insights', icon: BarChart3, path: '/insights' }]
+      : []),
+    ...(accessControlService.canAccessRoute(user, 'insights') || accessControlService.isHR(user)
+      ? [{ label: 'Reports', icon: FileText, path: '/reports' }]
       : []),
     {
       label: 'Notifications',

@@ -6,6 +6,9 @@ import { accessControlService } from '../services/accessControlService';
 import { AtlasDialog } from '../components/AtlasDialog';
 import { CountUp } from '../components/motion';
 import { financialYear, formatINR, formatINRCompact } from '../lib/indiaLocale';
+import { PayrollEnginePanel } from '../components/payroll/PayrollEnginePanel';
+import { buildSimplePdfBlob, triggerDownload } from '../services/payrollEngineService';
+import { organisationService, Organisation } from '../services/organisationService';
 
 interface PayrollScreenProps {
   navigate: (path: string) => void;
@@ -70,6 +73,11 @@ export const PayrollScreen: React.FC<PayrollScreenProps> = () => {
   const [disbursing, setDisbursing] = useState<string | null>(null);
   const [payError, setPayError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [orgInfo, setOrgInfo] = useState<Organisation | null>(null);
+
+  useEffect(() => {
+    organisationService.getCurrentOrganisation().then(setOrgInfo).catch(() => {});
+  }, []);
 
   const canManagePayroll = accessControlService.isHR(user) || accessControlService.isCEO(user);
 
@@ -454,6 +462,7 @@ export const PayrollScreen: React.FC<PayrollScreenProps> = () => {
             </div>
           )}
         </div>
+        {canManagePayroll && <PayrollEnginePanel onCalculated={loadData} />}
       </div>
 
       {/* Payslip document */}
@@ -461,7 +470,7 @@ export const PayrollScreen: React.FC<PayrollScreenProps> = () => {
         isOpen={Boolean(selectedSlip)}
         onClose={() => setSelectedSlip(null)}
         title={selectedSlip ? `Payslip · ${selectedSlip.period}` : 'Payslip'}
-        subtitle="Atlas Technologies Pvt. Ltd. · Indiranagar, Bengaluru 560038"
+        subtitle={orgInfo ? `${orgInfo.name}${orgInfo.address ? ` · ${orgInfo.address}` : ''}` : 'Organisation Payslip'}
         maxWidth={620}
       >
         {selectedSlip &&
@@ -529,6 +538,32 @@ export const PayrollScreen: React.FC<PayrollScreenProps> = () => {
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                   <button type="button" className="btn btn-outline btn-sm" onClick={() => window.print()}>
                     <Printer size={14} /> Print
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => {
+                      const pdf = buildSimplePdfBlob(
+                        `${orgInfo?.name || 'Atlas OS'} — Payslip (${selectedSlip.period})`,
+                        [
+                          `Employee: ${user?.name || ''}`,
+                          `Pay Date: ${selectedSlip.pay_date}`,
+                          `Bank: ${selectedSlip.bank_last4 ? '****' + selectedSlip.bank_last4 : 'N/A'}`,
+                          `Basic: INR ${b.basic}`,
+                          `HRA: INR ${b.hra}`,
+                          `Allowances: INR ${b.special}`,
+                          `Bonus / OT: INR ${b.bonus}`,
+                          `Gross Earnings: INR ${b.gross}`,
+                          `TDS Deduction: INR ${b.tds}`,
+                          `PF / ESI / PT & Deductions: INR ${selectedSlip.benefits_deduction}`,
+                          `Net Pay: INR ${selectedSlip.net_pay}`,
+                          `In Words: Rupees ${rupeesInWords(selectedSlip.net_pay)} only`,
+                        ]
+                      );
+                      triggerDownload(pdf, `payslip-${selectedSlip.period.replace(/\s+/g, '-')}.pdf`);
+                    }}
+                  >
+                    <Download size={14} /> Download PDF
                   </button>
                   <button type="button" className="btn btn-primary btn-sm" onClick={() => exportPayslipCSV(selectedSlip)}>
                     <Download size={14} /> Download CSV
