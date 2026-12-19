@@ -1,5 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
-import { calculateProjectHealth, ProjectHealthResult } from '../lib/projectHealth';
+import { calculateProjectHealth, ProjectHealthResult, taskBasedProgress } from '../lib/projectHealth';
 import { getLocalDateString } from '../lib/dateUtils';
 import { accessControlService } from './accessControlService';
 import { ProjectRow, TaskRow, DecisionRow, ProfileRow, CalendarEventRow } from '../types/database';
@@ -265,9 +265,7 @@ export const ceoService = {
         return (d.task?.project_id === p.id && d.blocking_task?.status !== 'completed');
       });
 
-      const calculatedProgress = totalTasksCount > 0
-        ? Math.round((completedTasksCount / totalTasksCount) * 100)
-        : (p.progress || 0);
+      const calculatedProgress = taskBasedProgress(projTasks, p.progress);
 
       const health = calculateProjectHealth({
         progress: calculatedProgress,

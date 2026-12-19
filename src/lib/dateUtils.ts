@@ -88,10 +88,12 @@ export function isMeetingUpcoming(
 
   if (!mDateStr) return false;
 
-  // Compute maximum upper bound date string
-  const today = new Date();
-  const maxDate = new Date(today);
-  maxDate.setDate(today.getDate() + daysAhead);
+  // Compute maximum upper bound date string relative to todayStr
+  const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(todayStr)
+    ? new Date(`${todayStr}T00:00:00`)
+    : new Date();
+  const maxDate = new Date(baseDate);
+  maxDate.setDate(baseDate.getDate() + daysAhead);
   const maxDateStr = getLocalDateString(maxDate);
 
   return mDateStr > todayStr && mDateStr <= maxDateStr;

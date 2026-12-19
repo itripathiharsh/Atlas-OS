@@ -14,6 +14,11 @@ import { auditService } from './auditService';
 import { notificationsService } from './notificationsService';
 import { getLocalDateString } from '../lib/dateUtils';
 
+const LEAVE_TYPE_LABELS: Record<string, string> = { annual: 'Earned leave', sick: 'Sick leave', casual: 'Casual leave', unpaid: 'Loss of pay' };
+const leaveTypeLabel = (t?: string | null) => LEAVE_TYPE_LABELS[t || ''] || 'Leave';
+const shortDateIN = (iso?: string | null) =>
+  iso ? new Date(String(iso).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '—';
+
 function ensureSupabase(): void {
   if (!isSupabaseConfigured) throw new Error('Supabase not configured: cannot access HR services');
 }
@@ -191,7 +196,7 @@ export const hrService = {
         id: `leave_${pl.id}`,
         type: 'pending_leave',
         title: `Leave request: ${(pl as any).requester?.name || 'Employee'}`,
-        description: `${pl.leave_type.toUpperCase()} · ${pl.start_date} → ${pl.end_date} (${pl.total_days}d) awaits approval.`,
+        description: `${leaveTypeLabel(pl.leave_type)} · ${shortDateIN(pl.start_date)} – ${shortDateIN(pl.end_date)} (${pl.total_days || 1}d) awaiting approval`,
         linkTab: 'leave',
         severity: 'urgent'
       });
@@ -220,7 +225,7 @@ export const hrService = {
           id: `onb_${o.id}`,
           type: 'incomplete_onboarding',
           title: `Onboarding incomplete: ${(o as any).user?.name || 'New Employee'}`,
-          description: `${completedCount}/${totalCount} tasks completed (${pct}%). Start date: ${o.start_date}.`,
+          description: `${completedCount} of ${totalCount} checklist tasks done (${pct}%) · started ${shortDateIN(o.start_date)}`,
           linkTab: 'onboarding',
           severity: 'info'
         });
@@ -307,9 +312,9 @@ export const hrService = {
       id: p.id,
       name: p.name || p.email.split('@')[0],
       email: p.email,
-      avatar: p.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+      avatar: p.avatar_url || '',
       role: p.role,
-      title: p.title || 'Software Engineer',
+      title: p.title || (p.role ? String(p.role).replace(/_/g, ' ') : 'Team Member'),
       departmentId: p.department_id,
       departmentName: p.departments?.name || 'Unassigned',
       teamId: p.team_id,
@@ -456,6 +461,7 @@ export const hrService = {
 
     if (fetchErr) throw fetchErr;
     if (!existing) throw new Error('Leave request not found');
+    if (existing.user_id === reviewerId) throw new Error('You cannot approve or reject your own leave request.');
     if (existing.status !== 'pending') throw new Error(`Leave request is already ${existing.status}`);
 
     const reviewComment = comment?.trim() || null;
@@ -478,8 +484,8 @@ export const hrService = {
       await notificationsService.createNotification({
         userId: existing.user_id,
         title: decision === 'approved'
-          ? `Leave Request Approved (${existing.leave_type.toUpperCase()})`
-          : `Leave Request Rejected (${existing.leave_type.toUpperCase()})`,
+          ? `${leaveTypeLabel(existing.leave_type)} approved`
+          : `${leaveTypeLabel(existing.leave_type)} declined`,
         subtitle: `${existing.start_date} → ${existing.end_date} (${existing.total_days} days)${reviewComment ? ` — "${reviewComment}"` : ''}`,
         linkUrl: '/leave',
         type: decision === 'approved' ? 'leave_approved' : 'leave_rejected',

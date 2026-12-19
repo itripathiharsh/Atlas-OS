@@ -1,5 +1,5 @@
 import React from 'react';
-import { Loader2 } from 'lucide-react';
+import { Calendar, Loader2, RotateCcw } from 'lucide-react';
 import { GoogleConnectionState } from '../../services/googleIntegrationService';
 
 export type GoogleUiState =
@@ -13,6 +13,10 @@ export interface GoogleConnectionControlProps {
   onDisconnect: () => void;
 }
 
+/**
+ * Compact Google Calendar connection control. Renders as a single button-sized element so it
+ * sits in a toolbar (or a dark hero) next to other actions.
+ */
 export const GoogleConnectionControl: React.FC<GoogleConnectionControlProps> = ({
   conn,
   busy,
@@ -21,7 +25,7 @@ export const GoogleConnectionControl: React.FC<GoogleConnectionControlProps> = (
 }) => {
   if (conn.kind === 'loading') {
     return (
-      <button className="btn btn-outline btn-sm" disabled style={{ gap: 6, opacity: 0.7 }}>
+      <button type="button" className="btn btn-outline" disabled>
         <Loader2 size={14} className="animate-spin" />
         <span>Checking Google…</span>
       </button>
@@ -30,36 +34,38 @@ export const GoogleConnectionControl: React.FC<GoogleConnectionControlProps> = (
 
   if (conn.kind === 'connected') {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '5px 10px', border: '1px solid var(--atlas-grey)', borderRadius: 8, background: 'var(--atlas-white)' }}>
-        <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--status-active)', flexShrink: 0 }} />
-        <div style={{ lineHeight: 1.25 }}>
-          <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4, color: 'var(--atlas-text-secondary)' }}>Google Calendar</div>
-          <div style={{ fontSize: 12, color: 'var(--atlas-navy)' }}>Connected as <strong>{conn.email || 'Google account'}</strong></div>
-        </div>
-        <button className="btn btn-ghost btn-sm" onClick={onDisconnect} disabled={busy} style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)', marginLeft: 4 }}>
+      <span
+        className="btn btn-outline"
+        style={{ cursor: 'default', gap: 8 }}
+        title={`Google Calendar connected as ${conn.email || 'your Google account'}`}
+      >
+        <span aria-hidden className="live-dot" />
+        <span style={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {conn.email || 'Google Calendar connected'}
+        </span>
+        <button
+          type="button"
+          onClick={onDisconnect}
+          disabled={busy}
+          style={{ background: 'none', border: 'none', padding: 0, color: 'inherit', opacity: 0.65, cursor: 'pointer', font: 'inherit', fontSize: '0.78rem', textDecoration: 'underline' }}
+        >
           Disconnect
         </button>
-      </div>
+      </span>
     );
   }
 
   const failed = conn.kind === 'connection_failed';
   return (
-    <div style={{ textAlign: 'right', maxWidth: 280 }}>
-      <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4, color: 'var(--atlas-text-secondary)', marginBottom: 3 }}>Google Calendar</div>
-      <p style={{ fontSize: 11.5, color: 'var(--atlas-text-muted)', margin: '0 0 7px', lineHeight: 1.45 }}>
-        {failed
-          ? 'The previous connection attempt failed.'
-          : 'Automatically create Calendar events and real Google Meet links for your sessions.'}
-      </p>
-      <button
-        className={`btn btn-sm ${failed ? 'btn-outline' : 'btn-primary'}`}
-        onClick={onConnect}
-        disabled={busy}
-      >
-        {busy ? <Loader2 size={14} className="animate-spin" /> : null}
-        <span>{failed ? 'Retry connection' : 'Connect Google Calendar'}</span>
-      </button>
-    </div>
+    <button
+      type="button"
+      className="btn btn-outline"
+      onClick={onConnect}
+      disabled={busy}
+      title={failed ? 'The last connection attempt failed' : 'Create Calendar events and Google Meet links automatically'}
+    >
+      {busy ? <Loader2 size={14} className="animate-spin" /> : failed ? <RotateCcw size={14} /> : <Calendar size={14} />}
+      <span>{failed ? 'Retry Google connection' : 'Connect Google Calendar'}</span>
+    </button>
   );
 };

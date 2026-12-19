@@ -34,6 +34,7 @@ import {
   Eye,
   Lock
 } from 'lucide-react';
+import { UserAvatar } from '../components/UserAvatar';
 import { Task, TaskSubtask, TaskDependency, Person, FileItem } from '../data/atlasData';
 import { tasksService, TaskCommentItem, TaskActivityItem } from '../services/tasksService';
 import { filesService } from '../services/filesService';
@@ -450,7 +451,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
           <ArrowLeft size={14} />
           <span>Back to My Work</span>
         </button>
-        <div className="atlas-card" style={{ padding: 40, textAlign: 'center', border: '1px solid rgba(239,68,68,0.2)', background: 'rgba(239,68,68,0.04)' }}>
+        <div className="atlas-card" style={{ padding: 40, textAlign: 'center', border: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)', background: 'color-mix(in oklab, var(--status-danger) 4%, transparent)' }}>
           <AlertCircle size={32} style={{ margin: '0 auto 12px', color: 'var(--atlas-danger-strong)' }} />
           <h3 style={{ fontSize: 16, color: 'var(--atlas-danger-strong)', marginBottom: 4 }}>{error || 'Task Not Found'}</h3>
           <p style={{ fontSize: 13, color: 'var(--atlas-text-secondary)', marginBottom: 16 }}>The requested task could not be loaded or was removed.</p>
@@ -502,9 +503,9 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
             </div>
 
             {isEditing ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 20, padding: 16, border: '1px solid var(--atlas-yellow)', borderRadius: 8, background: 'rgba(252,163,17,0.04)' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 20, padding: 16, border: '1px solid var(--atlas-yellow)', borderRadius: 8, background: 'color-mix(in oklab, var(--accent-gold-bright) 4%, transparent)' }}>
                 {saveError && (
-                  <div style={{ padding: '8px 10px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12, display: 'flex', gap: 6 }}>
+                  <div style={{ padding: '8px 10px', background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', border: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12, display: 'flex', gap: 6 }}>
                     <AlertCircle size={14} />{saveError}
                   </div>
                 )}
@@ -555,7 +556,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
               {statusUpdating && <Loader2 size={14} className="animate-spin" />}
             </div>
             {statusError && (
-              <div style={{ padding: '8px 12px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ padding: '8px 12px', background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', border: '1px solid color-mix(in oklab, var(--status-danger) 30%, transparent)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <AlertTriangle size={14} />
                 <span>{statusError}</span>
               </div>
@@ -605,7 +606,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
               )}
 
               {subtaskError && (
-                <div style={{ padding: '6px 10px', background: 'rgba(239,68,68,0.08)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12, marginBottom: 10, display: 'flex', gap: 6 }}>
+                <div style={{ padding: '6px 10px', background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12, marginBottom: 10, display: 'flex', gap: 6 }}>
                   <AlertCircle size={14} />{subtaskError}
                 </div>
               )}
@@ -621,8 +622,8 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                       gap: 10,
                       padding: '10px 12px',
                       borderRadius: 6,
-                      background: st.isOverdue ? 'rgba(239,68,68,0.04)' : 'var(--atlas-bg)',
-                      border: st.isOverdue ? '1px solid rgba(239,68,68,0.3)' : '1px solid var(--atlas-grey)',
+                      background: st.isOverdue ? 'color-mix(in oklab, var(--status-danger) 4%, transparent)' : 'var(--atlas-bg)',
+                      border: st.isOverdue ? '1px solid color-mix(in oklab, var(--status-danger) 30%, transparent)' : '1px solid var(--atlas-grey)',
                       transition: 'all 0.15s'
                     }}
                   >
@@ -728,7 +729,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
               </div>
 
               {dependencyError && (
-                <div style={{ padding: '8px 12px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div style={{ padding: '8px 12px', background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', border: '1px solid color-mix(in oklab, var(--status-danger) 30%, transparent)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
                   <AlertCircle size={14} />
                   <span>{dependencyError}</span>
                 </div>
@@ -754,8 +755,8 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                           justifyContent: 'space-between',
                           padding: '8px 12px',
                           borderRadius: 6,
-                          background: b.isResolved ? 'rgba(16,185,129,0.04)' : 'rgba(239,68,68,0.04)',
-                          border: b.isResolved ? '1px solid rgba(16,185,129,0.3)' : '1px solid rgba(239,68,68,0.3)'
+                          background: b.isResolved ? 'color-mix(in oklab, var(--status-active) 4%, transparent)' : 'color-mix(in oklab, var(--status-danger) 4%, transparent)',
+                          border: b.isResolved ? '1px solid color-mix(in oklab, var(--status-active) 30%, transparent)' : '1px solid color-mix(in oklab, var(--status-danger) 30%, transparent)'
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -879,7 +880,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
               </div>
 
               {taskFileError && (
-                <div style={{ padding: '8px 12px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12, marginBottom: 10 }}>
+                <div style={{ padding: '8px 12px', background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', border: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12, marginBottom: 10 }}>
                   {taskFileError}
                 </div>
               )}
@@ -1024,11 +1025,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
               <div>
                 <span style={{ color: 'var(--atlas-text-secondary)', display: 'block', fontSize: 11 }}>Assignee</span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
-                  <img
-                    src={currentTask.assigneeAvatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
-                    alt=""
-                    style={{ width: 24, height: 24, borderRadius: '50%' }}
-                  />
+                  <UserAvatar name={currentTask.assigneeName} src={currentTask.assigneeAvatar} size={26} />
                   <span style={{ fontWeight: 600 }}>{currentTask.assigneeName}</span>
                 </div>
               </div>

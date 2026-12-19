@@ -122,12 +122,12 @@ export const MentionText: React.FC<{
             display: 'inline-flex',
             alignItems: 'center',
             gap: 2,
-            background: 'rgba(252, 163, 17, 0.15)',
+            background: 'color-mix(in oklab, var(--accent-gold-bright) 15%, transparent)',
             color: 'var(--atlas-navy)',
             fontWeight: 700,
             padding: '1px 6px',
             borderRadius: 4,
-            border: '1px solid rgba(252, 163, 17, 0.3)',
+            border: '1px solid color-mix(in oklab, var(--accent-gold-bright) 30%, transparent)',
             cursor: onMentionClick ? 'pointer' : 'default',
             margin: '0 2px'
           }}
@@ -147,12 +147,12 @@ export const MentionText: React.FC<{
             display: 'inline-flex',
             alignItems: 'center',
             gap: 2,
-            background: 'rgba(252, 163, 17, 0.15)',
+            background: 'color-mix(in oklab, var(--accent-gold-bright) 15%, transparent)',
             color: 'var(--atlas-navy)',
             fontWeight: 700,
             padding: '1px 6px',
             borderRadius: 4,
-            border: '1px solid rgba(252, 163, 17, 0.3)',
+            border: '1px solid color-mix(in oklab, var(--accent-gold-bright) 30%, transparent)',
             cursor: onMentionClick ? 'pointer' : 'default',
             margin: '0 2px'
           }}

@@ -104,8 +104,8 @@ export const ProjectBlockersTab: React.FC<ProjectBlockersTabProps> = ({
                     className="atlas-card"
                     style={{
                       padding: 16,
-                      border: '1px solid rgba(239, 68, 68, 0.4)',
-                      background: 'rgba(239, 68, 68, 0.04)',
+                      border: '1px solid color-mix(in oklab, var(--status-danger) 40%, transparent)',
+                      background: 'color-mix(in oklab, var(--status-danger) 4%, transparent)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',

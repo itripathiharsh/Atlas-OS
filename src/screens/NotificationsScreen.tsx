@@ -212,20 +212,26 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ naviga
 
   return (
     <div className="page-container">
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
-        <div>
-          <h1 style={{ fontSize: 24, marginBottom: 4 }}>Notification Centre</h1>
-          <p style={{ fontSize: 13.5, color: 'var(--atlas-text-secondary)' }}>
-            Deep-linked alerts across tasks, formalized decisions, meetings, and mentions.
-          </p>
+      <section className="hero-band" style={{ borderRadius: 14, marginBottom: 20 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+          <div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
+              <span className="badge badge-yellow">ACTIVITY &amp; ALERTS</span>
+              {unreadCount > 0 && <span className="badge badge-danger">{unreadCount} UNREAD</span>}
+            </div>
+            <h1 className="hero-title">Your <em>inbox</em></h1>
+            <p className="hero-subtitle" style={{ margin: 0 }}>
+              Approvals, mentions, payroll and leave updates — one tap to act.
+            </p>
+          </div>
+          {unreadCount > 0 && (
+            <button type="button" className="btn btn-primary btn-sm" onClick={markAllRead}>
+              <Check size={14} />
+              <span>Mark All Read ({unreadCount})</span>
+            </button>
+          )}
         </div>
-        {unreadCount > 0 && (
-          <button className="btn btn-outline btn-sm" onClick={markAllRead} style={{ gap: 6 }}>
-            <Check size={14} />
-            <span>Mark All Read ({unreadCount})</span>
-          </button>
-        )}
-      </div>
+      </section>
 
       {/* Browser Push Notification Permission Banner (§₹0 Cost Rule) */}
       <div
@@ -238,8 +244,8 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ naviga
           justifyContent: 'space-between',
           flexWrap: 'wrap',
           gap: 12,
-          background: pushStatus.isEnabled ? 'rgba(16, 185, 129, 0.04)' : 'var(--atlas-surface-muted)',
-          border: pushStatus.isEnabled ? '1px solid rgba(16, 185, 129, 0.25)' : '1px solid var(--atlas-grey)'
+          background: pushStatus.isEnabled ? 'color-mix(in oklab, var(--status-active) 4%, transparent)' : 'var(--atlas-surface-muted)',
+          border: pushStatus.isEnabled ? '1px solid color-mix(in oklab, var(--status-active) 25%, transparent)' : '1px solid var(--atlas-grey)'
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -248,7 +254,7 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ naviga
               width: 36,
               height: 36,
               borderRadius: 8,
-              background: pushStatus.isEnabled ? 'rgba(16, 185, 129, 0.12)' : 'rgba(20, 33, 61, 0.08)',
+              background: pushStatus.isEnabled ? 'color-mix(in oklab, var(--status-active) 12%, transparent)' : 'rgba(20, 33, 61, 0.08)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -335,8 +341,8 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ naviga
                   fontSize: 11,
                   padding: '1px 6px',
                   borderRadius: 10,
-                  background: isActive ? 'rgba(0,0,0,0.2)' : 'var(--atlas-surface-muted)',
-                  color: isActive ? '#FFF' : 'var(--atlas-text-secondary)'
+                  background: isActive ? 'rgba(9, 13, 22, 0.14)' : 'rgba(255,255,255,0.14)',
+                  color: isActive ? 'var(--on-accent-text)' : 'inherit'
                 }}
               >
                 {count}
@@ -347,9 +353,9 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ naviga
       </div>
 
       {error && (
-        <div style={{ padding: '12px 16px', background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.2)', borderRadius: 8, color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ padding: '12px 16px', background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', border: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)', borderRadius: 8, color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><AlertCircle size={16} />{error}</span>
-          <button className="btn btn-outline btn-sm" onClick={loadNotifications} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'rgba(239,68,68,0.3)' }}>Retry</button>
+          <button className="btn btn-outline btn-sm" onClick={loadNotifications} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'color-mix(in oklab, var(--status-danger) 30%, transparent)' }}>Retry</button>
         </div>
       )}
 
@@ -385,7 +391,7 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ naviga
                   justifyContent: 'space-between',
                   padding: '16px 20px',
                   borderBottom: '1px solid var(--atlas-grey-light)',
-                  background: !n.isRead ? 'rgba(252, 163, 17, 0.05)' : 'transparent',
+                  background: !n.isRead ? 'color-mix(in oklab, var(--accent-gold-bright) 5%, transparent)' : 'transparent',
                   cursor: 'pointer',
                   transition: 'background 0.15s'
                 }}

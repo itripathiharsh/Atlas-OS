@@ -39,7 +39,7 @@ export const ProjectActivityTab: React.FC<ProjectActivityTabProps> = ({ projectI
       </div>
 
       {error && (
-        <div style={{ padding: '10px 14px', background: 'rgba(239, 68, 68, 0.08)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 16, display: 'flex', gap: 8 }}>
+        <div style={{ padding: '10px 14px', background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 16, display: 'flex', gap: 8 }}>
           <AlertCircle size={16} />
           <span>{error}</span>
         </div>

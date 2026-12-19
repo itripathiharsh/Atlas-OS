@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { ByHVT } from '../components/ByHVT';
 import {
   ArrowRight,
   CheckCircle2,
@@ -9,15 +10,20 @@ import {
   Mail,
   Send,
   X,
-  Info
+  Info,
+  Lock,
+  User,
+  ShieldCheck,
+  Sparkles
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { authService } from '../services/authService';
-import { isSupabaseConfigured } from '../lib/supabase';
+import { isSupabaseConfigured, isLocalMock } from '../lib/supabase';
 import { AtlasLogo } from '../components/AtlasLogo';
 
 interface AuthScreensProps {
   screenType: 'login' | 'forgot' | 'reset' | 'setup' | 'invite';
+  initialMode?: 'login' | 'signup';
   navigate: (path: string) => void;
   notice?: string | null;
 }
@@ -29,10 +35,10 @@ interface ToastMessage {
   message: string;
 }
 
-export const AuthScreens: React.FC<AuthScreensProps> = ({ screenType, navigate, notice }) => {
+export const AuthScreens: React.FC<AuthScreensProps> = ({ screenType, initialMode = 'login', navigate, notice }) => {
   const { signIn, signUp } = useAuth();
 
-  const [mode, setMode] = useState<'login' | 'signup'>(screenType === 'login' ? 'login' : 'login');
+  const [mode, setMode] = useState<'login' | 'signup'>(screenType === 'login' ? initialMode : 'login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -43,6 +49,7 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({ screenType, navigate, 
   const [confirmationSent, setConfirmationSent] = useState(false);
   const [resending, setResending] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [demoLoading, setDemoLoading] = useState<string | null>(null);
 
   const addToast = (type: 'success' | 'error' | 'info', title: string, message: string) => {
     const id = `${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
@@ -158,363 +165,232 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({ screenType, navigate, 
   const isRateLimited = error && error.toLowerCase().includes('rate limit');
   const isSignupsDisabled = error && error.toLowerCase().includes('signups are disabled');
 
+  const switchMode = (next: 'login' | 'signup') => {
+    if (next === mode) return;
+    setMode(next);
+    setError(null);
+    setSuccessInfo(null);
+  };
+
+  const quickSignIn = async (addr: string) => {
+    setEmail(addr);
+    setPassword(DEMO_PASSWORD);
+    setError(null);
+    setDemoLoading(addr);
+    try {
+      const result = await signIn(addr, DEMO_PASSWORD);
+      if (result.error) {
+        setError(result.error);
+        addToast('error', 'Sign in failed', result.error);
+      } else {
+        navigate('/my-work');
+      }
+    } finally {
+      setDemoLoading(null);
+    }
+  };
+
   // Confirmation email view
   if (confirmationSent) {
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', background: 'var(--atlas-auth-bg)' }}>
+      <div className="auth-shell">
         <ToastContainer toasts={toasts} removeToast={removeToast} />
-        <LeftBrandPanel />
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', padding: '48px 36px' }}>
-          <div style={{ width: '100%', maxWidth: 440, textAlign: 'center' }}>
-            <div style={{
-              width: 72, height: 72, borderRadius: '50%',
-              background: 'rgba(16, 185, 129, 0.12)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              margin: '0 auto 24px'
-            }}>
-              <Mail size={36} color="var(--status-active)" />
-            </div>
+        <LeftBrandPanel onHome={() => navigate('/')} />
+        <main className="auth-form-panel">
+          <div className="auth-form-wrap auth-confirm">
+            <span className="auth-confirm-icon"><Mail size={26} /></span>
+            <h2 className="auth-title">Check your <span className="font-serif-accent">inbox</span></h2>
+            <p className="auth-sub">We sent a verification link to <strong>{email}</strong>.</p>
 
-            <h2 style={{ fontSize: 24, color: 'var(--atlas-navy)', fontWeight: 700, marginBottom: 12 }}>
-              Check your email inbox
-            </h2>
+            <ol className="auth-steps">
+              <li><span>1</span>Open the email from Atlas (check spam too).</li>
+              <li><span>2</span>Click <strong>Confirm your mail</strong>.</li>
+              <li><span>3</span>Come back here and sign in with your password.</li>
+            </ol>
 
-            <p style={{ fontSize: 14.5, color: 'var(--atlas-text-body-muted)', lineHeight: 1.6, marginBottom: 16 }}>
-              We've sent a verification link to <strong>{email}</strong>.
-            </p>
-
-            <div style={{
-              background: 'var(--atlas-bg)',
-              border: '1px solid #E2E8F0',
-              borderRadius: 8,
-              padding: '14px 16px',
-              textAlign: 'left',
-              fontSize: 13,
-              color: 'var(--atlas-text-secondary)',
-              marginBottom: 24,
-              lineHeight: 1.6
-            }}>
-              <strong style={{ color: 'var(--atlas-navy)', display: 'block', marginBottom: 4 }}>Next Steps:</strong>
-              1. Open the verification email in your inbox (or spam folder).<br />
-              2. Click <strong>Confirm your mail</strong>.<br />
-              3. Return here and sign in with your password.
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => { setConfirmationSent(false); setMode('login'); }}
-                style={{ width: '100%', padding: '11px', fontSize: 14 }}
-              >
-                Go to Sign In
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-outline"
-                disabled={resending}
-                onClick={handleResendLink}
-                style={{ width: '100%', padding: '10px', fontSize: 13, gap: 6 }}
-              >
-                {resending ? (
-                  <>
-                    <Loader2 size={14} className="animate-spin" />
-                    <span>Resending Link…</span>
-                  </>
-                ) : (
-                  <>
-                    <Send size={14} />
-                    <span>Resend Verification Email</span>
-                  </>
-                )}
-              </button>
-            </div>
+            <button type="button" className="auth-submit" onClick={() => { setConfirmationSent(false); setMode('login'); }}>
+              <span>Go to sign in</span>
+              <ArrowRight size={16} />
+            </button>
+            <button type="button" className="auth-ghost" disabled={resending} onClick={handleResendLink}>
+              {resending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+              <span>{resending ? 'Resending…' : 'Resend verification email'}</span>
+            </button>
           </div>
-        </div>
+        </main>
       </div>
     );
   }
 
-  return (
-    <div style={{ minHeight: '100vh', display: 'flex', background: 'var(--atlas-auth-bg)', position: 'relative' }}>
-      <ToastContainer toasts={toasts} removeToast={removeToast} />
-      <LeftBrandPanel />
+  const invalid = !!error && !isEmailNotConfirmed;
 
-      {/* Right Form Panel */}
-      <div
-        style={{
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'center',
-          alignItems: 'center',
-          padding: '40px 32px',
-          overflowY: 'auto'
-        }}
-      >
-        <div style={{ width: '100%', maxWidth: 420 }}>
-          {/* Header */}
-          <div style={{ marginBottom: 24 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-              <span className="badge badge-navy">Secure Workspace Access</span>
-            </div>
-            <h2 style={{ fontSize: 24, color: 'var(--atlas-navy)', fontWeight: 700 }}>
-              {mode === 'login' ? 'Sign in to Atlas' : 'Create your Atlas account'}
+  return (
+    <div className="auth-shell">
+      <ToastContainer toasts={toasts} removeToast={removeToast} />
+      <LeftBrandPanel onHome={() => navigate('/')} />
+
+      <main className="auth-form-panel">
+        <div className="auth-form-wrap">
+          <div className="auth-head">
+            <h2 className="auth-title" key={mode}>
+              {mode === 'login' ? (
+                <>Welcome <span className="font-serif-accent">back</span></>
+              ) : (
+                <>Join your <span className="font-serif-accent">team</span></>
+              )}
             </h2>
-            <p style={{ fontSize: 13.5, color: 'var(--atlas-text-secondary)', marginTop: 4 }}>
+            <p className="auth-sub">
               {mode === 'login'
-                ? 'Enter your work email and password to access your team workspace.'
-                : 'Join your remote-first organisation workspace.'
-              }
+                ? 'Sign in with your work email to open your workspace.'
+                : 'Create your account. Your admin approves access.'}
             </p>
           </div>
 
-          {/* Auth configuration / provisioning notice (from AuthContext) */}
+          <div className="auth-seg" role="tablist" aria-label="Sign in or create an account" data-mode={mode}>
+            <span className="auth-seg-pill" aria-hidden />
+            <button type="button" role="tab" aria-selected={mode === 'login'} onClick={() => switchMode('login')}>Sign in</button>
+            <button type="button" role="tab" aria-selected={mode === 'signup'} onClick={() => switchMode('signup')}>Create account</button>
+          </div>
+
           {notice && (
-            <div style={{
-              padding: '12px 14px',
-              borderRadius: 8,
-              background: 'rgba(252, 163, 17, 0.12)',
-              border: '1px solid rgba(252, 163, 17, 0.35)',
-              color: '#92400E',
-              fontSize: 13,
-              marginBottom: 18,
-              display: 'flex',
-              alignItems: 'flex-start',
-              gap: 8,
-              lineHeight: 1.5
-            }}>
-              <Info size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+            <div className="auth-alert warn" role="status">
+              <Info size={16} />
               <span>{notice}</span>
             </div>
           )}
 
-          {/* Success Banner */}
           {successInfo && (
-            <div style={{
-              padding: '12px 14px',
-              borderRadius: 8,
-              background: 'rgba(16, 185, 129, 0.1)',
-              border: '1px solid rgba(16, 185, 129, 0.3)',
-              color: 'var(--atlas-success-strong)',
-              fontSize: 13,
-              marginBottom: 18,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8
-            }}>
-              <CheckCircle2 size={16} style={{ flexShrink: 0 }} />
+            <div className="auth-alert ok" role="status">
+              <CheckCircle2 size={16} />
               <span>{successInfo}</span>
             </div>
           )}
 
-          {/* Error Banner */}
           {error && (
-            <div style={{
-              padding: '14px 16px',
-              borderRadius: 8,
-              background: 'rgba(239, 68, 68, 0.08)',
-              border: '1px solid rgba(239, 68, 68, 0.25)',
-              color: 'var(--atlas-danger-strong)',
-              fontSize: 13,
-              marginBottom: 18
-            }}>
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                <AlertCircle size={17} style={{ flexShrink: 0, marginTop: 1 }} />
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: 600, marginBottom: (isEmailNotConfirmed || isRateLimited || isSignupsDisabled) ? 6 : 0 }}>
-                    {isEmailNotConfirmed ? 'Email verification required' : isRateLimited ? 'Supabase Email Rate Limit Exceeded' : isSignupsDisabled ? 'Email Signups are Disabled in Supabase' : error}
-                  </div>
-                  {isSignupsDisabled && (
-                    <div style={{ fontSize: 12.5, color: 'var(--atlas-text-body-muted)', lineHeight: 1.5 }}>
-                      The "Allow new users to sign up" toggle is currently turned OFF in your Supabase project.
-                      <div style={{ marginTop: 6, color: 'var(--atlas-navy)', fontWeight: 600 }}>
-                        💡 To fix this in Supabase:
-                      </div>
-                      <span style={{ fontSize: 12, color: 'var(--atlas-text-secondary)' }}>
-                        In <strong>Supabase Dashboard</strong> &gt; <strong>Authentication</strong> &gt; <strong>Providers</strong> &gt; <strong>Email</strong>:<br />
-                        • Keep <strong>"Enable Email provider"</strong> = <strong>ON</strong><br />
-                        • Keep <strong>"Allow new users to sign up"</strong> = <strong>ON</strong><br />
-                        • Turn <strong>"Confirm email"</strong> = <strong>OFF</strong>
-                      </span>
-                    </div>
-                  )}
-                  {isRateLimited && (
-                    <div style={{ fontSize: 12.5, color: 'var(--atlas-text-body-muted)', lineHeight: 1.5 }}>
-                      Supabase's default shared mail server limits confirmation emails to ~3 per hour.
-                      <div style={{ marginTop: 6, color: 'var(--atlas-navy)', fontWeight: 600 }}>
-                        💡 To allow instant signups without rate limits:
-                      </div>
-                      <span style={{ fontSize: 12, color: 'var(--atlas-text-secondary)' }}>
-                        In your <strong>Supabase Dashboard</strong> &gt; <strong>Authentication</strong> &gt; <strong>Providers</strong> &gt; <strong>Email</strong>, turn off <strong>"Confirm email"</strong>.
-                      </span>
-                    </div>
-                  )}
-                  {isEmailNotConfirmed && (
-                    <div style={{ fontSize: 12.5, color: 'var(--atlas-text-body-muted)', lineHeight: 1.5 }}>
-                      Your email <strong>{email}</strong> has not been confirmed yet. Please verify your email using the link sent to your inbox.
-                      <div style={{ marginTop: 8 }}>
-                        <button
-                          type="button"
-                          onClick={handleResendLink}
-                          disabled={resending}
-                          style={{
-                            background: 'var(--atlas-navy)',
-                            color: 'var(--atlas-white)',
-                            border: 'none',
-                            borderRadius: 4,
-                            padding: '4px 10px',
-                            fontSize: 11.5,
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4
-                          }}
-                        >
-                          {resending ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
-                          <span>Resend verification email</span>
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
+            <div className="auth-alert danger" role="alert">
+              <AlertCircle size={16} />
+              <div className="auth-alert-body">
+                <strong>
+                  {isEmailNotConfirmed ? 'Email verification required' : isRateLimited ? 'Email rate limit reached' : isSignupsDisabled ? 'Email sign-ups are turned off' : error}
+                </strong>
+                {isSignupsDisabled && (
+                  <p>
+                    New sign-ups are switched off for this Supabase project. In <b>Supabase → Authentication → Providers → Email</b>, keep
+                    “Enable Email provider” and “Allow new users to sign up” on, and turn “Confirm email” off.
+                  </p>
+                )}
+                {isRateLimited && (
+                  <p>
+                    Supabase's shared mail server sends about 3 confirmation emails an hour. To allow instant sign-ups, turn off
+                    “Confirm email” in <b>Supabase → Authentication → Providers → Email</b>.
+                  </p>
+                )}
+                {isEmailNotConfirmed && (
+                  <>
+                    <p><b>{email}</b> isn't confirmed yet. Use the link we sent to your inbox.</p>
+                    <button type="button" className="auth-inline-btn" onClick={handleResendLink} disabled={resending}>
+                      {resending ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
+                      <span>Resend verification email</span>
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           )}
 
-          {/* Main Auth Form */}
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <form onSubmit={handleSubmit} className="auth-form" key={mode} noValidate>
             {mode === 'signup' && (
-              <div>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 6 }}>
-                  Full Name
-                </label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Harsh Sharma"
-                  autoComplete="name"
-                  required
-                  style={{
-                    width: '100%', padding: '10px 12px', borderRadius: 6,
-                    border: error && !name.trim() ? '1.5px solid #EF4444' : '1px solid var(--atlas-grey)',
-                    fontSize: 13.5, outline: 'none'
-                  }}
-                />
+              <div className="auth-field">
+                <label htmlFor="auth-name">Full name</label>
+                <div className={`auth-input-wrap${error && !name.trim() ? ' invalid' : ''}`}>
+                  <User size={16} className="auth-input-icon" aria-hidden />
+                  <input id="auth-name" type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Aarav Sharma" autoComplete="name" required />
+                </div>
               </div>
             )}
 
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 6 }}>
-                Work Email
-              </label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@company.com"
-                autoComplete="email"
-                required
-                style={{
-                  width: '100%', padding: '10px 12px', borderRadius: 6,
-                  border: error ? '1.5px solid #EF4444' : '1px solid var(--atlas-grey)',
-                  fontSize: 13.5, outline: 'none'
-                }}
-              />
+            <div className="auth-field">
+              <label htmlFor="auth-email">Work email</label>
+              <div className={`auth-input-wrap${invalid ? ' invalid' : ''}`}>
+                <Mail size={16} className="auth-input-icon" aria-hidden />
+                <input id="auth-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.in" autoComplete="email" required />
+              </div>
             </div>
 
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <label style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)' }}>
-                  Password
-                </label>
+            <div className="auth-field">
+              <div className="auth-field-row">
+                <label htmlFor="auth-password">Password</label>
                 {mode === 'login' && (
-                  <span
-                    onClick={() => navigate('/forgot')}
-                    style={{ fontSize: 12, color: 'var(--atlas-navy)', fontWeight: 600, cursor: 'pointer' }}
-                  >
-                    Forgot?
-                  </span>
+                  <button type="button" className="auth-link" onClick={() => navigate('/forgot')}>Forgot password?</button>
                 )}
               </div>
-              <div style={{ position: 'relative' }}>
+              <div className={`auth-input-wrap${invalid ? ' invalid' : ''}`}>
+                <Lock size={16} className="auth-input-icon" aria-hidden />
                 <input
+                  id="auth-password"
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••••••"
+                  placeholder={mode === 'login' ? 'Your password' : 'At least 6 characters'}
                   autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                   required
-                  style={{
-                    width: '100%', padding: '10px 38px 10px 12px', borderRadius: 6,
-                    border: error && !isEmailNotConfirmed ? '1.5px solid #EF4444' : '1px solid var(--atlas-grey)',
-                    fontSize: 13.5, outline: 'none'
-                  }}
                 />
                 <button
                   type="button"
+                  className="auth-eye"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
                   onClick={() => setShowPassword(!showPassword)}
-                  style={{
-                    position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)',
-                    background: 'none', border: 'none', cursor: 'pointer', padding: 4, color: 'var(--atlas-text-muted)'
-                  }}
                 >
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
             </div>
 
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={loading || !isSupabaseConfigured}
-              style={{ width: '100%', padding: '11px', marginTop: 4, gap: 8, opacity: (loading || !isSupabaseConfigured) ? 0.7 : 1, fontSize: 14 }}
-            >
+            <button type="submit" className="auth-submit" disabled={loading || !isSupabaseConfigured}>
               {loading ? (
                 <>
-                  <Loader2 size={16} className="animate-spin" style={{ animation: 'spin 1s linear infinite' }} />
-                  <span>{mode === 'login' ? 'Signing In…' : 'Creating Account…'}</span>
+                  <Loader2 size={16} className="animate-spin" />
+                  <span>{mode === 'login' ? 'Signing in…' : 'Creating account…'}</span>
                 </>
               ) : (
                 <>
-                  <span>{mode === 'login' ? 'Sign In to Workspace' : 'Create Account'}</span>
-                  <ArrowRight size={16} />
+                  <span>{mode === 'login' ? 'Sign in' : 'Create account'}</span>
+                  <ArrowRight size={16} className="auth-submit-arrow" />
                 </>
               )}
             </button>
           </form>
 
-          {/* Toggle login / signup */}
-          <div style={{ marginTop: 20, textAlign: 'center' }}>
-            <span style={{ fontSize: 13, color: 'var(--atlas-text-secondary)' }}>
-              {mode === 'login' ? "Don't have an account? " : 'Already have an account? '}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setMode(mode === 'login' ? 'signup' : 'login');
-                setError(null);
-                setSuccessInfo(null);
-              }}
-              style={{
-                background: 'none', border: 'none', padding: 0,
-                fontSize: 13, color: 'var(--atlas-navy)', fontWeight: 700, cursor: 'pointer'
-              }}
-            >
-              {mode === 'login' ? 'Sign Up' : 'Sign In'}
-            </button>
-          </div>
+          {isLocalMock && mode === 'login' && (
+            <section className="auth-demo" aria-label="Demo workspace">
+              <div className="auth-demo-head">
+                <Sparkles size={14} />
+                <span>Explore the demo workspace</span>
+                <small>One click, no password</small>
+              </div>
+              <div className="auth-demo-grid">
+                {DEMO_ROLES.map((r) => (
+                  <button key={r.email} type="button" className="auth-demo-role" onClick={() => quickSignIn(r.email)} disabled={!!demoLoading}>
+                    <span className="auth-demo-avatar" style={{ background: r.tone }}>
+                      {demoLoading === r.email ? <Loader2 size={13} className="animate-spin" /> : r.initials}
+                    </span>
+                    <span className="auth-demo-text">
+                      <b>{r.role}</b>
+                      <small>{r.name}</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
 
-          <div style={{ marginTop: 28, textAlign: 'center' }}>
-            <span style={{ fontSize: 11.5, color: 'var(--atlas-text-muted)' }}>
-              Protected by Enterprise Zero-Trust Security Protocol
-            </span>
+          <div className="auth-trust">
+            <ShieldCheck size={14} />
+            <span>Encrypted in transit · Role-based access for every record</span>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 };
@@ -571,6 +447,8 @@ const ToastContainer: React.FC<{ toasts: ToastMessage[]; removeToast: (id: strin
               </div>
             </div>
             <button
+              type="button"
+              aria-label="Dismiss notification"
               onClick={() => removeToast(toast.id)}
               style={{
                 background: 'none',
@@ -593,38 +471,124 @@ const ToastContainer: React.FC<{ toasts: ToastMessage[]; removeToast: (id: strin
 };
 
 /** Shared left branding panel */
-const LeftBrandPanel: React.FC = () => (
-  <div
-    style={{
-      flex: 1,
-      backgroundColor: '#14213D',
-      backgroundImage: 'linear-gradient(135deg, #14213D 0%, #0B1323 100%)',
-      color: '#FFFFFF',
-      padding: '48px 56px',
-      display: 'flex',
-      flexDirection: 'column',
-      justifyContent: 'space-between',
-      position: 'relative',
-      overflow: 'hidden'
-    }}
-  >
-    <div>
-      <div style={{ marginBottom: 48 }}>
-        <AtlasLogo size="xl" theme="dark" />
+const DEMO_PASSWORD = 'demo-password';
+
+const DEMO_ROLES = [
+  { role: 'Super Admin', name: 'Harsh Tripathi', initials: 'HT', email: 'admin@atlas.dev', tone: 'linear-gradient(135deg,#F26B1D,#B4470C)' },
+  { role: 'CEO', name: 'Vikram Rao', initials: 'VR', email: 'vikram.rao@atlas.dev', tone: 'linear-gradient(135deg,#6E56CF,#3E2A8C)' },
+  { role: 'HR', name: 'Meera Iyer', initials: 'MI', email: 'meera.iyer@atlas.dev', tone: 'linear-gradient(135deg,#0E8C83,#0A5F59)' },
+  { role: 'Manager', name: 'Priya Nair', initials: 'PN', email: 'priya.nair@atlas.dev', tone: 'linear-gradient(135deg,#2F6FEB,#1D4AA8)' },
+  { role: 'Employee', name: 'Ananya Deshpande', initials: 'AD', email: 'ananya.deshpande@atlas.dev', tone: 'linear-gradient(135deg,#D4457A,#962A54)' },
+  { role: 'Intern', name: 'Dev Kapoor', initials: 'DK', email: 'dev.kapoor@atlas.dev', tone: 'linear-gradient(135deg,#B08A2E,#7A5E17)' },
+];
+
+const IST = 'Asia/Kolkata';
+
+/** Live India time, the way a studio site shows its local clock. */
+const IstClock: React.FC = () => {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(new Date()), 15_000);
+    return () => window.clearInterval(t);
+  }, []);
+  const time = new Intl.DateTimeFormat('en-IN', { timeZone: IST, hour: '2-digit', minute: '2-digit', hour12: false }).format(now);
+  const day = new Intl.DateTimeFormat('en-IN', { timeZone: IST, weekday: 'short', day: 'numeric', month: 'short' }).format(now);
+  return (
+    <span className="auth-clock">
+      <span className="auth-clock-dot" aria-hidden />
+      <span className="auth-clock-day">{day} · </span><b>{time}</b> IST
+    </span>
+  );
+};
+
+const FEATURES = [
+  'Payroll with PF · PT · TDS',
+  'State-wise leave rules',
+  'Gazetted holiday calendar',
+  'Clock-in from office or home',
+  'OKRs & appraisals',
+  'Hiring pipeline',
+  'IST-native, en-IN everywhere',
+  'Role-based access',
+];
+
+const LeftBrandPanel: React.FC<{ onHome: () => void }> = ({ onHome }) => {
+  const today = new Intl.DateTimeFormat('en-IN', { timeZone: IST, weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+  return (
+    <aside className="auth-stage">
+      <div className="auth-stage-bg" aria-hidden />
+
+      <header className="auth-stage-top">
+        <button type="button" className="auth-home" onClick={onHome} aria-label="Back to the Atlas home page">
+          <AtlasLogo size="lg" theme="dark" showBadge />
+        </button>
+        <IstClock />
+      </header>
+
+      <div className="auth-stage-copy">
+        <h1 className="auth-display">
+          <span className="ln"><span>The people OS</span></span>
+          <span className="ln"><span>built for how <em>India</em></span></span>
+          <span className="ln"><span>works.</span></span>
+        </h1>
+        <p>Attendance, leave, payroll, appraisals and hiring in one calm workspace your whole team will actually open.</p>
       </div>
 
-      <h1 style={{ fontSize: 36, color: '#FFFFFF', lineHeight: 1.2, marginBottom: 16, fontWeight: 700 }}>
-        The internal operating system for remote-first organisations.
-      </h1>
-      <p className="font-editorial" style={{ fontSize: 16, color: 'rgba(255,255,255,0.85)', lineHeight: 1.7, maxWidth: 500 }}>
-        One unified workspace bringing together people, strategic projects, active decisions, institutional knowledge, and AI intelligence.
-      </p>
-    </div>
+      <div className="auth-preview" aria-hidden>
+        <div className="auth-window">
+          <div className="auth-window-bar">
+            <i /><i /><i />
+            <span>atlas / my-work</span>
+          </div>
+          <div className="auth-window-body">
+            <div className="aw-greet">
+              <div>
+                <small>{today}</small>
+                <strong>Namaste, Meera</strong>
+              </div>
+              <svg className="aw-ring" viewBox="0 0 44 44" width="46" height="46">
+                <circle cx="22" cy="22" r="18" />
+                <circle cx="22" cy="22" r="18" className="aw-ring-val" />
+                <text x="22" y="26">92%</text>
+              </svg>
+            </div>
+            <div className="aw-pay">
+              <div className="aw-pay-top">
+                <span>November payslip · credited</span>
+                <b>₹1,42,860</b>
+              </div>
+              <div className="aw-bar"><span style={{ width: '74%' }} /><span style={{ width: '16%' }} /><span style={{ width: '10%' }} /></div>
+              <div className="aw-legend"><span>Take-home 74%</span><span>TDS 16%</span><span>EPF + PT 10%</span></div>
+            </div>
+            <div className="aw-tiles">
+              <div><small>Leave balance</small><b>14.5 <em>days</em></b></div>
+              <div><small>This month</small><b>21 / 22 <em>days</em></b></div>
+              <div><small>Next holiday</small><b>Christmas</b></div>
+            </div>
+          </div>
+        </div>
 
-    <div style={{ display: 'flex', gap: 16, borderTop: '1px solid rgba(255,255,255,0.15)', paddingTop: 20 }}>
-      <span className="badge" style={{ background: 'rgba(255,255,255,0.1)', color: '#FFFFFF' }}>Zero Friction</span>
-      <span className="badge" style={{ background: 'rgba(255,255,255,0.1)', color: '#FFFFFF' }}>Institutional Memory</span>
-      <span className="badge" style={{ background: 'rgba(252, 163, 17, 0.25)', color: '#FCA311' }}>SOC2 Certified</span>
-    </div>
-  </div>
-);
+        <div className="auth-float a">
+          <span className="auth-float-av" style={{ background: 'linear-gradient(135deg,#0E8C83,#2CC4B8)' }}>MI</span>
+          <div><b>Meera clocked in</b><small>Chennai · 09:04 IST · Office</small></div>
+        </div>
+        <div className="auth-float b">
+          <span className="auth-float-ok"><CheckCircle2 size={15} /></span>
+          <div><b>Earned leave approved</b><small>3 days · Priya, in 4 min</small></div>
+        </div>
+      </div>
+
+      <footer className="auth-stage-foot">
+        <div className="auth-marquee" aria-hidden>
+          <div className="auth-marquee-track">
+            {[...FEATURES, ...FEATURES].map((t, i) => <span key={i}>{t}</span>)}
+          </div>
+        </div>
+        <div className="auth-signature">
+          <ByHVT height={34} />
+          <span>An HVT product</span>
+        </div>
+      </footer>
+    </aside>
+  );
+};

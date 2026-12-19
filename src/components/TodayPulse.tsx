@@ -1,0 +1,149 @@
+import React, { useEffect, useState } from 'react';
+import { LogIn, LogOut, MapPin, Palmtree } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { hrms2026Service, AttendanceLog, LeaveBalanceItem, hoursBetween } from '../services/hrms2026Service';
+import { getLocalDateString } from '../lib/dateUtils';
+import { upcomingHolidays } from '../lib/indiaLocale';
+import { formatISTTime, ProgressRing, useISTClock } from './motion';
+
+/**
+ * Glass "today" panel for the home hero: live IST clock, one-tap clock in/out,
+ * shift progress ring, leave balance and the next gazetted holiday.
+ */
+export const TodayPulse: React.FC<{ navigate: (path: string) => void }> = ({ navigate }) => {
+  const { user } = useAuth();
+  const now = useISTClock(1000);
+  const [log, setLog] = useState<AttendanceLog | null>(null);
+  const [balances, setBalances] = useState<LeaveBalanceItem[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  const load = async () => {
+    if (!user?.id) return;
+    const today = getLocalDateString();
+    const [logs, bal] = await Promise.all([hrms2026Service.getAttendanceLogs(), hrms2026Service.getLeaveBalances(user.id)]);
+    setLog(logs.find((l) => l.user_id === user.id && l.work_date === today) || null);
+    setBalances(bal);
+  };
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  const clockedIn = log?.status === 'clocked_in';
+  const nowHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const hours = log ? (clockedIn ? hoursBetween(log.clock_in, nowHHMM) : Number(log.hours_worked || 0)) : 0;
+  const shiftPct = Math.min(100, (hours / 9) * 100);
+  const leaveLeft = balances
+    .filter((b) => b.leave_type !== 'unpaid')
+    .reduce((s, b) => s + (Number(b.total_days) - Number(b.used_days) - Number(b.pending_days)), 0);
+  const holiday = upcomingHolidays(now, 1)[0];
+
+  const toggle = async () => {
+    if (!user?.id || busy) return;
+    setBusy(true);
+    try {
+      if (clockedIn && log) await hrms2026Service.clockOut(log.id);
+      else await hrms2026Service.clockIn(user.id, 'office', user.location || 'Bengaluru, IN');
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      className="spotlight"
+      style={{
+        position: 'relative',
+        width: 'min(100%, 380px)',
+        padding: '1rem',
+        borderRadius: 'var(--radius-lg)',
+        background: 'rgba(255,255,255,0.06)',
+        border: '1px solid rgba(255,255,255,0.12)',
+        backdropFilter: 'blur(16px) saturate(140%)',
+        WebkitBackdropFilter: 'blur(16px) saturate(140%)',
+        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.08)',
+        color: '#fff',
+        display: 'grid',
+        gap: '0.85rem',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
+        <ProgressRing value={shiftPct} size={68} stroke={6} track="rgba(255,255,255,0.1)">
+          <span style={{ display: 'block', fontSize: '0.95rem', fontWeight: 600, letterSpacing: '-0.03em' }} className="tabular-nums">
+            {hours.toFixed(1)}h
+          </span>
+          <span style={{ display: 'block', fontSize: '0.6rem', color: 'rgba(255,255,255,0.55)' }}>of 9h</span>
+        </ProgressRing>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.55)', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span className="live-dot" style={{ background: clockedIn ? 'var(--status-active)' : 'rgba(255,255,255,0.4)' }} />
+            {clockedIn ? `On shift since ${log?.clock_in}` : log ? `Shift complete · ${log.clock_out}` : 'Not clocked in'}
+          </div>
+          <div className="tabular-nums" style={{ fontSize: '1.7rem', fontWeight: 600, letterSpacing: '-0.04em', lineHeight: 1.15 }}>
+            {formatISTTime(now, true)}
+          </div>
+          <div style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.55)', display: 'flex', alignItems: 'center', gap: 4 }}>
+            <MapPin size={11} /> {log?.location || user?.location || 'India'} · IST
+          </div>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        className={`btn ${clockedIn ? 'btn-outline' : 'btn-primary'}`}
+        onClick={toggle}
+        disabled={busy}
+        style={{ width: '100%' }}
+      >
+        {clockedIn ? <LogOut size={15} /> : <LogIn size={15} />}
+        {busy ? 'Saving…' : clockedIn ? 'Clock out' : log ? 'Resume shift' : 'Clock in'}
+      </button>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+        <button
+          type="button"
+          onClick={() => navigate('/leave')}
+          style={{
+            textAlign: 'left',
+            padding: '0.6rem 0.7rem',
+            borderRadius: 'var(--radius-md)',
+            background: 'rgba(255,255,255,0.05)',
+            border: '1px solid rgba(255,255,255,0.09)',
+            color: '#fff',
+            cursor: 'pointer',
+          }}
+        >
+          <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.68rem', color: 'rgba(255,255,255,0.55)' }}>
+            <Palmtree size={11} /> Leave left
+          </span>
+          <span className="tabular-nums" style={{ fontSize: '1.15rem', fontWeight: 600, letterSpacing: '-0.03em' }}>
+            {leaveLeft} <span style={{ fontSize: '0.72rem', fontWeight: 400, color: 'rgba(255,255,255,0.55)' }}>days</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => navigate('/calendar')}
+          style={{
+            textAlign: 'left',
+            padding: '0.6rem 0.7rem',
+            borderRadius: 'var(--radius-md)',
+            background: 'rgba(255,255,255,0.05)',
+            border: '1px solid rgba(255,255,255,0.09)',
+            color: '#fff',
+            cursor: 'pointer',
+            minWidth: 0,
+          }}
+        >
+          <span style={{ display: 'block', fontSize: '0.68rem', color: 'rgba(255,255,255,0.55)' }}>
+            {holiday ? `${holiday.emoji} in ${holiday.daysAway}d` : 'Holidays'}
+          </span>
+          <span style={{ display: 'block', fontSize: '0.86rem', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {holiday?.name || '—'}
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+};

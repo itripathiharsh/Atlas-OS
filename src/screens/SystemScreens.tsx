@@ -10,9 +10,20 @@ import {
   Upload,
   Check,
   Loader2,
-  CheckCircle2
+  CheckCircle2,
+  Sun,
+  Moon,
+  Monitor,
+  User as UserIcon,
+  Briefcase,
+  Bell,
+  Palette
 } from 'lucide-react';
+import { useTheme, Theme } from '../context/ThemeContext';
+import { CountUp, ProgressRing } from '../components/motion';
+import { getLocalDateString } from '../lib/dateUtils';
 import { useAuth } from '../context/AuthContext';
+import { UserAvatar } from '../components/UserAvatar';
 import { NotificationPreferences, ProfileRow } from '../types/database';
 
 interface SystemScreensProps {
@@ -20,27 +31,19 @@ interface SystemScreensProps {
   navigate: (path: string) => void;
 }
 
-const AVATAR_PRESETS = [
-  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=150&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80'
-];
-
 export const SystemScreens: React.FC<SystemScreensProps> = ({ type, navigate }) => {
+  const { theme, setTheme } = useTheme();
   const { user, updateProfile, signOut } = useAuth();
 
   // Settings Form State
   const [name, setName] = useState(user?.name || '');
-  const [title, setTitle] = useState(user?.title || 'Software Engineer');
+  const [title, setTitle] = useState(user?.title || 'Team Member');
   const [phone, setPhone] = useState(user?.phone || '');
-  const [workHours, setWorkHours] = useState(user?.work_hours || '09:00 AM – 06:00 PM');
-  const [timezone, setTimezone] = useState(user?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+  const [workHours, setWorkHours] = useState(user?.work_hours || '09:30 AM – 06:30 PM');
+  const [timezone, setTimezone] = useState(user?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata');
   const [location, setLocation] = useState(user?.location || 'Remote');
-  const [joinedDate, setJoinedDate] = useState(user?.joined_date || user?.created_at?.split('T')[0] || new Date().toISOString().split('T')[0]);
-  const [avatarUrl, setAvatarUrl] = useState(user?.avatar_url || AVATAR_PRESETS[0]);
+  const [joinedDate, setJoinedDate] = useState(user?.joined_date || user?.created_at?.split('T')[0] || getLocalDateString());
+  const [avatarUrl, setAvatarUrl] = useState(user?.avatar_url || '');
   
   const [notifications, setNotifications] = useState<NotificationPreferences>({
     email_alerts: user?.notification_preferences?.email_alerts ?? true,
@@ -58,12 +61,12 @@ export const SystemScreens: React.FC<SystemScreensProps> = ({ type, navigate }) 
   useEffect(() => {
     if (user) {
       setName(user.name || '');
-      setTitle(user.title || 'Software Engineer');
+      setTitle(user.title || 'Team Member');
       setPhone(user.phone || '');
-      setWorkHours(user.work_hours || '09:00 AM – 06:00 PM');
-      setTimezone(user.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+      setWorkHours(user.work_hours || '09:30 AM – 06:30 PM');
+      setTimezone(user.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata');
       setLocation(user.location || 'Remote');
-      setJoinedDate(user.joined_date || user.created_at?.split('T')[0] || new Date().toISOString().split('T')[0]);
+      setJoinedDate(user.joined_date || user.created_at?.split('T')[0] || getLocalDateString());
       if (user.avatar_url) setAvatarUrl(user.avatar_url);
       if (user.notification_preferences) setNotifications(user.notification_preferences);
     }
@@ -73,7 +76,7 @@ export const SystemScreens: React.FC<SystemScreensProps> = ({ type, navigate }) 
     const file = e.target.files?.[0];
     if (file) {
       if (file.size > 2 * 1024 * 1024) {
-        alert('Please choose an image under 2MB.');
+        setSaveError('Please choose an image under 2 MB.');
         return;
       }
       const reader = new FileReader();
@@ -94,7 +97,7 @@ export const SystemScreens: React.FC<SystemScreensProps> = ({ type, navigate }) 
 
     const updates: Partial<ProfileRow> = {
       name: name.trim() || user?.name || 'Teammate',
-      title: title.trim() || 'Software Engineer',
+      title: title.trim() || 'Team Member',
       phone: phone.trim(),
       work_hours: workHours.trim(),
       timezone: timezone.trim(),
@@ -119,379 +122,240 @@ export const SystemScreens: React.FC<SystemScreensProps> = ({ type, navigate }) 
   const displayEmail = user?.email || '';
 
   if (type === 'settings') {
+    const NOTIFY_ITEMS = [
+      { id: 'email_alerts' as const, label: 'Email', desc: 'Leave approvals, payslips and announcements.' },
+      { id: 'task_assigned' as const, label: 'New assignments', desc: 'When someone assigns you a task or a review.' },
+      { id: 'mention_alerts' as const, label: 'Mentions', desc: 'When a teammate tags you in a decision or comment.' },
+      { id: 'daily_digest' as const, label: 'Morning digest', desc: 'Your day at 9:00 AM IST: meetings, deadlines and approvals.' },
+      { id: 'desktop_push' as const, label: 'Browser notifications', desc: 'Pop-ups while Atlas is open in a tab.' },
+    ];
+    const completenessFields = [name.trim(), title.trim(), phone.trim(), workHours.trim(), timezone.trim(), location.trim(), joinedDate, avatarUrl];
+    const completeness = Math.round((completenessFields.filter(Boolean).length / completenessFields.length) * 100);
+    const TIMEZONES = ['Asia/Kolkata', 'Asia/Dubai', 'Asia/Singapore', 'Europe/London', 'America/New_York', 'America/Los_Angeles', 'UTC'];
+    const tzOptions = TIMEZONES.includes(timezone) ? TIMEZONES : [timezone, ...TIMEZONES];
+    const roleLabel = (user?.role || 'employee').replace(/_/g, ' ');
+    const THEMES: { key: Theme; label: string; icon: React.ReactNode }[] = [
+      { key: 'light', label: 'Light', icon: <Sun size={16} /> },
+      { key: 'dark', label: 'Dark', icon: <Moon size={16} /> },
+      { key: 'system', label: 'Match device', icon: <Monitor size={16} /> },
+    ];
+    const SECTIONS = [
+      { id: 'settings-profile', label: 'Profile', icon: <UserIcon size={15} /> },
+      { id: 'settings-work', label: 'Work details', icon: <Briefcase size={15} /> },
+      { id: 'settings-notifications', label: 'Notifications', icon: <Bell size={15} /> },
+      { id: 'settings-appearance', label: 'Appearance', icon: <Palette size={15} /> },
+    ];
+
     return (
-      <div className="page-container" style={{ paddingBottom: 60 }}>
-        {/* Header */}
-        <div style={{ marginBottom: 24 }}>
-          <h1 style={{ fontSize: 24, marginBottom: 4, color: 'var(--atlas-navy)', fontWeight: 700 }}>
-            Employee Profile & Settings
-          </h1>
-          <p style={{ fontSize: 13.5, color: 'var(--atlas-text-secondary)' }}>
-            Manage your personal identity, avatar image, job position, work schedule, and notification alerts.
-          </p>
-        </div>
-
-        {saveSuccess && (
-          <div
-            style={{
-              padding: '12px 16px',
-              borderRadius: 8,
-              background: 'rgba(16, 185, 129, 0.1)',
-              border: '1px solid rgba(16, 185, 129, 0.3)',
-              color: '#065F46',
-              marginBottom: 20,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              fontSize: 13.5,
-              fontWeight: 600,
-              animation: 'fadeIn 150ms ease-out'
-            }}
-          >
-            <CheckCircle2 size={18} color="var(--status-active)" />
-            <span>Your profile preferences and work details have been updated successfully.</span>
-          </div>
-        )}
-
-        {saveError && (
-          <div
-            style={{
-              padding: '12px 16px',
-              borderRadius: 8,
-              background: 'rgba(239, 68, 68, 0.1)',
-              border: '1px solid rgba(239, 68, 68, 0.3)',
-              color: '#991B1B',
-              marginBottom: 20,
-              fontSize: 13.5
-            }}
-          >
-            {saveError}
-          </div>
-        )}
-
-        <form onSubmit={handleSaveSettings} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 24, alignItems: 'start' }}>
-          {/* Left Column: Personal Identity & Avatar */}
-          <div className="atlas-card" style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 20 }}>
-            <h3 style={{ fontSize: 16, color: 'var(--atlas-navy)', fontWeight: 700, margin: 0 }}>
-              Profile Identity & Avatar
-            </h3>
-
-            {/* Avatar Uploader & Presets */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
-                <div style={{ position: 'relative' }}>
-                  <img
-                    src={avatarUrl}
-                    alt={name}
-                    style={{
-                      width: 80,
-                      height: 80,
-                      borderRadius: '50%',
-                      objectFit: 'cover',
-                      border: '3px solid var(--atlas-yellow)',
-                      boxShadow: 'var(--shadow-sm)'
-                    }}
-                  />
-                  <label
-                    htmlFor="avatar-upload"
-                    style={{
-                      position: 'absolute',
-                      bottom: 0,
-                      right: 0,
-                      width: 28,
-                      height: 28,
-                      borderRadius: '50%',
-                      background: 'var(--atlas-navy)',
-                      color: 'var(--atlas-white)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: 'pointer',
-                      boxShadow: '0 2px 4px rgba(0,0,0,0.2)'
-                    }}
-                    title="Upload new photo"
-                  >
-                    <Camera size={14} color="#FCA311" />
-                  </label>
-                  <input
-                    id="avatar-upload"
-                    type="file"
-                    accept="image/*"
-                    onChange={handleFileUpload}
-                    style={{ display: 'none' }}
-                  />
-                </div>
-
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--atlas-navy)' }}>
-                    {name || 'Teammate'}
-                  </div>
-                  <div style={{ fontSize: 12.5, color: 'var(--atlas-text-secondary)', marginBottom: 6 }}>
-                    {title || 'Software Engineer'}
-                  </div>
-                  <label
-                    htmlFor="avatar-upload"
-                    className="btn btn-outline btn-sm"
-                    style={{ gap: 6, display: 'inline-flex', cursor: 'pointer', fontSize: 12, padding: '4px 10px' }}
-                  >
-                    <Upload size={13} />
-                    <span>Upload Image</span>
-                  </label>
-                </div>
-              </div>
-
-              {/* Avatar URL or Preset Selector */}
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 6 }}>
-                  Quick Avatar Presets
+      <div>
+        <section className="hero-band">
+          <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 28 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 20, flex: '1 1 420px', minWidth: 0 }}>
+              <div style={{ position: 'relative', flexShrink: 0 }}>
+                <UserAvatar name={name || displayName} src={avatarUrl} size={84} />
+                <label
+                  htmlFor="avatar-upload"
+                  className="settings-avatar-btn"
+                  title="Upload a new photo"
+                >
+                  <Camera size={14} />
+                  <span className="sr-only">Upload a new photo</span>
                 </label>
+              </div>
+              <div style={{ minWidth: 0 }}>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {AVATAR_PRESETS.map((preset, idx) => (
-                    <img
-                      key={idx}
-                      src={preset}
-                      alt=""
-                      onClick={() => setAvatarUrl(preset)}
-                      style={{
-                        width: 36,
-                        height: 36,
-                        borderRadius: '50%',
-                        cursor: 'pointer',
-                        border: avatarUrl === preset ? '2px solid var(--atlas-yellow)' : '1px solid var(--atlas-grey)',
-                        opacity: avatarUrl === preset ? 1 : 0.6,
-                        transition: 'all 0.15s'
-                      }}
-                    />
-                  ))}
+                  <span className="badge badge-yellow">Settings</span>
+                  <span className="badge" style={{ textTransform: 'capitalize' }}>{roleLabel}</span>
                 </div>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 6 }}>
-                  Custom Image URL
-                </label>
-                <input
-                  type="url"
-                  placeholder="https://example.com/avatar.jpg"
-                  value={avatarUrl}
-                  onChange={(e) => setAvatarUrl(e.target.value)}
-                  style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, background: 'var(--atlas-white)', outline: 'none' }}
-                />
+                <h1 className="hero-title" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{name || displayName}</h1>
+                <p className="hero-subtitle">{[title, location].filter(Boolean).join(' · ') || 'Add your title and base location'}</p>
               </div>
             </div>
-
-            <hr style={{ border: 'none', borderTop: '1px solid var(--atlas-grey)', margin: '4px 0' }} />
-
-            {/* Inputs: Full Name & Position */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 6 }}>
-                  Full Name <span style={{ color: 'var(--status-danger)' }}>*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Harsh Vardhan Tripathi"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, outline: 'none' }}
-                />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 6 }}>
-                  Position / Job Title <span style={{ color: 'var(--status-danger)' }}>*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. AI Developer, Backend Engineer, Frontend Architect"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, outline: 'none' }}
-                />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 6 }}>
-                  Enterprise Email
-                </label>
-                <input
-                  type="email"
-                  disabled
-                  value={displayEmail}
-                  style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, background: 'var(--atlas-bg)', color: 'var(--atlas-text-secondary)' }}
-                />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 6 }}>
-                  Mobile / Phone Number
-                </label>
-                <input
-                  type="tel"
-                  placeholder="e.g. +91 98765 43210"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, outline: 'none' }}
-                />
-              </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+              <ProgressRing value={completeness} size={112} stroke={9} track="rgba(255,255,255,0.1)">
+                <span className="tabular-nums" style={{ display: 'block', fontSize: '1.55rem', fontWeight: 600, letterSpacing: '-0.04em' }}><CountUp value={completeness} />%</span>
+                <span style={{ display: 'block', fontSize: '0.68rem', color: 'rgba(255,255,255,0.55)' }}>profile done</span>
+              </ProgressRing>
             </div>
           </div>
+        </section>
 
-          {/* Right Column: Work Schedule, Joining Date, & Notifications */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-            {/* Work Timings & Organization */}
-            <div className="atlas-card" style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <h3 style={{ fontSize: 16, color: 'var(--atlas-navy)', fontWeight: 700, margin: 0 }}>
-                Work Schedule & Joining Details
-              </h3>
+        <div className="page-container" style={{ paddingBottom: 96 }}>
+          <div className="settings-layout">
+            <nav className="settings-nav" aria-label="Settings sections">
+              {SECTIONS.map((s) => (
+                <a
+                  key={s.id}
+                  href={`#${s.id}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    document.getElementById(s.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}
+                >
+                  {s.icon}
+                  {s.label}
+                </a>
+              ))}
+            </nav>
 
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 6 }}>
-                  Working Hours / Shift Timings
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. 09:00 AM – 06:00 PM UTC+5:30 (Flexible)"
-                  value={workHours}
-                  onChange={(e) => setWorkHours(e.target.value)}
-                  style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, outline: 'none' }}
-                />
-              </div>
+            <form onSubmit={handleSaveSettings} className="stack" style={{ gap: 16, minWidth: 0 }}>
+              <input id="avatar-upload" type="file" accept="image/*" onChange={handleFileUpload} style={{ display: 'none' }} />
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 6 }}>
-                    Primary Timezone
-                  </label>
-                  <input
-                    type="text"
-                    value={timezone}
-                    onChange={(e) => setTimezone(e.target.value)}
-                    placeholder="e.g. Asia/Kolkata (UTC+5:30)"
-                    style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, outline: 'none' }}
-                  />
+              {saveError && (
+                <div role="alert" className="list-row tone-danger">
+                  <span className="tone-icon danger"><AlertTriangle size={15} /></span>
+                  <span className="list-row-main"><span className="list-row-title" style={{ whiteSpace: 'normal' }}>{saveError}</span></span>
                 </div>
+              )}
 
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 6 }}>
-                    Location / Base
-                  </label>
-                  <input
-                    type="text"
-                    value={location}
-                    onChange={(e) => setLocation(e.target.value)}
-                    placeholder="e.g. Remote / Bengaluru"
-                    style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, outline: 'none' }}
-                  />
+              <section id="settings-profile" className="atlas-card settings-section">
+                <div className="card-header">
+                  <div>
+                    <h2>Profile</h2>
+                    <div className="card-sub">How you appear across Atlas, in the directory and on payslips.</div>
+                  </div>
                 </div>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 6 }}>
-                  Date of Joining
-                </label>
-                <input
-                  type="date"
-                  value={joinedDate}
-                  onChange={(e) => setJoinedDate(e.target.value)}
-                  style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, background: 'var(--atlas-white)', outline: 'none' }}
-                />
-              </div>
-            </div>
-
-            {/* Notification Preferences */}
-            <div className="atlas-card" style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <h3 style={{ fontSize: 16, color: 'var(--atlas-navy)', fontWeight: 700, margin: 0 }}>
-                Notification Preferences
-              </h3>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {[
-                  { id: 'email_alerts' as const, label: 'Email Notifications', desc: 'Receive critical project alerts and executive broadcasts.' },
-                  { id: 'task_assigned' as const, label: 'Task Assignment Alerts', desc: 'Get notified immediately when assigned to a task or review.' },
-                  { id: 'mention_alerts' as const, label: 'Mention & Tag Alerts', desc: 'Receive alerts when teammates tag you in decisions or discussions.' },
-                  { id: 'daily_digest' as const, label: 'Daily Morning Digest', desc: 'Summary of daily priorities, deadlines, and scheduled syncs.' },
-                  { id: 'desktop_push' as const, label: 'Desktop Push Notifications', desc: 'In-browser popup alerts for incoming channel messages.' }
-                ].map((item) => {
-                  const isChecked = !!notifications[item.id];
-                  return (
-                    <div
-                      key={item.id}
-                      onClick={() => setNotifications(prev => ({ ...prev, [item.id]: !prev[item.id] }))}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        padding: '10px 12px',
-                        borderRadius: 6,
-                        background: 'var(--atlas-bg)',
-                        border: '1px solid var(--atlas-grey)',
-                        cursor: 'pointer',
-                        userSelect: 'none'
-                      }}
-                    >
-                      <div>
-                        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--atlas-navy)' }}>{item.label}</div>
-                        <div style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)' }}>{item.desc}</div>
-                      </div>
-
-                      {/* Custom Toggle Switch */}
-                      <div
-                        style={{
-                          width: 36,
-                          height: 20,
-                          borderRadius: 10,
-                          background: isChecked ? 'var(--atlas-navy)' : '#CBD5E1',
-                          position: 'relative',
-                          transition: 'background 0.2s',
-                          flexShrink: 0,
-                          marginLeft: 12
-                        }}
-                      >
-                        <div
-                          style={{
-                            width: 16,
-                            height: 16,
-                            borderRadius: '50%',
-                            background: 'var(--atlas-white)',
-                            position: 'absolute',
-                            top: 2,
-                            left: isChecked ? 18 : 2,
-                            transition: 'left 0.2s',
-                            boxShadow: '0 1px 3px rgba(0,0,0,0.2)'
-                          }}
-                        />
-                      </div>
+                <div className="card-body settings-grid">
+                  <div className="settings-photo">
+                    <UserAvatar name={name || displayName} src={avatarUrl} size={56} />
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <label htmlFor="avatar-upload" className="btn btn-outline btn-sm" style={{ cursor: 'pointer' }}>
+                        <Upload size={13} /> Upload photo
+                      </label>
+                      {avatarUrl && (
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAvatarUrl('')}>Use initials</button>
+                      )}
                     </div>
-                  );
-                })}
-              </div>
-            </div>
+                    <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>JPG or PNG, under 2 MB.</span>
+                  </div>
+                  <div>
+                    <label htmlFor="settings-full-name" className="atlas-label">Full name</label>
+                    <input id="settings-full-name" className="atlas-input" type="text" required placeholder="e.g. Ananya Krishnan" value={name} onChange={(e) => setName(e.target.value)} />
+                  </div>
+                  <div>
+                    <label htmlFor="settings-job-title" className="atlas-label">Job title</label>
+                    <input id="settings-job-title" className="atlas-input" type="text" required placeholder="e.g. Senior Backend Engineer" value={title} onChange={(e) => setTitle(e.target.value)} />
+                  </div>
+                  <div>
+                    <label htmlFor="settings-email" className="atlas-label">Work email</label>
+                    <input id="settings-email" className="atlas-input" type="email" disabled value={displayEmail} />
+                    <span className="settings-hint"><Lock size={11} /> Managed by your admin</span>
+                  </div>
+                  <div>
+                    <label htmlFor="settings-phone" className="atlas-label">Mobile</label>
+                    <input id="settings-phone" className="atlas-input" type="tel" inputMode="tel" placeholder="+91 98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                  </div>
+                  <div style={{ gridColumn: '1 / -1' }}>
+                    <label htmlFor="settings-avatar-url" className="atlas-label">Photo URL (optional)</label>
+                    <input id="settings-avatar-url" type="url" className="atlas-input" placeholder="https://…" value={avatarUrl.startsWith('data:') ? '' : avatarUrl} onChange={(e) => setAvatarUrl(e.target.value)} />
+                  </div>
+                </div>
+              </section>
 
-            {/* Action Buttons */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                onClick={() => navigate('/my-work')}
-                disabled={saving}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="btn btn-primary btn-sm"
-                disabled={saving}
-                style={{ gap: 6, padding: '8px 20px' }}
-              >
-                {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-                <span>{saving ? 'Saving...' : 'Save Preferences'}</span>
-              </button>
-            </div>
+              <section id="settings-work" className="atlas-card settings-section">
+                <div className="card-header">
+                  <div>
+                    <h2>Work details</h2>
+                    <div className="card-sub">Used for attendance, meeting times and your directory card.</div>
+                  </div>
+                </div>
+                <div className="card-body settings-grid">
+                  <div>
+                    <label htmlFor="settings-work-hours" className="atlas-label">Working hours</label>
+                    <input id="settings-work-hours" className="atlas-input" type="text" placeholder="09:30 AM – 06:30 PM" value={workHours} onChange={(e) => setWorkHours(e.target.value)} />
+                  </div>
+                  <div>
+                    <label htmlFor="settings-timezone" className="atlas-label">Time zone</label>
+                    <select id="settings-timezone" className="atlas-select" value={timezone} onChange={(e) => setTimezone(e.target.value)}>
+                      {tzOptions.map((tz) => (
+                        <option key={tz} value={tz}>{tz === 'Asia/Kolkata' ? 'India (IST, UTC+5:30)' : tz.replace('_', ' ')}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="settings-location" className="atlas-label">Base location</label>
+                    <input id="settings-location" className="atlas-input" type="text" list="settings-cities" placeholder="e.g. Bengaluru" value={location} onChange={(e) => setLocation(e.target.value)} />
+                    <datalist id="settings-cities">
+                      {['Bengaluru', 'Mumbai', 'New Delhi', 'Gurugram', 'Noida', 'Hyderabad', 'Pune', 'Chennai', 'Kolkata', 'Ahmedabad', 'Jaipur', 'Kochi', 'Remote'].map((c) => <option key={c} value={c} />)}
+                    </datalist>
+                  </div>
+                  <div>
+                    <label htmlFor="settings-joined-date" className="atlas-label">Date of joining</label>
+                    <input id="settings-joined-date" className="atlas-input" type="date" value={joinedDate} onChange={(e) => setJoinedDate(e.target.value)} />
+                  </div>
+                </div>
+              </section>
+
+              <section id="settings-notifications" className="atlas-card settings-section">
+                <div className="card-header">
+                  <div>
+                    <h2>Notifications</h2>
+                    <div className="card-sub">Choose what reaches you outside the inbox.</div>
+                  </div>
+                </div>
+                <div className="card-body" style={{ paddingTop: 4 }}>
+                  {NOTIFY_ITEMS.map((item) => {
+                    const isChecked = !!notifications[item.id];
+                    return (
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={isChecked}
+                        key={item.id}
+                        className="settings-switch-row"
+                        onClick={() => setNotifications((prev) => ({ ...prev, [item.id]: !prev[item.id] }))}
+                      >
+                        <span style={{ minWidth: 0 }}>
+                          <span style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem' }}>{item.label}</span>
+                          <span style={{ display: 'block', fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: 2 }}>{item.desc}</span>
+                        </span>
+                        <span className="switch-track" aria-hidden><span className="switch-thumb" /></span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <section id="settings-appearance" className="atlas-card settings-section">
+                <div className="card-header">
+                  <div>
+                    <h2>Appearance</h2>
+                    <div className="card-sub">Saved on this device. Changes apply right away.</div>
+                  </div>
+                </div>
+                <div className="card-body">
+                  <div className="settings-themes" role="radiogroup" aria-label="Theme">
+                    {THEMES.map((t) => (
+                      <button key={t.key} type="button" role="radio" aria-checked={theme === t.key} className={`settings-theme ${t.key}`} onClick={() => setTheme(t.key)}>
+                        <span className="settings-theme-preview" aria-hidden>
+                          <span /><span /><span />
+                        </span>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: '0.84rem' }}>{t.icon}{t.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </section>
+
+              <div className="settings-savebar">
+                <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {saveSuccess ? (
+                    <><CheckCircle2 size={15} style={{ color: 'var(--status-active)' }} /> Saved</>
+                  ) : (
+                    'Changes to profile, work details and notifications save together.'
+                  )}
+                </span>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => navigate('/my-work')} disabled={saving}>Cancel</button>
+                  <button type="submit" className="btn btn-primary btn-sm" disabled={saving}>
+                    {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                    {saving ? 'Saving…' : 'Save changes'}
+                  </button>
+                </div>
+              </div>
+            </form>
           </div>
-        </form>
+        </div>
       </div>
     );
   }
@@ -511,11 +375,11 @@ export const SystemScreens: React.FC<SystemScreensProps> = ({ type, navigate }) 
       >
         <div style={{
           width: 64, height: 64, borderRadius: '50%',
-          background: 'rgba(252, 163, 17, 0.15)',
+          background: 'color-mix(in oklab, var(--accent-gold-bright) 15%, transparent)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           marginBottom: 20
         }}>
-          <Clock size={32} color="#FCA311" />
+          <Clock size={32} color="var(--accent-gold-bright)" />
         </div>
 
         <div className="badge badge-yellow" style={{ marginBottom: 12 }}>
@@ -548,7 +412,7 @@ export const SystemScreens: React.FC<SystemScreensProps> = ({ type, navigate }) 
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
             <span style={{ color: 'var(--atlas-text-secondary)' }}>Approval Status:</span>
-            <span style={{ color: '#FCA311', fontWeight: 600 }}>Awaiting HR Assignment</span>
+            <span style={{ color: 'var(--atlas-warning-strong)', fontWeight: 600 }}>Awaiting HR Assignment</span>
           </div>
         </div>
 

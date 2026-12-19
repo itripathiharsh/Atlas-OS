@@ -243,42 +243,39 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
     return (
       <div className="page-container">
         {/* Hub Search Hero */}
-        <div
-          className="atlas-card"
+        <section
+          className="hero-band"
           style={{
-            background: 'linear-gradient(135deg, var(--atlas-sidebar-bg) 0%, var(--atlas-navy-dark) 100%)',
-            color: '#FFF',
-            padding: '36px 32px',
+            borderRadius: 16,
+            padding: '32px 28px',
             marginBottom: 24,
-            textAlign: 'center'
+            textAlign: 'center',
+            border: '1px solid color-mix(in oklab, var(--accent-gold-bright) 28%, transparent)'
           }}
         >
-          <h1 style={{ fontSize: 28, color: '#FFF', marginBottom: 8 }}>Knowledge Hub & Institutional Memory</h1>
-          <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.8)', maxWidth: 640, margin: '0 auto 20px' }}>
-            Single source of truth for Engineering SOPs, architecture invariants, security policies, and product specifications.
+          <h1 className="hero-title" style={{ marginBottom: 8 }}>Policies &amp; <em>playbooks</em></h1>
+          <p className="hero-subtitle" style={{ fontSize: 14, maxWidth: 640, margin: '0 auto 20px' }}>
+            Leave policy, salary structure, POSH, runbooks — the answers your team keeps asking for.
           </p>
 
           <div style={{ maxWidth: 540, margin: '0 auto', position: 'relative' }}>
-            <Search size={18} style={{ position: 'absolute', left: 14, top: 12, color: 'var(--atlas-text-secondary)' }} />
+            <Search size={18} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--atlas-text-secondary)' }} />
             <input
               type="text"
+              aria-label="Search knowledge base"
+              className="atlas-input"
               placeholder="Search by title, code, keywords, or full text content…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               style={{
-                width: '100%',
                 padding: '12px 14px 12px 42px',
-                borderRadius: 8,
-                border: '1px solid var(--atlas-border)',
-                background: 'var(--atlas-card-bg)',
-                color: 'var(--atlas-text-primary)',
+                borderRadius: 10,
                 fontSize: 14,
-                outline: 'none',
                 boxShadow: 'var(--shadow-lg)'
               }}
             />
           </div>
-        </div>
+        </section>
 
         {/* Categories Filter Bar */}
         <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -296,9 +293,9 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
         </div>
 
         {error && (
-          <div style={{ padding: '12px 16px', background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.2)', borderRadius: 8, color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ padding: '12px 16px', background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', border: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)', borderRadius: 8, color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><AlertCircle size={16} />{error}</span>
-            <button className="btn btn-outline btn-sm" onClick={loadDocs} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'rgba(239,68,68,0.3)' }}>Retry</button>
+            <button className="btn btn-outline btn-sm" onClick={loadDocs} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'color-mix(in oklab, var(--status-danger) 30%, transparent)' }}>Retry</button>
           </div>
         )}
 
@@ -378,7 +375,7 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
           <ArrowLeft size={14} />
           <span>Knowledge Hub</span>
         </button>
-        <div className="atlas-card" style={{ padding: 40, textAlign: 'center', border: docError ? '1px solid rgba(239,68,68,0.2)' : undefined, background: docError ? 'rgba(239,68,68,0.04)' : undefined }}>
+        <div className="atlas-card" style={{ padding: 40, textAlign: 'center', border: docError ? '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)' : undefined, background: docError ? 'color-mix(in oklab, var(--status-danger) 4%, transparent)' : undefined }}>
           <AlertCircle size={32} style={{ margin: '0 auto 12px', color: docError ? 'var(--atlas-danger-strong)' : 'var(--atlas-text-muted)' }} />
           <h3 style={{ fontSize: 16, color: docError ? 'var(--atlas-danger-strong)' : 'var(--atlas-navy)', marginBottom: 4 }}>{docError ? 'Failed to load document' : 'Document Not Found'}</h3>
           <p style={{ fontSize: 13, color: 'var(--atlas-text-secondary)', marginBottom: 16 }}>{docError || 'This document does not exist or you do not have permission to view it.'}</p>
@@ -447,7 +444,7 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
           </div>
 
           {restoreNotice && (
-            <div style={{ padding: '10px 14px', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.25)', borderRadius: 6, color: 'var(--atlas-success-strong)', fontSize: 13, marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ padding: '10px 14px', background: 'color-mix(in oklab, var(--status-active) 8%, transparent)', border: '1px solid color-mix(in oklab, var(--status-active) 25%, transparent)', borderRadius: 6, color: 'var(--atlas-success-strong)', fontSize: 13, marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
               <Check size={16} />
               <span>{restoreNotice}</span>
             </div>
@@ -456,7 +453,7 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
           {isEditing ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 16 }}>
               {saveError && (
-                <div style={{ padding: '8px 10px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12, display: 'flex', gap: 6 }}>
+                <div style={{ padding: '8px 10px', background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', border: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12, display: 'flex', gap: 6 }}>
                   <AlertCircle size={14} />{saveError}
                 </div>
               )}
@@ -624,7 +621,7 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
                     gap: 6
                   }}
                 >
-                  <ChevronRight size={13} color={idx === 0 ? '#FCA311' : 'var(--atlas-text-muted)'} />
+                  <ChevronRight size={13} color={idx === 0 ? 'var(--accent-gold-bright)' : 'var(--atlas-text-muted)'} />
                   <span>{section}</span>
                 </div>
               ))}

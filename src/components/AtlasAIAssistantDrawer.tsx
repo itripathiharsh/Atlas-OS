@@ -1,11 +1,5 @@
-import React, { useState } from 'react';
-import {
-  Sparkles,
-  X,
-  Send,
-  ExternalLink,
-  Loader2
-} from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Sparkles, X, Send, ExternalLink, Loader2 } from 'lucide-react';
 import { aiService, AISource } from '../services/aiService';
 import { AtlasMessageContent } from './AtlasMessageContent';
 import { useAuth } from '../context/AuthContext';
@@ -19,7 +13,7 @@ interface AIAssistantProps {
 export const AtlasAIAssistantDrawer: React.FC<AIAssistantProps> = ({
   isOpen,
   onClose,
-  navigate
+  navigate,
 }) => {
   const { user } = useAuth();
   const userName = user?.name ? user.name.split(' ')[0] : 'there';
@@ -29,10 +23,19 @@ export const AtlasAIAssistantDrawer: React.FC<AIAssistantProps> = ({
   >([
     {
       sender: 'atlas',
-      text: `Good day, ${userName}. I am Atlas Assistant, your organizational intelligence engine. I have real-time access to your active projects, tasks, decision logs, and SOP documents.\n\nHow can I help accelerate your work today?`
-    }
+      text: `Namaste, ${userName}. I can look up your tasks, leave, projects and company policies.\n\nWhat do you need?`,
+    },
   ]);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -49,12 +52,12 @@ export const AtlasAIAssistantDrawer: React.FC<AIAssistantProps> = ({
       const result = await aiService.queryAtlasAI(textToSend);
       setMessages([
         ...newMessages,
-        { sender: 'atlas', text: result.answer, sources: result.sources }
+        { sender: 'atlas', text: result.answer, sources: result.sources },
       ]);
     } catch (err: any) {
       setMessages([
         ...newMessages,
-        { sender: 'atlas', text: err?.message || 'An unexpected error occurred while querying Atlas AI.' }
+        { sender: 'atlas', text: err?.message || 'An unexpected error occurred while querying Atlas AI.' },
       ]);
     } finally {
       setLoading(false);
@@ -64,65 +67,72 @@ export const AtlasAIAssistantDrawer: React.FC<AIAssistantProps> = ({
   const samplePrompts = [
     'What tasks are currently in my queue?',
     'What are the active projects in the organization?',
-    'Which SOPs are published in the Knowledge Hub?'
+    'Which SOPs are published in the Knowledge Hub?',
   ];
 
   return (
-    <aside className="ai-drawer">
-      {/* Header */}
+    <aside className="ai-drawer" role="dialog" aria-modal="true" aria-label="Atlas AI Assistant">
       <div
         style={{
-          padding: '16px 20px',
-          borderBottom: '1px solid var(--atlas-border)',
+          padding: '1rem 1.25rem',
+          borderBottom: '1px solid var(--sidebar-border)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          background: 'var(--atlas-sidebar-bg)',
-          color: '#FFFFFF'
+          background: 'var(--sidebar-bg)',
+          color: '#FFFFFF',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div
             style={{
-              width: 26,
-              height: 26,
-              borderRadius: 6,
-              background: 'rgba(252, 163, 17, 0.2)',
+              width: 28,
+              height: 28,
+              borderRadius: 8,
+              background: 'color-mix(in oklab, var(--accent-gold-bright) 20%, transparent)',
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'center'
+              justifyContent: 'center',
             }}
           >
-            <Sparkles size={16} color="#FCA311" />
+            <Sparkles size={16} color="var(--accent-gold-bright)" />
           </div>
-          <span style={{ fontSize: 14, fontWeight: 700, fontFamily: 'var(--font-ui)', color: '#FFFFFF' }}>
+          <span style={{ fontSize: '0.9rem', fontWeight: 700, fontFamily: 'var(--font-ui)', color: '#FFFFFF' }}>
             Atlas AI Assistant
           </span>
         </div>
         <button
+          type="button"
           onClick={onClose}
-          style={{ background: 'transparent', border: 'none', color: '#FFFFFF', cursor: 'pointer', padding: 4 }}
-          aria-label="Close Assistant"
+          aria-label="Close Atlas AI Assistant"
+          style={{
+            background: 'rgba(255,255,255,0.08)',
+            border: 'none',
+            borderRadius: 6,
+            color: '#FFFFFF',
+            cursor: 'pointer',
+            padding: 6,
+            display: 'inline-flex',
+          }}
         >
-          <X size={18} />
+          <X size={16} />
         </button>
       </div>
 
-      {/* Messages Thread */}
-      <div className="ai-chat-body" style={{ flex: 1, overflowY: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div className="ai-chat-body" style={{ flex: 1, overflowY: 'auto', padding: '1.1rem', display: 'flex', flexDirection: 'column', gap: 14 }}>
         {messages.map((msg, index) => (
           <div
             key={index}
             style={{
               alignSelf: msg.sender === 'user' ? 'flex-end' : 'flex-start',
               maxWidth: '88%',
-              background: msg.sender === 'user' ? 'var(--atlas-navy-dark)' : 'var(--atlas-card-bg)',
-              color: msg.sender === 'user' ? '#FFFFFF' : 'var(--atlas-text-primary)',
-              padding: '12px 16px',
-              borderRadius: 8,
-              border: '1px solid var(--atlas-border)',
-              fontSize: 13.5,
-              lineHeight: 1.6
+              background: msg.sender === 'user' ? 'var(--btn-secondary-bg)' : 'var(--surface-subtle)',
+              color: msg.sender === 'user' ? 'var(--btn-secondary-text)' : 'var(--text-primary)',
+              padding: '0.75rem 1rem',
+              borderRadius: 12,
+              border: '1px solid var(--border-subtle)',
+              fontSize: '0.84rem',
+              lineHeight: 1.55,
             }}
           >
             {msg.sender === 'atlas' ? (
@@ -132,20 +142,21 @@ export const AtlasAIAssistantDrawer: React.FC<AIAssistantProps> = ({
             )}
 
             {msg.sources && msg.sources.length > 0 && (
-              <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--atlas-border)' }}>
-                <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 6 }}>
+              <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--border-subtle)' }}>
+                <div className="atlas-label" style={{ marginBottom: 6 }}>
                   Verified Sources
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {msg.sources.map((s, idx) => (
                     <button
+                      type="button"
                       key={idx}
                       onClick={() => {
                         navigate(s.path);
                         onClose();
                       }}
                       className="btn btn-outline btn-sm"
-                      style={{ fontSize: 11, padding: '2px 8px', gap: 4, background: 'var(--atlas-card-bg)' }}
+                      style={{ fontSize: '0.72rem', gap: 4 }}
                     >
                       <span>{s.title}</span>
                       <ExternalLink size={10} />
@@ -158,34 +169,31 @@ export const AtlasAIAssistantDrawer: React.FC<AIAssistantProps> = ({
         ))}
 
         {loading && (
-          <div style={{ alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 8, color: 'var(--atlas-text-secondary)', fontSize: 13 }}>
-            <Loader2 size={16} className="animate-spin" style={{ color: 'var(--atlas-yellow)' }} />
+          <div style={{ alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
+            <Loader2 size={16} className="animate-spin" style={{ color: 'var(--accent-gold-bright)' }} />
             <span>Analyzing organizational telemetry…</span>
           </div>
         )}
       </div>
 
-      {/* Suggested Prompts */}
-      <div style={{ padding: '8px 20px', display: 'flex', flexDirection: 'column', gap: 6, borderTop: '1px solid var(--atlas-border)' }}>
-        <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)' }}>
-          Suggested Prompts:
+      <div style={{ padding: '0.65rem 1.1rem', display: 'flex', flexDirection: 'column', gap: 4, borderTop: '1px solid var(--border-subtle)' }}>
+        <div className="atlas-label" style={{ marginBottom: 2 }}>
+          Try asking
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {samplePrompts.map((p) => (
-            <button
-              key={p}
-              onClick={() => handleSend(p)}
-              className="btn btn-ghost btn-sm"
-              style={{ justifyContent: 'flex-start', fontSize: 12, padding: '4px 8px', textAlign: 'left', color: 'var(--atlas-text-body-muted)' }}
-            >
-              • {p}
-            </button>
-          ))}
-        </div>
+        {samplePrompts.map((p) => (
+          <button
+            type="button"
+            key={p}
+            onClick={() => handleSend(p)}
+            className="btn btn-ghost btn-sm"
+            style={{ justifyContent: 'flex-start', textAlign: 'left', fontWeight: 500, whiteSpace: 'normal', height: 'auto' }}
+          >
+            • {p}
+          </button>
+        ))}
       </div>
 
-      {/* Input Box */}
-      <div style={{ padding: '16px 20px', borderTop: '1px solid var(--atlas-border)', background: 'var(--atlas-card-bg)' }}>
+      <div style={{ padding: '0.9rem 1.1rem', borderTop: '1px solid var(--border-subtle)', background: 'var(--surface-card)' }}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -195,25 +203,17 @@ export const AtlasAIAssistantDrawer: React.FC<AIAssistantProps> = ({
         >
           <input
             type="text"
-            placeholder="Ask about tasks, projects, or SOPs..."
+            className="atlas-input"
+            aria-label="Ask Atlas AI about tasks, projects, or SOPs"
+            placeholder="Ask about tasks, leave, projects, or SOPs..."
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            style={{
-              flex: 1,
-              padding: '9px 12px',
-              borderRadius: 6,
-              border: '1px solid var(--atlas-border)',
-              background: 'var(--atlas-bg)',
-              color: 'var(--atlas-text-primary)',
-              fontSize: 13,
-              outline: 'none'
-            }}
           />
           <button
             type="submit"
             className="btn btn-primary btn-sm"
             disabled={loading || !prompt.trim()}
-            style={{ gap: 6 }}
+            aria-label="Send message to Atlas AI"
           >
             <Send size={14} />
           </button>

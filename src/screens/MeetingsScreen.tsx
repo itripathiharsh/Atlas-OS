@@ -36,6 +36,8 @@ import { useAuth } from '../context/AuthContext';
 import { accessControlService } from '../services/accessControlService';
 import { projectsService } from '../services/projectsService';
 import { MentionText } from '../components/MentionInput';
+import { CountUp } from '../components/motion';
+import { RecapPanel } from '../components/extensions/RecapPanel';
 
 import {
   GoogleConnectionControl,
@@ -553,125 +555,173 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
 
   // Directory view
   if (!meetingId) {
-    return (
-      <div className="page-container">
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 24, gap: 16, flexWrap: 'wrap' }}>
-          <div>
-            <h1 style={{ fontSize: 24, marginBottom: 4 }}>Synchronous Sessions & Architecture Syncs</h1>
-            <p style={{ fontSize: 13.5, color: 'var(--atlas-text-secondary)' }}>
-              Collaborative workspaces, Google Calendar/Meet sync, session notes, formal decisions, and linked action items.
-            </p>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <GoogleConnectionControl
-              conn={googleConn}
-              busy={googleBusy}
-              onConnect={handleConnectGoogle}
-              onDisconnect={handleDisconnectGoogle}
-            />
-            {canCreateMeeting && (
-              <button className="btn btn-primary btn-sm" onClick={openCreate} style={{ gap: 6 }}>
-                <Plus size={14} />
-                <span>Schedule Session</span>
-              </button>
-            )}
-          </div>
-        </div>
+    const todayIso = new Date().toLocaleDateString('en-CA');
+    const parseMeetingDate = (m: Meeting) => {
+      const d = /^\d{4}-\d{2}-\d{2}$/.test(m.date) ? new Date(`${m.date}T00:00:00`) : new Date(m.date);
+      return Number.isNaN(d.getTime()) ? null : d;
+    };
+    const sorted = [...meetingsList].sort((a, b) => (a.startsAt || a.date).localeCompare(b.startsAt || b.date));
+    const upcoming = sorted.filter((m) => m.status !== 'completed');
+    const past = sorted.filter((m) => m.status === 'completed').reverse();
+    const todayCount = upcoming.filter((m) => m.date === todayIso).length;
+    const nextMeeting = upcoming[0];
+    const groups: { label: string; items: Meeting[] }[] = [];
+    upcoming.forEach((m) => {
+      const d = parseMeetingDate(m);
+      const label = m.date === todayIso ? 'Today' : d ? d.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }) : m.date;
+      const g = groups.find((x) => x.label === label);
+      if (g) g.items.push(m);
+      else groups.push({ label, items: [m] });
+    });
 
-        {googleNotice && (
-          <div
-            role="status"
-            style={{
-              padding: '10px 14px',
-              marginBottom: 16,
-              borderRadius: 8,
-              fontSize: 13,
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 10,
-              background: googleNotice.type === 'success' ? 'rgba(16,185,129,0.08)' : 'rgba(239,68,68,0.08)',
-              border: `1px solid ${googleNotice.type === 'success' ? 'rgba(16,185,129,0.25)' : 'rgba(239,68,68,0.2)'}`,
-              color: googleNotice.type === 'success' ? 'var(--atlas-success-strong)' : 'var(--atlas-danger-strong)'
-            }}
-          >
-            <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              {googleNotice.type === 'success' ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
-              {googleNotice.text}
+    const meetingRow = (m: Meeting) => {
+      const d = parseMeetingDate(m);
+      return (
+        <div
+          key={m.id}
+          role="button"
+          tabIndex={0}
+          className="list-row"
+          onClick={() => navigate(`/meeting/${m.id}`)}
+          onKeyDown={(e) => {
+            if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+              e.preventDefault();
+              navigate(`/meeting/${m.id}`);
+            }
+          }}
+          aria-label={`Open ${m.title}`}
+          style={{ padding: '0.8rem 0.9rem' }}
+        >
+          <span className="date-chip">
+            <span className="date-chip-month" style={{ display: 'block' }}>{d ? d.toLocaleDateString('en-IN', { month: 'short' }) : '—'}</span>
+            <span className="date-chip-day tabular-nums" style={{ display: 'block' }}>{d ? d.getDate() : '?'}</span>
+          </span>
+          <span className="list-row-main">
+            <span className="list-row-title" style={{ display: 'block' }}>{m.title}</span>
+            <span className="list-row-meta" style={{ display: 'block' }}>
+              {m.time} · {m.duration}{m.projectName ? ` · ${m.projectName}` : ''}{m.leadName ? ` · ${m.leadName}` : ''}
             </span>
-            <button
-              onClick={() => setGoogleNotice(null)}
-              aria-label="Dismiss"
-              style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', padding: 2 }}
+          </span>
+          {m.meetingLink && m.status !== 'completed' ? (
+            <a
+              href={m.meetingLink}
+              target="_blank"
+              rel="noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="btn btn-primary btn-sm"
+              style={{ textDecoration: 'none' }}
             >
-              <X size={14} />
-            </button>
-          </div>
-        )}
+              <Video size={13} /> Join
+            </a>
+          ) : (
+            <span className={`badge ${m.status === 'completed' ? (m.summary ? 'badge-success' : 'badge-yellow') : 'badge-navy'}`}>
+              {m.status === 'completed' ? (m.summary ? 'Notes in' : 'Notes due') : 'No link'}
+            </span>
+          )}
+        </div>
+      );
+    };
 
-        {error && (
-          <div style={{ padding: '12px 16px', background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.2)', borderRadius: 8, color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><AlertCircle size={16} />{error}</span>
-            <button className="btn btn-outline btn-sm" onClick={loadListData} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'rgba(239,68,68,0.3)' }}>Retry</button>
-          </div>
-        )}
-
-        {loading ? (
-          <div style={{ textAlign: 'center', padding: 40 }}>
-            <Loader2 size={24} className="animate-spin" style={{ margin: '0 auto 8px', color: 'var(--atlas-navy)' }} />
-            <p style={{ color: 'var(--atlas-text-secondary)', fontSize: 13 }}>Loading meetings…</p>
-          </div>
-        ) : meetingsList.length === 0 ? (
-          <div className="atlas-card" style={{ padding: 48, textAlign: 'center', color: 'var(--atlas-text-secondary)' }}>
-            <Inbox size={32} style={{ margin: '0 auto 12px', color: 'var(--atlas-text-muted)' }} />
-            <h3 style={{ fontSize: 16, color: 'var(--atlas-navy)', marginBottom: 4 }}>No Scheduled Sessions</h3>
-            <p style={{ fontSize: 13, color: 'var(--atlas-text-muted)', maxWidth: 420, margin: '0 auto 16px' }}>
-              {canCreateMeeting ? 'Schedule your team’s first sync or architecture review.' : 'Upcoming meetings and session recordings will appear here.'}
-            </p>
-            {canCreateMeeting && (
-              <button className="btn btn-primary btn-sm" onClick={openCreate} style={{ gap: 6, margin: '0 auto' }}>
-                <Plus size={14} />
-                <span>Schedule First Session</span>
-              </button>
-            )}
-          </div>
-        ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
-            {meetingsList.map((m) => (
-              <div
-                key={m.id}
-                onClick={() => navigate(`/meeting/${m.id}`)}
-                className="atlas-card"
-                style={{ padding: 20, cursor: 'pointer', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
-              >
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-                    <span className="badge badge-navy">{m.projectName}</span>
-                    <span className={`badge ${m.status === 'upcoming' ? 'badge-yellow' : 'badge-navy'}`}>{m.status}</span>
-                  </div>
-                  <h3 style={{ fontSize: 16, marginBottom: 8, color: 'var(--atlas-navy)' }}>{m.title}</h3>
-                  <div style={{ fontSize: 12.5, color: 'var(--atlas-text-secondary)', display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                    <span>📅 {m.date}</span>
-                    <span>🕒 {m.time} ({m.duration})</span>
-                  </div>
-                  {m.meetingLink && (
-                    <div style={{ marginBottom: 12 }}>
-                      <a href={m.meetingLink} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="btn btn-sm btn-outline" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '4px 10px', color: '#0284C7', borderColor: '#BAE6FD', background: '#F0F9FF' }}>
-                        <Video size={13} />
-                        <span>{m.integrationStatus === 'synced' && m.meetingLink.includes('meet.google.com') ? 'Join Google Meet' : 'Join Call'}</span>
-                      </a>
-                    </div>
-                  )}
-                  {m.summary && <p style={{ fontSize: 12.5, color: 'var(--atlas-text-body-muted)', lineHeight: 1.4, marginBottom: 12 }}>{m.summary}</p>}
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11.5, color: 'var(--atlas-text-secondary)', paddingTop: 8, borderTop: '1px solid var(--atlas-grey-light)' }}>
-                  <span>{m.leadName ? <>Host: <strong>{m.leadName}</strong></> : 'Host not set'}</span>
-                  <span>Open Workspace →</span>
-                </div>
+    return (
+      <div>
+        <section className="hero-band">
+          <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 28 }}>
+            <div style={{ flex: '1 1 360px' }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <span className="badge badge-yellow">Meetings</span>
+                <span className="badge">All times IST</span>
               </div>
-            ))}
+              <h1 className="hero-title">Meetings that <em>matter</em></h1>
+              <p className="hero-subtitle">Agenda, Google Meet link, notes, decisions and follow-ups — kept together for every meeting.</p>
+              <div style={{ display: 'flex', gap: 8, marginTop: 18, flexWrap: 'wrap', alignItems: 'center' }}>
+                {canCreateMeeting && (
+                  <button type="button" className="btn btn-primary" onClick={openCreate}><Plus size={15} /> Schedule meeting</button>
+                )}
+                <GoogleConnectionControl conn={googleConn} busy={googleBusy} onConnect={handleConnectGoogle} onDisconnect={handleDisconnectGoogle} />
+              </div>
+            </div>
+            <div className="hero-stats">
+              <div className="hero-stat" style={{ gridColumn: '1 / -1' }}>
+                <div className="hero-stat-label"><Calendar size={12} /> Up next</div>
+                {nextMeeting ? (
+                  <>
+                    <div style={{ fontSize: '1.05rem', fontWeight: 600, marginTop: 4, letterSpacing: '-0.01em' }}>{nextMeeting.title}</div>
+                    <div className="hero-stat-meta">
+                      {nextMeeting.date === todayIso ? 'Today' : parseMeetingDate(nextMeeting)?.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })} · {nextMeeting.time}
+                    </div>
+                  </>
+                ) : (
+                  <div className="hero-stat-meta" style={{ marginTop: 4 }}>Nothing scheduled</div>
+                )}
+              </div>
+              <div className="hero-stat">
+                <div className="hero-stat-label"><Video size={12} /> Today</div>
+                <div className="hero-stat-value"><CountUp value={todayCount} /></div>
+                <div className="hero-stat-meta">{upcoming.length} upcoming</div>
+              </div>
+              <div className="hero-stat">
+                <div className="hero-stat-label"><FileText size={12} /> Held</div>
+                <div className="hero-stat-value"><CountUp value={past.length} /></div>
+                <div className="hero-stat-meta">{past.filter((m) => !m.summary).length} without notes</div>
+              </div>
+            </div>
           </div>
-        )}
+        </section>
+
+        <div className="page-container">
+          {googleNotice && (
+            <div role="status" className={`list-row ${googleNotice.type === 'error' ? 'tone-danger' : ''}`} style={{ marginBottom: 14 }}>
+              <span className={`tone-icon ${googleNotice.type === 'success' ? 'teal' : 'danger'}`}>
+                {googleNotice.type === 'success' ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
+              </span>
+              <span className="list-row-main"><span className="list-row-title" style={{ whiteSpace: 'normal' }}>{googleNotice.text}</span></span>
+              <button type="button" className="icon-btn" onClick={() => setGoogleNotice(null)} aria-label="Dismiss"><X size={14} /></button>
+            </div>
+          )}
+
+          {error && (
+            <div role="alert" className="list-row tone-danger" style={{ marginBottom: 14 }}>
+              <span className="tone-icon danger"><AlertCircle size={15} /></span>
+              <span className="list-row-main"><span className="list-row-title">{error}</span></span>
+              <button type="button" className="btn btn-outline btn-sm" onClick={loadListData}>Retry</button>
+            </div>
+          )}
+
+          {loading ? (
+            <div className="stack">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton" style={{ height: 66, borderRadius: 'var(--radius-md)' }} />)}</div>
+          ) : meetingsList.length === 0 ? (
+            <div className="empty-state">
+              <Inbox size={28} />
+              <h3 style={{ fontSize: '1rem', margin: '10px 0 4px' }}>No meetings yet</h3>
+              <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: 14 }}>
+                {canCreateMeeting ? 'Schedule your team’s first sync.' : 'Meetings you’re invited to will show up here.'}
+              </p>
+              {canCreateMeeting && <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}><Plus size={14} /> Schedule meeting</button>}
+            </div>
+          ) : (
+            <div className="panel-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 460px), 1fr))' }}>
+              <div>
+                <div className="section-heading"><div><h2>Upcoming</h2><p>{upcoming.length} scheduled</p></div></div>
+                {groups.length === 0 ? (
+                  <div className="empty-state">Nothing coming up.</div>
+                ) : (
+                  groups.map((g) => (
+                    <div key={g.label} style={{ marginBottom: 14 }}>
+                      <div className="eyebrow" style={{ marginBottom: 8 }}>
+                        {g.label === 'Today' && <span className="live-dot" />} {g.label}
+                      </div>
+                      <div className="stack">{g.items.map(meetingRow)}</div>
+                    </div>
+                  ))
+                )}
+              </div>
+              <div>
+                <div className="section-heading"><div><h2>Recently held</h2><p>Notes and decisions from past meetings</p></div></div>
+                {past.length === 0 ? <div className="empty-state">No past meetings yet.</div> : <div className="stack">{past.slice(0, 8).map(meetingRow)}</div>}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     );
   }
@@ -679,9 +729,9 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
   // Detail view
   if (detailLoading) {
     return (
-      <div className="page-container" style={{ textAlign: 'center', padding: 60 }}>
-        <Loader2 size={28} className="animate-spin" style={{ margin: '0 auto 12px', color: 'var(--atlas-navy)' }} />
-        <p style={{ color: 'var(--atlas-text-secondary)' }}>Loading meeting workspace…</p>
+      <div className="page-container">
+        <div className="skeleton" style={{ height: 200, borderRadius: 'var(--radius-xl)', marginBottom: 16 }} />
+        <div className="skeleton" style={{ height: 300, borderRadius: 'var(--radius-xl)' }} />
       </div>
     );
   }
@@ -693,7 +743,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
           <ArrowLeft size={14} />
           <span>Back to Meetings</span>
         </button>
-        <div className="atlas-card" style={{ padding: 40, textAlign: 'center', border: detailError ? '1px solid rgba(239,68,68,0.2)' : undefined, background: detailError ? 'rgba(239,68,68,0.04)' : undefined }}>
+        <div className="atlas-card" style={{ padding: 40, textAlign: 'center', border: detailError ? '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)' : undefined, background: detailError ? 'color-mix(in oklab, var(--status-danger) 4%, transparent)' : undefined }}>
           <AlertCircle size={32} style={{ margin: '0 auto 12px', color: detailError ? 'var(--atlas-danger-strong)' : 'var(--atlas-text-muted)' }} />
           <h3 style={{ fontSize: 16, color: detailError ? 'var(--atlas-danger-strong)' : 'var(--atlas-navy)', marginBottom: 4 }}>{detailError ? 'Failed to load meeting' : 'Meeting Not Found'}</h3>
           <p style={{ fontSize: 13, color: 'var(--atlas-text-secondary)', marginBottom: 16 }}>{detailError || 'This meeting does not exist or you do not have permission to view it.'}</p>
@@ -714,184 +764,151 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
   const isGoogleMeetSource = currentMeeting.integrationStatus === 'synced' &&
     !!currentMeeting.meetingLink && currentMeeting.meetingLink.includes('meet.google.com');
 
+  const MEETING_TABS: { id: typeof activeTab; label: string; icon: React.ComponentType<{ size?: number }>; count?: number }[] = [
+    { id: 'notes', label: 'Notes & agenda', icon: FileText },
+    { id: 'decisions', label: 'Decisions', icon: Award, count: meetingDecisions.length },
+    { id: 'actions', label: 'Action items', icon: CheckSquare, count: meetingTasks.length },
+    { id: 'participants', label: 'People', icon: Users, count: participants.length },
+    { id: 'attachments', label: 'Files', icon: Paperclip, count: meetingFiles.length },
+  ];
+  const detailDate = /^\d{4}-\d{2}-\d{2}$/.test(currentMeeting.date) ? new Date(`${currentMeeting.date}T00:00:00`) : null;
+  const heroBtn: React.CSSProperties = {};
+
   return (
-    <div className="page-container">
-      <button className="btn btn-ghost btn-sm" onClick={() => navigate('/meetings')} style={{ marginBottom: 16, gap: 6 }}>
-        <ArrowLeft size={14} />
-        <span>Back to Meetings</span>
-      </button>
+    <div>
+      <section className="hero-band">
+        <div style={{ maxWidth: 1400, margin: '0 auto' }}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate('/meetings')} style={{ marginLeft: -8, marginBottom: 8, color: 'rgba(255,255,255,0.7)' }}>
+            <ArrowLeft size={14} /> All meetings
+          </button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 24, flexWrap: 'wrap' }}>
+            <div style={{ flex: '1 1 420px', minWidth: 0 }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {currentMeeting.projectName && <span className="badge badge-yellow">{currentMeeting.projectName}</span>}
+                <span className="badge" style={{ textTransform: 'capitalize' }}>{currentMeeting.status}</span>
+                {currentMeeting.integrationStatus === 'synced' && <span className="badge badge-success">Google synced</span>}
+                {currentMeeting.integrationStatus === 'pending' && <span className="badge badge-yellow">Google sync pending</span>}
+                {currentMeeting.integrationStatus === 'failed' && <span className="badge badge-danger">Google sync failed</span>}
+              </div>
 
-      {/* Meeting Header */}
-      <div className="atlas-card" style={{ padding: 24, marginBottom: 24 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span className="badge badge-navy">{currentMeeting.projectName}</span>
-            <span className={`badge ${currentMeeting.status === 'upcoming' ? 'badge-yellow' : 'badge-navy'}`}>{currentMeeting.status}</span>
-            {currentMeeting.integrationStatus === 'synced' && (
-              <span className="badge" style={{ background: 'rgba(16,185,129,0.12)', color: 'var(--atlas-success-strong)' }}>Google Synced</span>
-            )}
-            {currentMeeting.integrationStatus === 'pending' && (
-              <span className="badge badge-yellow">Google Sync Pending</span>
-            )}
-            {currentMeeting.integrationStatus === 'failed' && (
-              <span className="badge" style={{ background: 'rgba(239,68,68,0.10)', color: 'var(--atlas-danger-strong)' }}>Google Sync Failed</span>
-            )}
-          </div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            {currentMeeting.meetingLink ? (
-              <a href={currentMeeting.meetingLink} target="_blank" rel="noreferrer" className="btn btn-primary btn-sm" style={{ gap: 6, textDecoration: 'none' }}>
-                <Video size={14} />
-                <span>{isGoogleMeetSource ? 'Join Google Meet' : 'Join Call'}</span>
-              </a>
-            ) : (
-              <span style={{ fontSize: 12, color: 'var(--atlas-text-muted)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <Video size={13} />
-                <span>No link set</span>
-              </span>
-            )}
+              {isEditing ? (
+                <div style={{ display: 'grid', gap: 10, marginTop: 14, maxWidth: 560 }}>
+                  {saveError && (
+                    <div role="alert" className="list-row tone-danger"><span className="list-row-main"><span className="list-row-title" style={{ whiteSpace: 'normal' }}>{saveError}</span></span></div>
+                  )}
+                  <input type="text" className="atlas-input" aria-label="Meeting title" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} placeholder="Title" />
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                    <input type="date" className="atlas-input" aria-label="Meeting date" value={editDate} onChange={(e) => setEditDate(e.target.value)} />
+                    <input type="text" className="atlas-input" aria-label="Meeting time" value={editTime} onChange={(e) => setEditTime(e.target.value)} placeholder="10:00 AM IST" />
+                  </div>
+                  <input type="url" className="atlas-input" aria-label="Meeting link" value={editLink} onChange={(e) => setEditLink(e.target.value)} placeholder="https://meet.google.com/…" />
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={handleUpdate} disabled={saving}>
+                      {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Save
+                    </button>
+                    <button type="button" className="btn btn-outline btn-sm" onClick={() => setIsEditing(false)} disabled={saving}>Cancel</button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <h1 className="hero-title">{currentMeeting.title}</h1>
+                  <div style={{ display: 'flex', gap: 18, marginTop: 12, flexWrap: 'wrap', fontSize: '0.84rem', color: 'rgba(255,255,255,0.72)' }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <Calendar size={14} /> {detailDate ? detailDate.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }) : currentMeeting.date}
+                    </span>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Video size={14} /> {currentMeeting.time} · {currentMeeting.duration}</span>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Users size={14} /> Hosted by {currentMeeting.leadName || 'no one yet'}</span>
+                  </div>
+                </>
+              )}
+            </div>
 
-            {canManageMeeting && currentMeeting.status !== 'completed' && currentMeeting.integrationStatus !== 'synced' && (
-              <button
-                className="btn btn-outline btn-sm"
-                onClick={handleGoogleSync}
-                disabled={googleSyncing}
-                style={{ gap: 6 }}
-                title="Creates a real Google Calendar event with a real Google Meet link"
-              >
-                {googleSyncing ? <Loader2 size={14} className="animate-spin" /> : <Calendar size={14} />}
-                <span>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              {currentMeeting.meetingLink ? (
+                <a href={currentMeeting.meetingLink} target="_blank" rel="noreferrer" className="btn btn-primary btn-lg" style={{ textDecoration: 'none' }}>
+                  <Video size={16} /> {isGoogleMeetSource ? 'Join Google Meet' : 'Join call'}
+                </a>
+              ) : (
+                <span className="badge">No call link yet</span>
+              )}
+              {canManageMeeting && currentMeeting.status !== 'completed' && (
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={handleGoogleSync}
+                  disabled={googleSyncing}
+                  title={currentMeeting.integrationStatus === 'synced' ? 'Push title, time and attendee changes to Google Calendar' : 'Create a Google Calendar event with a Meet link'}
+                  style={heroBtn}
+                >
+                  {googleSyncing ? <Loader2 size={14} className="animate-spin" /> : <Calendar size={14} />}
                   {googleSyncing
                     ? 'Syncing…'
-                    : currentMeeting.integrationStatus === 'failed'
-                      ? 'Retry Google Sync'
-                      : currentMeeting.integrationStatus === 'pending'
-                        ? 'Resume Google Sync'
-                        : 'Sync Google Meet'}
-                </span>
-              </button>
-            )}
-
-            {canManageMeeting && currentMeeting.integrationStatus === 'synced' && (
-              <button className="btn btn-ghost btn-sm" onClick={handleGoogleSync} disabled={googleSyncing} style={{ fontSize: 12, color: 'var(--atlas-text-secondary)' }} title="Push title/time/attendee changes to Google Calendar">
-                {googleSyncing ? <Loader2 size={13} className="animate-spin" /> : <Calendar size={13} />}
-                <span>{googleSyncing ? 'Syncing…' : 'Re-sync Google'}</span>
-              </button>
-            )}
-
-            {canManageMeeting && (
-              <>
-                <button className="btn btn-outline btn-sm" onClick={() => setIsEditing(!isEditing)} style={{ gap: 4 }}>
-                  {isEditing ? <X size={14} /> : <Edit3 size={14} />}
-                  <span>{isEditing ? 'Cancel' : 'Edit'}</span>
+                    : currentMeeting.integrationStatus === 'synced'
+                      ? 'Re-sync'
+                      : currentMeeting.integrationStatus === 'failed'
+                        ? 'Retry sync'
+                        : 'Add to Google'}
                 </button>
-                <button
-                  className="btn btn-ghost btn-sm"
-                  onClick={async () => {
-                    if (!confirm('Delete this meeting? Linked action items and records will be detached.')) return;
-                    setDeleting(true);
-                    try {
-                      await meetingsService.deleteMeeting(currentMeeting.id);
-                      navigate('/meetings');
-                    } catch (e: any) {
-                      setGoogleSyncMsg({ type: 'error', text: e?.message || 'Failed to delete meeting.' });
-                    } finally {
-                      setDeleting(false);
-                    }
-                  }}
-                  disabled={deleting}
-                  style={{ fontSize: 12, color: 'var(--atlas-danger-strong)' }}
-                  title="Delete this meeting"
-                >
-                  <Trash2 size={13} />
-                </button>
-              </>
-            )}
+              )}
+              {canManageMeeting && (
+                <>
+                  <button type="button" className="btn btn-outline" onClick={() => setIsEditing(!isEditing)} aria-label={isEditing ? 'Cancel editing' : 'Edit meeting'}>
+                    {isEditing ? <X size={14} /> : <Edit3 size={14} />}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    aria-label="Delete meeting"
+                    title="Delete meeting"
+                    disabled={deleting}
+                    onClick={async () => {
+                      if (!confirm('Delete this meeting? Linked action items and records will be detached.')) return;
+                      setDeleting(true);
+                      try {
+                        await meetingsService.deleteMeeting(currentMeeting.id);
+                        navigate('/meetings');
+                      } catch (e: any) {
+                        setGoogleSyncMsg({ type: 'error', text: e?.message || 'Failed to delete meeting.' });
+                      } finally {
+                        setDeleting(false);
+                      }
+                    }}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         </div>
+      </section>
 
-        {isEditing ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12, padding: 16, border: '1px solid var(--atlas-yellow)', borderRadius: 8, background: 'rgba(252,163,17,0.04)' }}>
-            {saveError && <div style={{ padding: '8px 10px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12, display: 'flex', gap: 6 }}><AlertCircle size={14} />{saveError}</div>}
-            <input type="text" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} placeholder="Title" style={{ padding: '8px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 14, fontWeight: 600 }} />
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <input type="date" value={editDate} onChange={(e) => setEditDate(e.target.value)} style={{ padding: '8px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13 }} />
-              <input type="text" value={editTime} onChange={(e) => setEditTime(e.target.value)} placeholder="10:00 AM UTC" style={{ padding: '8px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13 }} />
-            </div>
-            <input type="url" value={editLink} onChange={(e) => setEditLink(e.target.value)} placeholder="Meeting link https://..." style={{ padding: '8px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13 }} />
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button className="btn btn-outline btn-sm" onClick={() => setIsEditing(false)} disabled={saving}>Cancel</button>
-              <button className="btn btn-primary btn-sm" onClick={handleUpdate} disabled={saving} style={{ gap: 6 }}>
-                {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-                <span>Save Header</span>
-              </button>
-            </div>
-          </div>
-        ) : (
-          <>
-            <h1 style={{ fontSize: 24, marginBottom: 8, color: 'var(--atlas-navy)' }}>{currentMeeting.title}</h1>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 16, fontSize: 13, color: 'var(--atlas-text-secondary)', flexWrap: 'wrap' }}>
-              <span>📅 {currentMeeting.date}</span>
-              <span>🕒 {currentMeeting.time} ({currentMeeting.duration})</span>
-              <span>Host: <strong>{currentMeeting.leadName || 'Unassigned'}</strong></span>
-              <span>Project: <strong>{currentMeeting.projectName}</strong></span>
-              <span>Participants: <strong>{participants.length}</strong></span>
-            </div>
-            {googleSyncMsg && (
-              <div
-                role="status"
-                style={{
-                  marginTop: 12,
-                  padding: '8px 12px',
-                  borderRadius: 6,
-                  fontSize: 12.5,
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 10,
-                  background: googleSyncMsg.type === 'success' ? 'rgba(16,185,129,0.08)' : 'rgba(239,68,68,0.08)',
-                  border: `1px solid ${googleSyncMsg.type === 'success' ? 'rgba(16,185,129,0.25)' : 'rgba(239,68,68,0.2)'}`,
-                  color: googleSyncMsg.type === 'success' ? 'var(--atlas-success-strong)' : 'var(--atlas-danger-strong)'
-                }}
-              >
-                <span style={{ display: 'flex', gap: 7, alignItems: 'center' }}>
-                  {googleSyncMsg.type === 'success' ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}
-                  {googleSyncMsg.text}
-                </span>
-                <button onClick={() => setGoogleSyncMsg(null)} aria-label="Dismiss" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', padding: 2 }}>
-                  <X size={13} />
-                </button>
-              </div>
-            )}
-          </>
-        )}
-      </div>
+      <div className="page-container">
+      {googleSyncMsg && (
+        <div role="status" className={`list-row ${googleSyncMsg.type === 'error' ? 'tone-danger' : ''}`} style={{ marginBottom: 14 }}>
+          <span className={`tone-icon ${googleSyncMsg.type === 'success' ? 'teal' : 'danger'}`}>
+            {googleSyncMsg.type === 'success' ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
+          </span>
+          <span className="list-row-main"><span className="list-row-title" style={{ whiteSpace: 'normal' }}>{googleSyncMsg.text}</span></span>
+          <button type="button" className="icon-btn" onClick={() => setGoogleSyncMsg(null)} aria-label="Dismiss"><X size={13} /></button>
+        </div>
+      )}
 
-      {/* Workspace Tabs */}
-      <div style={{ display: 'flex', gap: 6, borderBottom: '1px solid var(--atlas-grey)', marginBottom: 20, flexWrap: 'wrap' }}>
-        {[
-          { id: 'notes', label: 'Notes & Agenda' },
-          { id: 'decisions', label: `Decisions (${meetingDecisions.length})` },
-          { id: 'actions', label: `Action Items (${meetingTasks.length})` },
-          { id: 'participants', label: `Participants (${participants.length})` },
-          { id: 'attachments', label: `Attachments (${meetingFiles.length})` }
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id as any)}
-            style={{
-              padding: '8px 16px',
-              border: 'none',
-              background: 'transparent',
-              fontSize: 13,
-              fontWeight: 700,
-              color: activeTab === tab.id ? 'var(--atlas-navy)' : 'var(--atlas-text-secondary)',
-              borderBottom: activeTab === tab.id ? '3px solid var(--atlas-yellow)' : '3px solid transparent',
-              cursor: 'pointer'
-            }}
-          >
-            {tab.label}
-          </button>
-        ))}
+      <RecapPanel meetingLink={currentMeeting.meetingLink} status={currentMeeting.status} navigate={navigate} canManage={user?.role === 'super_admin' || user?.role === 'admin'} />
+
+      <div className="seg" role="tablist" aria-label="Meeting sections" style={{ marginBottom: '1.1rem', flexWrap: 'wrap' }}>
+        {MEETING_TABS.map((tab) => {
+          const Icon = tab.icon;
+          return (
+            <button key={tab.id} type="button" role="tab" aria-selected={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}>
+              <Icon size={14} />
+              {tab.label}
+              {tab.count !== undefined && tab.count > 0 && (
+                <span className="tabular-nums" style={{ fontSize: '0.68rem', padding: '0 6px', borderRadius: 99, background: 'var(--surface-sunken)', color: 'var(--text-muted)' }}>{tab.count}</span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {/* TAB 1: NOTES & AGENDA */}
@@ -916,7 +933,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
           </div>
 
           {notesError && (
-            <div style={{ padding: '8px 12px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12.5, marginBottom: 16 }}>
+            <div style={{ padding: '8px 12px', background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', border: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12.5, marginBottom: 16 }}>
               {notesError}
             </div>
           )}
@@ -1076,13 +1093,13 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
           </div>
 
           {decError && (
-            <div style={{ padding: '8px 12px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12.5, marginBottom: 16 }}>
+            <div style={{ padding: '8px 12px', background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', border: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12.5, marginBottom: 16 }}>
               {decError}
             </div>
           )}
 
           {showAddDecision && (
-            <div style={{ padding: 16, border: '1px solid var(--atlas-yellow)', borderRadius: 8, background: 'rgba(252,163,17,0.04)', marginBottom: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ padding: 16, border: '1px solid var(--atlas-yellow)', borderRadius: 8, background: 'color-mix(in oklab, var(--accent-gold-bright) 4%, transparent)', marginBottom: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-navy)' }}>New Architecture / Governance Decision</div>
               <div style={{ display: 'grid', gridTemplateColumns: '140px 1fr', gap: 10 }}>
                 <input
@@ -1252,13 +1269,13 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
           </div>
 
           {actionError && (
-            <div style={{ padding: '8px 12px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12.5, marginBottom: 16 }}>
+            <div style={{ padding: '8px 12px', background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', border: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12.5, marginBottom: 16 }}>
               {actionError}
             </div>
           )}
 
           {showAddAction && (
-            <div style={{ padding: 16, border: '1px solid var(--atlas-yellow)', borderRadius: 8, background: 'rgba(252,163,17,0.04)', marginBottom: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ padding: 16, border: '1px solid var(--atlas-yellow)', borderRadius: 8, background: 'color-mix(in oklab, var(--accent-gold-bright) 4%, transparent)', marginBottom: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-navy)' }}>New Action Item</div>
               <input
                 type="text"
@@ -1330,7 +1347,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
                       padding: '10px 14px',
                       border: '1px solid var(--atlas-grey)',
                       borderRadius: 8,
-                      background: isCompleted ? 'rgba(16,185,129,0.07)' : 'var(--atlas-white)',
+                      background: isCompleted ? 'color-mix(in oklab, var(--status-active) 7%, transparent)' : 'var(--atlas-white)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
@@ -1346,7 +1363,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
                           width: 20,
                           height: 20,
                           borderRadius: 4,
-                          border: isCompleted ? '2px solid #10B981' : '2px solid #CBD5E1',
+                          border: isCompleted ? '2px solid var(--status-active)' : '2px solid #CBD5E1',
                           background: isCompleted ? 'var(--status-active)' : 'var(--atlas-white)',
                           display: 'flex',
                           alignItems: 'center',
@@ -1382,7 +1399,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                       <span
                         className={`badge ${isCompleted ? '' : 'badge-navy'}`}
-                        style={isCompleted ? { background: 'rgba(16,185,129,0.12)', color: 'var(--atlas-success-strong)' } : undefined}
+                        style={isCompleted ? { background: 'color-mix(in oklab, var(--status-active) 12%, transparent)', color: 'var(--atlas-success-strong)' } : undefined}
                       >
                         {isCompleted ? 'Completed' : t.status.replace('_', ' ')}
                       </span>
@@ -1527,7 +1544,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
           </div>
 
           {meetingFileError && (
-            <div style={{ padding: '8px 12px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12.5, marginBottom: 16 }}>
+            <div style={{ padding: '8px 12px', background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', border: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12.5, marginBottom: 16 }}>
               {meetingFileError}
             </div>
           )}
@@ -1619,6 +1636,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
           onClose={() => setPreviewMeetingFile(null)}
         />
       )}
+      </div>
     </div>
   );
 };

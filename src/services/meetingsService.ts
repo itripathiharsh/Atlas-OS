@@ -45,10 +45,18 @@ function parseDurationToMinutes(raw?: string | null): number | null {
 }
 
 /** Canonical UTC start instant from a YYYY-MM-DD date plus legacy time string (midnight-UTC fallback). */
+/** Minutes east of UTC for the zone suffix on a legacy time string ("10:00 AM IST"). Unknown/none → UTC. */
+const ZONE_OFFSET_MINUTES: Record<string, number> = { UTC: 0, GMT: 0, IST: 330, CET: 60, AEST: 600, AEDT: 660, EST: -300, PST: -480 };
+function zoneOffsetMinutes(raw?: string | null): number {
+  const m = (raw ?? '').trim().match(/\b(UTC|GMT|IST|PST|EST|CET|AEDT|AEST)\s*$/i);
+  return m ? ZONE_OFFSET_MINUTES[m[1].toUpperCase()] ?? 0 : 0;
+}
+
 function computeStartsAt(date?: string | null, time?: string | null): string | null {
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   const d = new Date(`${date}T00:00:00.000Z`);
-  d.setUTCMinutes(d.getUTCMinutes() + (parseTimeToMinutes(time) ?? 0));
+  // Wall-clock time in the stated zone → UTC instant (e.g. 10:00 IST is 04:30 UTC).
+  d.setUTCMinutes(d.getUTCMinutes() + (parseTimeToMinutes(time) ?? 0) - zoneOffsetMinutes(time));
   return d.toISOString();
 }
 
@@ -162,7 +170,7 @@ export const meetingsService = {
       .insert({
         title: meeting.title || 'Untitled Meeting',
         date,
-        time: meeting.time || '10:00 AM UTC',
+        time: meeting.time || '10:00 AM IST',
         duration: meeting.duration || '45 mins',
         status: meeting.status || 'upcoming',
         lead_id: effectiveLeadId,
@@ -171,7 +179,7 @@ export const meetingsService = {
         summary: meeting.summary || '',
         agenda: meeting.agenda || [],
         // Canonical time representation (migration 013)
-        starts_at: meeting.startsAt || computeStartsAt(date, meeting.time || '10:00 AM UTC'),
+        starts_at: meeting.startsAt || computeStartsAt(date, meeting.time || '10:00 AM IST'),
         duration_minutes: meeting.durationMinutes ?? parseDurationToMinutes(meeting.duration || '45 mins') ?? 45
       })
       .select('*, project:projects(name), lead:profiles!lead_id(name)')

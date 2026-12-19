@@ -147,14 +147,14 @@ export const ProjectDoubtsTab: React.FC<ProjectDoubtsTabProps> = ({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {openDoubts.map((d) => (
               <div key={d.id} style={{
-                padding: '14px 16px', borderRadius: 8, border: '1px solid #FED7AA',
+                padding: '14px 16px', borderRadius: 8, border: '1px solid color-mix(in oklab, var(--status-warning) 35%, transparent)',
                 background: 'var(--status-warning-bg)'
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                   <div style={{
-                    width: 24, height: 24, borderRadius: '50%', background: '#FCA311',
+                    width: 24, height: 24, borderRadius: '50%', background: 'var(--accent-gold-bright)',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 11, fontWeight: 700, color: '#FFF'
+                    fontSize: 11, fontWeight: 800, color: 'var(--on-accent-text)'
                   }}>
                     {d.askedByName.charAt(0).toUpperCase()}
                   </div>
@@ -239,14 +239,14 @@ export const ProjectDoubtsTab: React.FC<ProjectDoubtsTabProps> = ({
                   <strong>Q:</strong> <MentionText text={d.question} />
                 </div>
                 <div style={{
-                  padding: '10px 12px', borderRadius: 6, background: '#DCFCE7',
-                  border: '1px solid #BBF7D0'
+                  padding: '10px 12px', borderRadius: 6, background: 'var(--status-active-bg)',
+                  border: '1px solid color-mix(in oklab, var(--status-active) 30%, transparent)'
                 }}>
-                  <div style={{ fontSize: 11, color: '#065F46', fontWeight: 700, marginBottom: 4 }}>
+                  <div style={{ fontSize: 11, color: 'var(--atlas-success-strong)', fontWeight: 700, marginBottom: 4 }}>
                     ✅ Answered by {d.answeredByName || 'Lead'}
                     {d.answeredAt && ` · ${new Date(d.answeredAt).toLocaleDateString()}`}
                   </div>
-                  <div style={{ fontSize: 13, color: '#064E3B', lineHeight: 1.5 }}>
+                  <div style={{ fontSize: 13, color: 'var(--atlas-text-body)', lineHeight: 1.5 }}>
                     <MentionText text={d.answer || ''} />
                   </div>
                 </div>

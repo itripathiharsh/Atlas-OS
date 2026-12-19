@@ -2,7 +2,23 @@ import { UserRole, ProfileRow } from '../types/database';
 
 export const ADMIN_ROLES: UserRole[] = ['super_admin', 'ceo', 'admin', 'manager', 'team_lead'];
 
+/**
+ * Single source of truth for role-gated screens. The router guard and the sidebar both read this,
+ * so a link is only ever shown to people who can open it.
+ */
+export const ROUTE_ROLES = {
+  insights: ['super_admin', 'ceo', 'admin', 'manager'],
+  partnerships: ['super_admin', 'ceo', 'admin', 'manager', 'guest'],
+  admin: ['super_admin', 'admin'],
+} as const satisfies Record<string, readonly UserRole[]>;
+export type GatedRoute = keyof typeof ROUTE_ROLES;
+
 export const accessControlService = {
+  /** Whether this user may open a role-gated screen (see ROUTE_ROLES). */
+  canAccessRoute(user: { role?: string } | null | undefined, route: GatedRoute): boolean {
+    return !!user?.role && (ROUTE_ROLES[route] as readonly string[]).includes(user.role);
+  },
+
   /**
    * Check if user is in an administrative / lead role
    */

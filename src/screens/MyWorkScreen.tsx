@@ -10,13 +10,17 @@ import {
   AlertCircle,
   Calendar,
   Video,
-  Sparkles,
   Inbox,
   FolderKanban,
   Loader2,
   X,
-  ArrowUpRight
+  ArrowUpRight,
+  Plane,
+  Wallet
 } from 'lucide-react';
+import { TodayPulse } from '../components/TodayPulse';
+import { CountUp } from '../components/motion';
+import { greetingIST } from '../lib/indiaLocale';
 import { Task, Project, Meeting } from '../data/atlasData';
 import { tasksService } from '../services/tasksService';
 import { projectsService } from '../services/projectsService';
@@ -41,7 +45,7 @@ interface MyWorkScreenProps {
 export const MyWorkScreen: React.FC<MyWorkScreenProps> = ({
   navigate,
   openCreate,
-  openAI
+  openAI: _openAI
 }) => {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<'kanban' | 'list'>('kanban');
@@ -189,89 +193,113 @@ export const MyWorkScreen: React.FC<MyWorkScreenProps> = ({
   );
 
   return (
-    <div className="page-container">
-      {/* Header + Quick Actions */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20, flexWrap: 'wrap', gap: 16 }}>
-        <div>
-          <h1 style={{ fontSize: 24, marginBottom: 4 }}>My Work</h1>
-          <p style={{ fontSize: 13.5, color: 'var(--atlas-text-secondary)' }}>
-            Your personal workspace — what you need to do today.
-          </p>
+    <div>
+      <section className="hero-band">
+        <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 24 }}>
+          <div style={{ flex: '1 1 380px', minWidth: 0 }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 4, flexWrap: 'wrap' }}>
+              <span className="badge badge-yellow">{greetingIST()}</span>
+              <span className="badge">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+            </div>
+            <h1 className="hero-title">
+              {user?.name ? <>Namaste, <em>{user.name.split(' ')[0]}</em></> : 'Namaste'}
+            </h1>
+            <p className="hero-subtitle">
+              {loading
+                ? 'Pulling together your day…'
+                : (() => {
+                    const urgent = overdueTasks.length + dueTodayTasks.length;
+                    const m = todayMeetings.length;
+                    const meet = m ? `${m} meeting${m === 1 ? '' : 's'} on the calendar` : '';
+                    return urgent > 0
+                      ? `${urgent} task${urgent === 1 ? '' : 's'} need${urgent === 1 ? 's' : ''} you today${meet ? ` and ${meet}` : ''}.`
+                      : `You're all caught up${meet ? ` — ${meet}` : ''}. Make it count.`;
+                  })()}
+            </p>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 18 }}>
+              {canCreateTask && (
+                <button type="button" className="btn btn-primary" onClick={openCreate}>
+                  <Plus size={15} />
+                  <span>New task</span>
+                </button>
+              )}
+              <button type="button" className="btn btn-outline" onClick={() => navigate('/leave')}>
+                <Plane size={15} />
+                <span>Apply leave</span>
+              </button>
+              <button type="button" className="btn btn-outline" onClick={() => navigate('/payroll')}>
+                <Wallet size={15} />
+                <span>Payslips</span>
+              </button>
+              <button type="button" className="btn btn-outline" onClick={() => navigate('/calendar')}>
+                <Calendar size={15} />
+                <span>Schedule</span>
+              </button>
+            </div>
+          </div>
+          <TodayPulse navigate={navigate} />
         </div>
+      </section>
 
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          {canCreateTask && (
-            <button className="btn btn-primary btn-sm" onClick={openCreate} style={{ gap: 6 }}>
-              <Plus size={14} />
-              <span>Create Task</span>
-            </button>
-          )}
-          <button className="btn btn-outline btn-sm" onClick={() => navigate('/calendar')} style={{ gap: 6 }}>
-            <Calendar size={14} />
-            <span>Schedule Meeting</span>
-          </button>
-          <button className="btn btn-outline btn-sm" onClick={openAI} style={{ gap: 6 }}>
-            <Sparkles size={14} color="#FCA311" />
-            <span>Ask Atlas AI</span>
-          </button>
-        </div>
-      </div>
-
+      <div className="page-container">
       {error && (
-        <div style={{ padding: '12px 16px', background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.2)', borderRadius: 8, color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ padding: '12px 16px', background: 'var(--status-danger-bg)', border: '1px solid color-mix(in oklab, var(--status-danger) 25%, transparent)', borderRadius: 8, color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><AlertCircle size={16} />{error}</span>
-          <button className="btn btn-outline btn-sm" onClick={refreshData} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'rgba(239,68,68,0.3)' }}>Retry</button>
+          <button type="button" className="btn btn-outline btn-sm" onClick={refreshData} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'color-mix(in oklab, var(--status-danger) 30%, transparent)' }}>Retry</button>
         </div>
       )}
 
       {/* =========================================================================
           A. PERSONAL KPI SUMMARY — live counters from the user's real tasks
          ========================================================================= */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14, marginBottom: 24 }}>
-        <div className="atlas-card" style={{ padding: 16, border: overdueTasks.length > 0 ? '1px solid rgba(239, 68, 68, 0.3)' : undefined }}>
-          <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
-            <AlertTriangle size={12} color={overdueTasks.length > 0 ? 'var(--status-danger)' : 'var(--atlas-text-secondary)'} />
+      <div className="kpi-grid">
+        <div className="kpi-card" style={{ borderColor: overdueTasks.length > 0 ? 'color-mix(in oklab, var(--status-danger) 35%, transparent)' : undefined }}>
+          <div className="kpi-label">
             <span>Overdue</span>
+            <AlertTriangle size={14} color={overdueTasks.length > 0 ? 'var(--atlas-danger-strong)' : 'var(--atlas-text-secondary)'} />
           </div>
-          <div style={{ fontSize: 28, fontWeight: 800, fontFamily: 'var(--font-ui)', color: overdueTasks.length > 0 ? 'var(--status-danger)' : 'var(--atlas-text-secondary)' }}>
-            {loading ? '…' : overdueTasks.length}
+          <div className="kpi-value tabular-nums" style={{ color: overdueTasks.length > 0 ? 'var(--atlas-danger-strong)' : 'var(--atlas-text-secondary)' }}>
+            {loading ? <span className="skeleton" style={{ display: 'inline-block', width: 34, height: 28 }} /> : <CountUp value={overdueTasks.length} />}
           </div>
         </div>
 
-        <div className="atlas-card" style={{ padding: 16, border: dueTodayTasks.length > 0 ? '1px solid rgba(252, 163, 17, 0.4)' : undefined }}>
-          <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
-            <Clock size={12} color={dueTodayTasks.length > 0 ? '#FCA311' : 'var(--atlas-text-secondary)'} />
+        <div className="kpi-card" style={{ borderColor: dueTodayTasks.length > 0 ? 'color-mix(in oklab, var(--status-warning) 45%, transparent)' : undefined }}>
+          <div className="kpi-label">
             <span>Due Today</span>
+            <Clock size={14} color={dueTodayTasks.length > 0 ? 'var(--atlas-warning-strong)' : 'var(--atlas-text-secondary)'} />
           </div>
-          <div style={{ fontSize: 28, fontWeight: 800, fontFamily: 'var(--font-ui)', color: dueTodayTasks.length > 0 ? '#FCA311' : 'var(--atlas-text-secondary)' }}>
-            {loading ? '…' : dueTodayTasks.length}
-          </div>
-        </div>
-
-        <div className="atlas-card" style={{ padding: 16 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 4 }}>
-            In Progress
-          </div>
-          <div style={{ fontSize: 28, fontWeight: 800, fontFamily: 'var(--font-ui)', color: 'var(--atlas-navy)' }}>
-            {loading ? '…' : inProgressCount}
+          <div className="kpi-value tabular-nums" style={{ color: dueTodayTasks.length > 0 ? 'var(--atlas-warning-strong)' : 'var(--atlas-text-secondary)' }}>
+            {loading ? <span className="skeleton" style={{ display: 'inline-block', width: 34, height: 28 }} /> : <CountUp value={dueTodayTasks.length} />}
           </div>
         </div>
 
-        <div className="atlas-card" style={{ padding: 16 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 4 }}>
-            In Review
+        <div className="kpi-card">
+          <div className="kpi-label">
+            <span>In Progress</span>
+            <Kanban size={14} color="var(--accent-indigo)" />
           </div>
-          <div style={{ fontSize: 28, fontWeight: 800, fontFamily: 'var(--font-ui)', color: 'var(--atlas-navy)' }}>
-            {loading ? '…' : inReviewCount}
+          <div className="kpi-value tabular-nums">
+            {loading ? <span className="skeleton" style={{ display: 'inline-block', width: 34, height: 28 }} /> : <CountUp value={inProgressCount} />}
           </div>
         </div>
 
-        <div className="atlas-card" style={{ padding: 16 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 4 }}>
-            Completed
+        <div className="kpi-card">
+          <div className="kpi-label">
+            <span>In Review</span>
+            <FolderKanban size={14} color="var(--atlas-info-strong)" />
           </div>
-          <div style={{ fontSize: 28, fontWeight: 800, fontFamily: 'var(--font-ui)', color: 'var(--status-active)' }}>
-            {loading ? '…' : completedCount}
+          <div className="kpi-value tabular-nums">
+            {loading ? <span className="skeleton" style={{ display: 'inline-block', width: 34, height: 28 }} /> : <CountUp value={inReviewCount} />}
+          </div>
+        </div>
+
+        <div className="kpi-card">
+          <div className="kpi-label">
+            <span>Completed</span>
+            <Calendar size={14} color="var(--atlas-success-strong)" />
+          </div>
+          <div className="kpi-value tabular-nums" style={{ color: 'var(--atlas-success-strong)' }}>
+            {loading ? <span className="skeleton" style={{ display: 'inline-block', width: 34, height: 28 }} /> : <CountUp value={completedCount} />}
           </div>
         </div>
       </div>
@@ -285,8 +313,8 @@ export const MyWorkScreen: React.FC<MyWorkScreenProps> = ({
           style={{
             padding: '16px 20px',
             marginBottom: 24,
-            border: overdueTasks.length > 0 ? '1px solid rgba(239, 68, 68, 0.35)' : '1px solid rgba(252, 163, 17, 0.35)',
-            background: overdueTasks.length > 0 ? 'rgba(239, 68, 68, 0.04)' : 'rgba(252, 163, 17, 0.04)'
+            border: overdueTasks.length > 0 ? '1px solid color-mix(in oklab, var(--status-danger) 35%, transparent)' : '1px solid color-mix(in oklab, var(--accent-gold-bright) 35%, transparent)',
+            background: overdueTasks.length > 0 ? 'color-mix(in oklab, var(--status-danger) 4%, transparent)' : 'color-mix(in oklab, var(--accent-gold-bright) 4%, transparent)'
           }}
         >
           {overdueTasks.length > 0 && (
@@ -311,7 +339,7 @@ export const MyWorkScreen: React.FC<MyWorkScreenProps> = ({
           {dueTodayTasks.length > 0 && (
             <>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                <Clock size={17} color="#FCA311" />
+                <Clock size={17} color="var(--accent-gold-bright)" />
                 <h3 style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--atlas-navy)' }}>
                   Due Today ({dueTodayTasks.length})
                 </h3>
@@ -332,16 +360,18 @@ export const MyWorkScreen: React.FC<MyWorkScreenProps> = ({
                   Next Up
                 </h3>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 8 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 8 }}>
                 {nextUpTasks.map((t) => (
-                  <div
+                  <button
+                    type="button"
                     key={`next-${t.id}`}
+                    className="interactive-card-btn"
                     onClick={() => navigate(`/task/${t.id}`)}
-                    style={{ padding: '8px 12px', borderRadius: 6, background: 'var(--atlas-white)', border: '1px solid var(--atlas-grey)', cursor: 'pointer', fontSize: 12.5 }}
+                    style={{ padding: '9px 12px', borderRadius: 8, background: 'var(--atlas-white)', border: '1px solid var(--atlas-grey)', fontSize: 12.5 }}
                   >
                     <span style={{ fontWeight: 600, color: 'var(--atlas-navy)' }}>{t.title}</span>
                     <span style={{ color: 'var(--atlas-text-muted)', marginLeft: 8 }}>{t.dueDate}</span>
-                  </div>
+                  </button>
                 ))}
               </div>
             </>
@@ -372,16 +402,20 @@ export const MyWorkScreen: React.FC<MyWorkScreenProps> = ({
 
             {/* Search */}
             <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-              <Search size={13} color="var(--atlas-text-muted)" style={{ position: 'absolute', left: 8, pointerEvents: 'none' }} />
+              <Search size={13} color="var(--atlas-text-muted)" style={{ position: 'absolute', left: 9, pointerEvents: 'none' }} />
               <input
                 type="text"
+                aria-label="Search my tasks"
+                className="atlas-input"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search my tasks…"
-                style={{ padding: '5px 10px 5px 26px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 12.5, minWidth: 180, outline: 'none', background: 'var(--atlas-bg)' }}
+                style={{ padding: '5px 28px 5px 28px', fontSize: 12.5, minWidth: 180 }}
               />
               {searchQuery && (
                 <button
+                  type="button"
+                  aria-label="Clear search"
                   onClick={() => setSearchQuery('')}
                   title="Clear search"
                   style={{ position: 'absolute', right: 6, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--atlas-text-muted)', display: 'flex', padding: 2 }}
@@ -479,7 +513,7 @@ export const MyWorkScreen: React.FC<MyWorkScreenProps> = ({
                     }}
                     style={{
                       border: isOver ? '2px dashed var(--atlas-yellow)' : undefined,
-                      background: isOver ? 'rgba(252, 163, 17, 0.05)' : undefined,
+                      background: isOver ? 'color-mix(in oklab, var(--accent-gold-bright) 5%, transparent)' : undefined,
                       transition: 'background 0.15s, border 0.15s'
                     }}
                   >
@@ -513,13 +547,13 @@ export const MyWorkScreen: React.FC<MyWorkScreenProps> = ({
                               opacity: isDragging ? 0.4 : 1,
                               cursor: 'grab',
                               border: isOverdue
-                                ? '1px solid rgba(239, 68, 68, 0.4)'
+                                ? '1px solid color-mix(in oklab, var(--status-danger) 40%, transparent)'
                                 : isDueToday
-                                ? '1px solid rgba(252, 163, 17, 0.5)'
+                                ? '1px solid color-mix(in oklab, var(--accent-gold-bright) 50%, transparent)'
                                 : undefined
                             }}
                           >
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
                               <span className={`badge ${task.priority === 'urgent' ? 'badge-danger' : 'badge-yellow'}`}>
                                 {task.priority}
                               </span>
@@ -548,15 +582,16 @@ export const MyWorkScreen: React.FC<MyWorkScreenProps> = ({
             </div>
           ) : (
             /* List View */
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 13 }}>
+            <div className="table-scroll">
+            <table className="atlas-table">
               <thead>
-                <tr style={{ borderBottom: '2px solid var(--atlas-grey)', color: 'var(--atlas-text-secondary)', fontSize: 11, textTransform: 'uppercase' }}>
-                  <th style={{ padding: '12px 16px' }}>Task</th>
-                  <th style={{ padding: '12px 16px' }}>Project</th>
-                  <th style={{ padding: '12px 16px' }}>Priority</th>
-                  <th style={{ padding: '12px 16px' }}>Status</th>
-                  <th style={{ padding: '12px 16px' }}>Due Date</th>
-                  <th style={{ padding: '12px 16px' }}>Action</th>
+                <tr>
+                  <th>Task</th>
+                  <th>Project</th>
+                  <th>Priority</th>
+                  <th>Status</th>
+                  <th>Due Date</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -569,34 +604,34 @@ export const MyWorkScreen: React.FC<MyWorkScreenProps> = ({
                       key={task.id}
                       onClick={() => navigate(`/task/${task.id}`)}
                       style={{
-                        borderBottom: '1px solid var(--atlas-grey-light)',
                         cursor: 'pointer',
                         background: isOverdue
-                          ? 'rgba(239, 68, 68, 0.03)'
+                          ? 'color-mix(in oklab, var(--status-danger) 4%, transparent)'
                           : isDueToday
-                          ? 'rgba(252, 163, 17, 0.03)'
-                          : 'transparent'
+                          ? 'color-mix(in oklab, var(--accent-gold-bright) 4%, transparent)'
+                          : undefined
                       }}
                     >
-                      <td style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--atlas-navy)' }}>
+                      <td style={{ fontWeight: 600, color: 'var(--atlas-navy)' }}>
                         {task.title}
                       </td>
-                      <td style={{ padding: '12px 16px', color: 'var(--atlas-text-secondary)' }}>
+                      <td style={{ color: 'var(--atlas-text-secondary)' }}>
                         {task.projectName}
                       </td>
-                      <td style={{ padding: '12px 16px' }}>
+                      <td>
                         <span className={`badge ${task.priority === 'urgent' ? 'badge-danger' : 'badge-yellow'}`}>
                           {task.priority}
                         </span>
                       </td>
-                      <td style={{ padding: '12px 16px', textTransform: 'capitalize' }}>
+                      <td style={{ textTransform: 'capitalize' }}>
                         {task.status.replace('_', ' ')}
                       </td>
-                      <td style={{ padding: '12px 16px', color: isOverdue ? 'var(--atlas-danger-strong)' : isDueToday ? '#FCA311' : 'var(--atlas-text-secondary)', fontWeight: isOverdue || isDueToday ? 700 : 400 }}>
+                      <td className="tabular-nums" style={{ color: isOverdue ? 'var(--atlas-danger-strong)' : isDueToday ? 'var(--atlas-warning-strong)' : 'var(--atlas-text-secondary)', fontWeight: isOverdue || isDueToday ? 700 : 400 }}>
                         {task.dueDate}
                       </td>
-                      <td style={{ padding: '12px 16px' }}>
+                      <td>
                         <button
+                          type="button"
                           className="btn btn-ghost btn-sm"
                           onClick={(e) => handleToggleTask(task.id, e)}
                           style={{ fontSize: 11.5, padding: '3px 8px' }}
@@ -609,6 +644,7 @@ export const MyWorkScreen: React.FC<MyWorkScreenProps> = ({
                 })}
               </tbody>
             </table>
+            </div>
           )}
         </div>
       </div>
@@ -616,7 +652,7 @@ export const MyWorkScreen: React.FC<MyWorkScreenProps> = ({
       {/* =========================================================================
           D & E. MY PROJECTS + MEETINGS — compact sections
          ========================================================================= */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 24 }}>
+      <div className="bento-grid">
         {/* My Projects */}
         <div className="atlas-card">
           <div className="card-header">
@@ -624,7 +660,7 @@ export const MyWorkScreen: React.FC<MyWorkScreenProps> = ({
               <FolderKanban size={18} color="var(--atlas-navy)" />
               <h3 style={{ fontSize: 15 }}>My Projects ({userProjects.length})</h3>
             </div>
-            <button className="btn btn-ghost btn-sm" onClick={() => navigate('/projects')} style={{ fontSize: 12 }}>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate('/projects')} style={{ fontSize: 12 }}>
               View All →
             </button>
           </div>
@@ -642,20 +678,21 @@ export const MyWorkScreen: React.FC<MyWorkScreenProps> = ({
               </div>
             ) : (
               userProjects.slice(0, 4).map((proj) => (
-                <div
+                <button
+                  type="button"
                   key={proj.id}
+                  className="interactive-card-btn"
                   onClick={() => navigate(`/project/${proj.id}`)}
                   style={{
                     padding: '12px 14px',
-                    borderRadius: 8,
+                    borderRadius: 10,
                     border: '1px solid var(--atlas-grey)',
-                    background: 'var(--atlas-bg)',
-                    cursor: 'pointer'
+                    background: 'var(--surface-subtle)',
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                     <span className="badge badge-navy">{proj.category}</span>
-                    <span style={{ fontSize: 11, fontWeight: 700, color: '#FCA311' }}>{proj.progress}%</span>
+                    <span className="tabular-nums" style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--atlas-warning-strong)' }}>{proj.progress}%</span>
                   </div>
                   <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--atlas-navy)', marginBottom: 6 }}>{proj.name}</div>
                   <div className="progress-bar-container" style={{ marginBottom: 8 }}>
@@ -665,7 +702,7 @@ export const MyWorkScreen: React.FC<MyWorkScreenProps> = ({
                     <span>Lead: <strong>{proj.ownerName}</strong></span>
                     <span>Target: {proj.deadline}</span>
                   </div>
-                </div>
+                </button>
               ))
             )}
           </div>
@@ -704,8 +741,8 @@ export const MyWorkScreen: React.FC<MyWorkScreenProps> = ({
                     style={{
                       padding: '12px 14px',
                       borderRadius: 8,
-                      border: '1px solid rgba(252, 163, 17, 0.4)',
-                      background: 'rgba(252, 163, 17, 0.04)',
+                      border: '1px solid color-mix(in oklab, var(--accent-gold-bright) 40%, transparent)',
+                      background: 'color-mix(in oklab, var(--accent-gold-bright) 4%, transparent)',
                       cursor: 'pointer',
                       display: 'flex',
                       alignItems: 'center',
@@ -763,6 +800,7 @@ export const MyWorkScreen: React.FC<MyWorkScreenProps> = ({
           </div>
         </div>
       </div>
+      </div>
     </div>
   );
 };
@@ -776,31 +814,30 @@ const ActionRow: React.FC<{
   onToggle: (e: React.MouseEvent) => void;
 }> = ({ task, tone, todayStr, onOpen, onToggle }) => (
   <div
-    onClick={onOpen}
     style={{
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'space-between',
       padding: '10px 14px',
-      borderRadius: 6,
+      borderRadius: 8,
       background: 'var(--atlas-white)',
-      border: tone === 'danger' ? '1px solid rgba(239, 68, 68, 0.25)' : '1px solid rgba(252, 163, 17, 0.35)',
-      cursor: 'pointer',
+      border: tone === 'danger' ? '1px solid color-mix(in oklab, var(--status-danger) 30%, transparent)' : '1px solid color-mix(in oklab, var(--status-warning) 35%, transparent)',
       flexWrap: 'wrap',
       gap: 8
     }}
   >
-    <div>
-      <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--atlas-navy)' }}>{task.title}</div>
-      <div style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)' }}>
+    <button type="button" className="btn-link" onClick={onOpen} style={{ textAlign: 'left', flex: '1 1 220px' }}>
+      <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--atlas-navy)' }}>{task.title}</div>
+      <div style={{ fontSize: 11.5, fontWeight: 500, color: 'var(--atlas-text-secondary)' }}>
         Project: {task.projectName} · Priority: <span style={{ textTransform: 'capitalize' }}>{task.priority}</span>
       </div>
-    </div>
+    </button>
     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-      <span style={{ fontSize: 12, fontWeight: 700, color: tone === 'danger' ? 'var(--atlas-danger-strong)' : '#FCA311' }}>
+      <span className="tabular-nums" style={{ fontSize: 12, fontWeight: 700, color: tone === 'danger' ? 'var(--atlas-danger-strong)' : 'var(--atlas-warning-strong)' }}>
         {isTaskOverdue(task.dueDate, task.status, todayStr) ? `Due ${task.dueDate}` : 'Due Today'}
       </span>
       <button
+        type="button"
         className="btn btn-sm btn-primary"
         onClick={onToggle}
         style={{ fontSize: 11.5, padding: '3px 8px' }}

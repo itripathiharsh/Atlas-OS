@@ -85,16 +85,16 @@ export const ProjectTasksTab: React.FC<ProjectTasksTabProps> = ({
       {showForm && (
         <div style={{
           padding: 16, borderRadius: 8, border: '1px solid var(--atlas-yellow)',
-          background: 'rgba(252, 163, 17, 0.04)', marginBottom: 16
+          background: 'color-mix(in oklab, var(--accent-gold-bright) 4%, transparent)', marginBottom: 16
         }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-navy)', marginBottom: 12 }}>New Task</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <input
               type="text"
+              className="atlas-input"
               placeholder="Task title — e.g. Implement auth middleware"
               value={taskTitle}
               onChange={(e) => setTaskTitle(e.target.value)}
-              style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, outline: 'none' }}
               autoFocus
             />
 
@@ -140,10 +140,10 @@ export const ProjectTasksTab: React.FC<ProjectTasksTabProps> = ({
                         onClick={() => selectEmployee(emp)}
                         style={{
                           padding: '8px 12px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 10,
-                          borderBottom: '1px solid #F1F5F9', fontSize: 13
+                          borderBottom: '1px solid var(--border-subtle)', fontSize: 13
                         }}
-                        onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--atlas-bg)')}
-                        onMouseLeave={(e) => (e.currentTarget.style.background = '#FFF')}
+                        onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--surface-hover)')}
+                        onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                       >
                         <div style={{
                           width: 28, height: 28, borderRadius: '50%', background: 'var(--atlas-border)',

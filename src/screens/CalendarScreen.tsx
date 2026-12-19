@@ -11,8 +11,8 @@ import {
   Trash2,
   Star,
   Plane,
-  CalendarDays,
-  X
+  CalendarDays
+
 } from 'lucide-react';
 import { Meeting, Project } from '../data/atlasData';
 import { meetingsService } from '../services/meetingsService';
@@ -21,6 +21,10 @@ import { calendarEventsService, holidaysService, leaveService } from '../service
 import { useAuth } from '../context/AuthContext';
 import { accessControlService } from '../services/accessControlService';
 import { CalendarEventRow, HolidayRow } from '../types/database';
+import { getLocalDateString } from '../lib/dateUtils';
+import { financialYear } from '../lib/indiaLocale';
+import { CountUp } from '../components/motion';
+import { AtlasDialog } from '../components/AtlasDialog';
 
 interface CalendarScreenProps {
   navigate: (path: string) => void;
@@ -127,24 +131,29 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({ navigate, openCr
     });
   };
 
-  const getHeaderTitle = () => {
-    if (view === 'day') return selectedDate.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-    if (view === 'week') {
-      const d = new Date(selectedDate);
-      const day = d.getDay();
-      const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-      const monday = new Date(d.setDate(diff));
-      const friday = new Date(monday);
-      friday.setDate(monday.getDate() + 4);
-      return `${monday.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${friday.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
-    }
-    if (view === 'month') return selectedDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-    if (view === 'year') return `Year ${selectedDate.getFullYear()}`;
-    return 'Schedule & Agenda Overview';
+  // All calendar dates are local (IST) calendar days. toISOString() would shift local midnight into
+  // the previous UTC day and put every item one day late.
+  const isoOf = (d: Date) => getLocalDateString(d);
+
+  const mondayOf = (date: Date) => {
+    const day = date.getDay();
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate() + (day === 0 ? -6 : 1 - day));
   };
 
-  const todayIso = new Date().toISOString().split('T')[0];
-  const selectedIso = selectedDate.toISOString().split('T')[0];
+  const getHeaderTitle = () => {
+    if (view === 'day') return selectedDate.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+    if (view === 'week') {
+      const monday = mondayOf(selectedDate);
+      const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+      return `${monday.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} – ${sunday.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+    }
+    if (view === 'month') return selectedDate.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+    if (view === 'year') return String(selectedDate.getFullYear());
+    return 'Next 90 days';
+  };
+
+  const todayIso = isoOf(new Date());
+  const selectedIso = isoOf(selectedDate);
 
   const itemsOnDate = (iso: string): CalItem[] => {
     const out: CalItem[] = [];
@@ -157,7 +166,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({ navigate, openCr
       for (const e of events) {
         const end = e.end_date || e.start_date;
         if (iso >= e.start_date && iso <= end) {
-          out.push({ kind: 'event', id: e.id, title: e.title, dateIso: e.start_date, isOwn: e.owner_id === user?.id });
+          out.push({ kind: 'event', id: e.id, title: e.title, dateIso: iso, isOwn: e.owner_id === user?.id });
         }
       }
     }
@@ -169,13 +178,13 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({ navigate, openCr
     if (showLeave) {
       for (const l of approvedLeaves) {
         if (iso >= l.start_date && iso <= l.end_date) {
-          out.push({ kind: 'leave', id: l.id, title: `On Leave: ${l.requesterName || 'Teammate'}`, dateIso: l.start_date });
+          out.push({ kind: 'leave', id: l.id, title: `${l.requesterName || 'Teammate'} on leave`, dateIso: iso });
         }
       }
     }
     return out.sort((a, b) => {
       const order: Record<string, number> = { holiday: 0, leave: 1, meeting: 2, event: 3 };
-      return (order[a.kind] || 9) - (order[b.kind] || 9);
+      return (order[a.kind] ?? 9) - (order[b.kind] ?? 9);
     });
   };
 
@@ -187,7 +196,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({ navigate, openCr
       await calendarEventsService.deleteEvent(eventId);
       await loadData();
     } catch (err: any) {
-      alert(err?.message || 'Failed to delete event');
+      setLoadError(err?.message || 'Failed to delete event');
     } finally {
       setDeletingId(null);
     }
@@ -216,335 +225,375 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({ navigate, openCr
     }
   };
 
-  const getItemStyle = (kind: CalItem['kind']) => {
-    switch (kind) {
-      case 'meeting': return { background: 'var(--atlas-navy)', color: 'var(--atlas-white)', border: 'none' };
-      case 'event': return { background: 'var(--atlas-yellow-light)', color: 'var(--atlas-warning-strong)', border: '1px solid #FCA311' };
-      case 'holiday': return { background: 'var(--status-active-bg)', color: 'var(--atlas-success-badge-text)', border: '1px solid #A7F3D0' };
-      case 'leave': return { background: 'var(--status-info-bg)', color: 'var(--atlas-info-strong)', border: '1px solid #BFDBFE' };
-      default: return { background: 'var(--atlas-bg)', color: 'var(--atlas-text-body)', border: '1px solid var(--atlas-grey)' };
-    }
+  const KIND_META: Record<CalItem['kind'], { label: string; tone: string; icon: React.ReactNode }> = {
+    meeting: { label: 'Meeting', tone: 'kesar', icon: <Video size={14} /> },
+    event: { label: 'Event', tone: 'indigo', icon: <CalendarDays size={14} /> },
+    holiday: { label: 'Holiday', tone: 'teal', icon: <Star size={14} /> },
+    leave: { label: 'Leave', tone: 'warn', icon: <Plane size={14} /> },
+  };
+
+  const openItem = (item: CalItem) => {
+    if (item.kind === 'meeting') navigate(`/meeting/${item.id}`);
   };
 
   const getWeekDays = () => {
-    const d = new Date(selectedDate);
-    const day = d.getDay();
-    const mondayOffset = day === 0 ? -6 : 1 - day;
-    const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() + mondayOffset);
-    return [0, 1, 2, 3, 4].map((offset) => {
+    const monday = mondayOf(selectedDate);
+    return [0, 1, 2, 3, 4, 5, 6].map((offset) => {
       const current = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + offset);
-      const iso = current.toISOString().split('T')[0];
-      return {
-        dateObj: current,
-        dayName: current.toLocaleDateString('en-US', { weekday: 'short' }),
-        dateStr: current.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-        isoDate: iso,
-        isToday: iso === todayIso
-      };
+      const iso = isoOf(current);
+      return { dateObj: current, isoDate: iso, isToday: iso === todayIso, isWeekend: offset >= 5 };
     });
   };
 
   const getMonthGrid = () => {
     const year = selectedDate.getFullYear();
     const month = selectedDate.getMonth();
-    const firstDayOfMonth = new Date(year, month, 1);
-    const lastDayOfMonth = new Date(year, month + 1, 0);
-
-    let startDay = firstDayOfMonth.getDay();
-    startDay = startDay === 0 ? 6 : startDay - 1;
-
-    const days: { date: Date; isoDate: string; isCurrentMonth: boolean; isToday: boolean }[] = [];
-    for (let i = startDay - 1; i >= 0; i--) {
-      const prevDate = new Date(year, month, -i);
-      days.push({ date: prevDate, isoDate: prevDate.toISOString().split('T')[0], isCurrentMonth: false, isToday: prevDate.toISOString().split('T')[0] === todayIso });
-    }
-    for (let d = 1; d <= lastDayOfMonth.getDate(); d++) {
-      const curDate = new Date(year, month, d);
-      days.push({ date: curDate, isoDate: curDate.toISOString().split('T')[0], isCurrentMonth: true, isToday: curDate.toISOString().split('T')[0] === todayIso });
-    }
-    const totalSlots = days.length <= 35 ? 35 : 42;
-    const remaining = totalSlots - days.length;
-    for (let d = 1; d <= remaining; d++) {
-      const nextDate = new Date(year, month + 1, d);
-      days.push({ date: nextDate, isoDate: nextDate.toISOString().split('T')[0], isCurrentMonth: false, isToday: nextDate.toISOString().split('T')[0] === todayIso });
-    }
-    return days;
+    const first = new Date(year, month, 1);
+    const startOffset = (first.getDay() + 6) % 7;
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const slots = startOffset + daysInMonth <= 35 ? 35 : 42;
+    return Array.from({ length: slots }, (_, i) => {
+      const date = new Date(year, month, 1 - startOffset + i);
+      const iso = isoOf(date);
+      return { date, isoDate: iso, isCurrentMonth: date.getMonth() === month, isToday: iso === todayIso };
+    });
   };
+
+  // Hero numbers: this week, at a glance.
+  const weekDays = getWeekDays();
+  const weekMeetings = weekDays.reduce((n, d) => n + meetings.filter((m) => m.date === d.isoDate).length, 0);
+  const awayToday = approvedLeaves.filter((l) => todayIso >= l.start_date && todayIso <= l.end_date).length;
+  const nextHoliday = [...holidays].filter((h) => h.holiday_date >= todayIso).sort((a, b) => a.holiday_date.localeCompare(b.holiday_date))[0];
+  const daysToHoliday = nextHoliday
+    ? Math.round((new Date(`${nextHoliday.holiday_date}T00:00:00`).getTime() - new Date(`${todayIso}T00:00:00`).getTime()) / 86400000)
+    : null;
+
+  const chip = (item: CalItem, compact = false) => {
+    const clickable = item.kind === 'meeting';
+    return (
+      <div
+        key={`${item.kind}-${item.id}`}
+        className={`cal-chip ${item.kind}`}
+        role={clickable ? 'button' : undefined}
+        tabIndex={clickable ? 0 : undefined}
+        onClick={clickable ? () => openItem(item) : undefined}
+        onKeyDown={clickable ? (e) => { if (e.key === 'Enter') openItem(item); } : undefined}
+        title={item.title}
+      >
+        {!compact && item.time && <span className="cal-chip-time">{item.time.replace(/\s*IST$/i, '')}</span>}
+        <span className="cal-chip-title">{compact ? item.title : <>{item.kind === 'holiday' ? '★ ' : ''}{item.title}</>}</span>
+      </div>
+    );
+  };
+
+  const VIEWS: ViewMode[] = ['day', 'week', 'month', 'year', 'agenda'];
+  const LAYERS = [
+    { key: 'meeting' as const, label: 'Meetings', val: showMeetings, set: setShowMeetings },
+    { key: 'event' as const, label: 'Events', val: showEvents, set: setShowEvents },
+    { key: 'holiday' as const, label: 'Holidays', val: showHolidays, set: setShowHolidays },
+    { key: 'leave' as const, label: 'Leave', val: showLeave, set: setShowLeave },
+  ];
+
   return (
-    <div className="page-container">
-      {/* Top Header Controls */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, flexWrap: 'wrap', gap: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <h1 style={{ fontSize: 22, color: 'var(--atlas-navy)', fontWeight: 700 }}>{getHeaderTitle()}</h1>
-          <div style={{ display: 'flex', gap: 4 }}>
-            <button className="btn btn-outline btn-sm" onClick={handlePrev} style={{ padding: '5px 8px' }}><ChevronLeft size={14} /></button>
-            <button className="btn btn-outline btn-sm" onClick={() => setSelectedDate(new Date())} style={{ fontSize: 12, padding: '4px 10px', fontWeight: 600 }}>Today</button>
-            <button className="btn btn-outline btn-sm" onClick={handleNext} style={{ padding: '5px 8px' }}><ChevronRight size={14} /></button>
-          </div>
-        </div>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', background: 'var(--atlas-surface-muted)', borderRadius: 6, padding: 3, gap: 2 }}>
-            {(['day', 'week', 'month', 'year', 'agenda'] as const).map((v) => (
-              <button key={v} className={`btn btn-sm ${view === v ? 'btn-secondary' : 'btn-ghost'}`} onClick={() => setView(v)} style={{ textTransform: 'capitalize', fontSize: 12, fontWeight: view === v ? 700 : 500, padding: '4px 12px' }}>{v}</button>
-            ))}
-          </div>
-          <button className="btn btn-outline btn-sm" onClick={() => setEvOpen(!evOpen)} style={{ gap: 6 }}>
-            {evOpen ? <X size={14} /> : <Plus size={14} />}
-            <span>{evOpen ? 'Close' : 'New Event'}</span>
-          </button>
-          {canCreateMeeting && (
-            <button className="btn btn-primary btn-sm" onClick={openCreate} style={{ gap: 6 }}>
-              <Plus size={14} /><span>Schedule Meeting</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Layer Filter Pills */}
-      <div style={{ display: 'flex', gap: 6, marginBottom: 20, flexWrap: 'wrap', alignItems: 'center' }}>
-        <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)' }}>Show:</span>
-        {([
-          { label: 'Meetings', val: showMeetings, set: setShowMeetings, color: '#14213D' },
-          { label: 'Events', val: showEvents, set: setShowEvents, color: '#FCA311' },
-          { label: 'Holidays', val: showHolidays, set: setShowHolidays, color: 'var(--status-active)' },
-          { label: 'Leave', val: showLeave, set: setShowLeave, color: '#3B82F6' }
-        ] as const).map((f) => (
-          <button
-            key={f.label}
-            onClick={() => f.set(!f.val)}
-            className="btn btn-sm"
-            style={{
-              fontSize: 11,
-              padding: '3px 10px',
-              borderRadius: 12,
-              background: f.val ? f.color : 'var(--atlas-white)',
-              color: f.val ? 'var(--on-status-text)' : 'var(--atlas-text-secondary)',
-              border: `1px solid ${f.val ? f.color : 'var(--atlas-grey)'}`,
-              fontWeight: 600,
-              cursor: 'pointer',
-              transition: 'all 0.15s'
-            }}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Event Creation Form Modal */}
-      {evOpen && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setEvOpen(false)}>
-          <form onSubmit={handleCreateEvent} onClick={(e) => e.stopPropagation()} style={{ background: 'var(--atlas-white)', borderRadius: 12, padding: 24, maxWidth: 420, width: '90%', boxShadow: '0 20px 40px rgba(0,0,0,0.2)' }}>
-            <h3 style={{ fontSize: 16, color: 'var(--atlas-navy)', marginBottom: 16 }}>New Calendar Event</h3>
-            {evError && (
-              <div style={{ padding: '8px 10px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12, marginBottom: 12, display: 'flex', gap: 6, alignItems: 'center' }}>
-                <AlertCircle size={14} />{evError}
-              </div>
-            )}
-            <input type="text" required placeholder="Event title *" value={evTitle} onChange={(e) => setEvTitle(e.target.value)} style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13.5, marginBottom: 10 }} />
-            <select value={evType} onChange={(e) => setEvType(e.target.value as any)} style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, marginBottom: 10 }}>
-              <option value="personal">Personal</option>
-              <option value="deadline">Deadline</option>
-              <option value="company">Company Event</option>
-            </select>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
-              <div>
-                <label style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 4, display: 'block' }}>Start *</label>
-                <input type="date" required value={evStart} onChange={(e) => setEvStart(e.target.value)} style={{ width: '100%', padding: '7px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13 }} />
-              </div>
-              <div>
-                <label style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 4, display: 'block' }}>End (optional)</label>
-                <input type="date" value={evEnd} min={evStart || undefined} onChange={(e) => setEvEnd(e.target.value)} style={{ width: '100%', padding: '7px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13 }} />
-              </div>
+    <div>
+      <section className="hero-band">
+        <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 28 }}>
+          <div style={{ flex: '1 1 380px' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <span className="badge badge-yellow">Calendar</span>
+              <span className="badge">{financialYear()}</span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <h1 className="hero-title">Your <em>calendar</em></h1>
+            <p className="hero-subtitle">Meetings, team leave, company events and gazetted holidays in one view.</p>
+            <div style={{ display: 'flex', gap: 8, marginTop: 18, flexWrap: 'wrap' }}>
+              {canCreateMeeting && (
+                <button type="button" className="btn btn-primary" onClick={openCreate}><Plus size={15} /> Schedule meeting</button>
+              )}
+              <button type="button" className="btn btn-outline" onClick={() => setEvOpen(true)}><CalendarDays size={15} /> Add event</button>
+            </div>
+          </div>
+          <div className="hero-stats">
+            <div className="hero-stat">
+              <div className="hero-stat-label"><Video size={12} /> This week</div>
+              <div className="hero-stat-value"><CountUp value={weekMeetings} /></div>
+              <div className="hero-stat-meta">meeting{weekMeetings === 1 ? '' : 's'}</div>
+            </div>
+            <div className="hero-stat">
+              <div className="hero-stat-label"><Plane size={12} /> Away today</div>
+              <div className="hero-stat-value"><CountUp value={awayToday} /></div>
+              <div className="hero-stat-meta">on approved leave</div>
+            </div>
+            <div className="hero-stat" style={{ gridColumn: '1 / -1' }}>
+              <div className="hero-stat-label"><Star size={12} /> Next holiday</div>
+              {nextHoliday ? (
+                <>
+                  <div style={{ fontSize: '1.05rem', fontWeight: 600, marginTop: 4 }}>{nextHoliday.name}</div>
+                  <div className="hero-stat-meta">
+                    {new Date(`${nextHoliday.holiday_date}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}
+                    {daysToHoliday !== null && ` · ${daysToHoliday === 0 ? 'today' : daysToHoliday === 1 ? 'tomorrow' : `in ${daysToHoliday} days`}`}
+                  </div>
+                </>
+              ) : (
+                <div className="hero-stat-meta" style={{ marginTop: 4 }}>None on the calendar</div>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="page-container">
+        {/* Toolbar: period navigation, view switcher, layers */}
+        <div className="cal-toolbar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button type="button" className="icon-btn" aria-label="Previous period" onClick={handlePrev}><ChevronLeft size={16} /></button>
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => setSelectedDate(new Date())}>Today</button>
+            <button type="button" className="icon-btn" aria-label="Next period" onClick={handleNext}><ChevronRight size={16} /></button>
+            <h2 className="cal-period" aria-live="polite">{getHeaderTitle()}</h2>
+          </div>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div className="seg" role="tablist" aria-label="Calendar view">
+              {VIEWS.map((v) => (
+                <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)} style={{ textTransform: 'capitalize' }}>{v}</button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 16 }}>
+          {LAYERS.map((f) => (
+            <button key={f.key} type="button" aria-pressed={f.val} className={`cal-layer ${f.key}`} onClick={() => f.set(!f.val)}>
+              <span className="cal-layer-dot" aria-hidden />
+              {f.label}
+            </button>
+          ))}
+        </div>
+
+        <AtlasDialog isOpen={evOpen} onClose={() => setEvOpen(false)} title="New event" subtitle="Shows on everyone’s calendar for company events" titleId="new-event-title" maxWidth={460}>
+          <form onSubmit={handleCreateEvent} style={{ display: 'grid', gap: 12, padding: '1.1rem 1.35rem 1.35rem' }}>
+            {evError && (
+              <div role="alert" className="list-row tone-danger"><span className="tone-icon danger"><AlertCircle size={14} /></span><span className="list-row-main"><span className="list-row-title">{evError}</span></span></div>
+            )}
+            <label>
+              <span className="atlas-label">Title</span>
+              <input type="text" className="atlas-input" required placeholder="e.g. Diwali celebration, board pack due" value={evTitle} onChange={(e) => setEvTitle(e.target.value)} />
+            </label>
+            <label>
+              <span className="atlas-label">Type</span>
+              <select className="atlas-select" value={evType} onChange={(e) => setEvType(e.target.value as typeof evType)}>
+                <option value="personal">Personal</option>
+                <option value="deadline">Deadline</option>
+                <option value="company">Company event</option>
+              </select>
+            </label>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <label>
+                <span className="atlas-label">Starts</span>
+                <input type="date" className="atlas-input" required value={evStart} onChange={(e) => setEvStart(e.target.value)} />
+              </label>
+              <label>
+                <span className="atlas-label">Ends (optional)</span>
+                <input type="date" className="atlas-input" value={evEnd} min={evStart || undefined} onChange={(e) => setEvEnd(e.target.value)} />
+              </label>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
               <button type="button" className="btn btn-outline btn-sm" onClick={() => setEvOpen(false)}>Cancel</button>
-              <button type="submit" className="btn btn-primary btn-sm" disabled={savingEvent}>{savingEvent ? 'Creating…' : 'Create Event'}</button>
+              <button type="submit" className="btn btn-primary btn-sm" disabled={savingEvent}>{savingEvent ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Create event</button>
             </div>
           </form>
-        </div>
-      )}
+        </AtlasDialog>
 
-      {/* Load Error Banner */}
-      {loadError && (
-        <div style={{ padding: '12px 16px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 8, color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><AlertCircle size={16} />{loadError}</span>
-          <button className="btn btn-outline btn-sm" onClick={loadData} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'rgba(239,68,68,0.3)' }}>Retry</button>
-        </div>
-      )}
-
-      {/* Loading */}
-      {loading && (
-        <div style={{ textAlign: 'center', padding: 60 }}>
-          <Loader2 size={24} className="animate-spin" style={{ margin: '0 auto 8px', color: 'var(--atlas-navy)' }} />
-          <p style={{ color: 'var(--atlas-text-secondary)', fontSize: 13 }}>Loading calendar…</p>
-        </div>
-      )}
-
-      {/* DAY VIEW */}
-      {!loading && view === 'day' && (
-        <div className="atlas-card" style={{ padding: 24 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 20, borderBottom: '1px solid var(--atlas-grey)', paddingBottom: 12 }}>
-            <h2 style={{ fontSize: 18, color: 'var(--atlas-navy)', fontWeight: 700 }}>{selectedDate.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</h2>
+        {loadError && (
+          <div role="alert" className="list-row tone-danger" style={{ marginBottom: 14 }}>
+            <span className="tone-icon danger"><AlertCircle size={15} /></span>
+            <span className="list-row-main"><span className="list-row-title">{loadError}</span></span>
+            <button type="button" className="btn btn-outline btn-sm" onClick={loadData}>Retry</button>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {itemsOnDate(selectedIso).length === 0 ? (
-              <div style={{ padding: '48px 16px', textAlign: 'center', color: 'var(--atlas-text-muted)' }}>
-                <Clock size={36} style={{ margin: '0 auto 12px', opacity: 0.6 }} />
-                <p style={{ fontSize: 13 }}>No items scheduled for this day.</p>
+        )}
+
+        {loading && <div className="skeleton" style={{ height: 460, borderRadius: 'var(--radius-xl)' }} />}
+
+        {/* DAY */}
+        {!loading && view === 'day' && (() => {
+          const dayItems = itemsOnDate(selectedIso);
+          return (
+            <div className="atlas-card">
+              <div className="card-header">
+                <div>
+                  <h2>{selectedIso === todayIso ? 'Today' : selectedDate.toLocaleDateString('en-IN', { weekday: 'long' })}</h2>
+                  <div className="card-sub">{dayItems.length} item{dayItems.length === 1 ? '' : 's'}</div>
+                </div>
               </div>
-            ) : itemsOnDate(selectedIso).map((item) => {
-              const s = getItemStyle(item.kind);
-              return (
-                <div key={`${item.kind}-${item.id}`} style={{ padding: 14, borderRadius: 8, background: s.background, border: s.border || '1px solid var(--atlas-grey)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                    <div style={{ width: 36, height: 36, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                      {item.kind === 'meeting' ? <Video size={18} color="#FCA311" /> :
-                       item.kind === 'holiday' ? <Star size={18} color="var(--status-active)" /> :
-                       item.kind === 'leave' ? <Plane size={18} color="#3B82F6" /> :
-                       <CalendarDays size={18} color="#FCA311" />}
-                    </div>
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: 14, color: item.kind === 'meeting' ? 'var(--atlas-white)' : s.color }}>{item.title}</div>
-                      {item.time && <div style={{ fontSize: 11, opacity: 0.75 }}>{item.time} ({item.duration})</div>}
-                      <span className="badge badge-yellow" style={{ fontSize: 9, marginTop: 2 }}>{item.kind}</span>
-                    </div>
+              <div className="card-body">
+                {dayItems.length === 0 ? (
+                  <div className="empty-state"><Clock size={26} /><p style={{ marginTop: 8 }}>Nothing on this day.</p></div>
+                ) : (
+                  <div className="stack">
+                    {dayItems.map((item) => {
+                      const meta = KIND_META[item.kind];
+                      return (
+                        <div key={`${item.kind}-${item.id}`} className="list-row">
+                          <span className={`tone-icon ${meta.tone}`}>{meta.icon}</span>
+                          <span className="list-row-main">
+                            <span className="list-row-title" style={{ display: 'block' }}>{item.title}</span>
+                            <span className="list-row-meta" style={{ display: 'block' }}>{meta.label}{item.time ? ` · ${item.time} · ${item.duration}` : ''}</span>
+                          </span>
+                          {item.kind === 'event' && item.isOwn && (
+                            <button type="button" className="icon-btn" aria-label={`Delete ${item.title}`} onClick={(e) => handleDeleteEvent(e, item.id)} disabled={deletingId === item.id}>
+                              {deletingId === item.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                            </button>
+                          )}
+                          {item.kind === 'meeting' && (
+                            <button type="button" className="btn btn-outline btn-sm" onClick={() => openItem(item)}>Open <ChevronRight size={13} /></button>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    {item.kind === 'event' && item.isOwn && (
-                      <button className="btn btn-ghost btn-sm" onClick={(e) => handleDeleteEvent(e, item.id)} disabled={deletingId === item.id} style={{ color: 'var(--status-danger)', padding: '4px 6px' }}>
-                        {deletingId === item.id ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={14} />}
-                      </button>
-                    )}
-                    {item.kind === 'meeting' && (
-                      <button className="btn btn-outline btn-sm" style={{ fontSize: 11 }} onClick={(e) => { e.stopPropagation(); navigate(`/meeting/${item.id}`); }}>View</button>
-                    )}
+                )}
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* WEEK */}
+        {!loading && view === 'week' && (
+          <div className="cal-week">
+            {weekDays.map((d) => {
+              const dayItems = itemsOnDate(d.isoDate);
+              return (
+                <div key={d.isoDate} className={`cal-week-day${d.isToday ? ' is-today' : ''}${d.isWeekend ? ' is-weekend' : ''}`}>
+                  <button type="button" className="cal-week-head" onClick={() => { setSelectedDate(d.dateObj); setView('day'); }}>
+                    <span className="cal-week-dow">{d.dateObj.toLocaleDateString('en-IN', { weekday: 'short' })}</span>
+                    <span className="cal-week-num tabular-nums">{d.dateObj.getDate()}</span>
+                  </button>
+                  <div className="cal-week-items">
+                    {dayItems.length === 0 ? <span className="cal-empty">—</span> : dayItems.map((item) => chip(item))}
                   </div>
                 </div>
               );
             })}
           </div>
-        </div>
-      )}
+        )}
 
-      {/* WEEK VIEW */}
-      {!loading && view === 'week' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
-          {getWeekDays().map((d, index) => {
-            const dayItems = itemsOnDate(d.isoDate);
-            return (
-              <div key={index} style={{ background: d.isToday ? 'rgba(252,163,17,0.06)' : 'var(--atlas-white)', border: d.isToday ? '2px solid var(--atlas-yellow)' : '1px solid var(--atlas-grey)', borderRadius: 10, padding: 14, minHeight: 380, display: 'flex', flexDirection: 'column' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, borderBottom: '1px solid var(--atlas-grey-light)', paddingBottom: 8 }}>
-                  <span style={{ fontSize: 14, fontWeight: 700, color: d.isToday ? '#FCA311' : 'var(--atlas-navy)' }}>{d.dayName}</span>
-                  <span style={{ fontSize: 12, color: 'var(--atlas-text-secondary)', fontWeight: 600 }}>{d.dateStr}</span>
+        {/* MONTH */}
+        {!loading && view === 'month' && (
+          <div className="atlas-card" style={{ padding: 12 }}>
+            <div className="table-scroll">
+              <div style={{ minWidth: 680 }}>
+                <div className="cal-month-head">
+                  {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((dn) => <div key={dn}>{dn}</div>)}
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1 }}>
-                  {dayItems.length === 0 ? <div style={{ padding: '20px 4px', textAlign: 'center', color: 'var(--atlas-text-muted)', fontSize: 12 }}>—</div> : dayItems.map((item) => {
-                    const s = getItemStyle(item.kind);
+                <div className="cal-month">
+                  {getMonthGrid().map((cell) => {
+                    const cellItems = itemsOnDate(cell.isoDate);
                     return (
-                      <div key={`${item.kind}-${item.id}`} onClick={() => { if (item.kind === 'meeting') navigate(`/meeting/${item.id}`); }} style={{ ...s, padding: 8, borderRadius: 6, fontSize: 11.5, cursor: item.kind === 'meeting' ? 'pointer' : 'default', fontWeight: 600 }}>
-                        {item.time && <div style={{ opacity: 0.65, fontSize: 10 }}>{item.time}</div>}
-                        {item.title}
-                      </div>
+                      <button
+                        type="button"
+                        key={cell.isoDate}
+                        onClick={() => { setSelectedDate(cell.date); setView('day'); }}
+                        className={`cal-cell${cell.isCurrentMonth ? '' : ' is-outside'}${cell.isToday ? ' is-today' : ''}`}
+                        aria-label={`${cell.date.toLocaleDateString('en-IN', { day: 'numeric', month: 'long' })}, ${cellItems.length} item${cellItems.length === 1 ? '' : 's'}`}
+                      >
+                        <span className="cal-cell-num tabular-nums">{cell.date.getDate()}</span>
+                        <span className="cal-cell-items">
+                          {cellItems.slice(0, 3).map((item) => (
+                            <span key={`${item.kind}-${item.id}`} className={`cal-chip ${item.kind}`}><span className="cal-chip-title">{item.title}</span></span>
+                          ))}
+                          {cellItems.length > 3 && <span className="cal-more">+{cellItems.length - 3} more</span>}
+                        </span>
+                      </button>
                     );
                   })}
                 </div>
               </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* MONTH VIEW */}
-      {!loading && view === 'month' && (
-        <div className="atlas-card" style={{ padding: 16 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 8, marginBottom: 8, textAlign: 'center' }}>
-            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((dn) => (
-              <div key={dn} style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', padding: '6px 0' }}>{dn}</div>
-            ))}
+            </div>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 8 }}>
-            {getMonthGrid().map((cell, idx) => {
-              const cellItems = itemsOnDate(cell.isoDate);
+        )}
+
+        {/* YEAR */}
+        {!loading && view === 'year' && (
+          <div className="panel-grid-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))' }}>
+            {Array.from({ length: 12 }, (_, monthIdx) => {
+              const year = selectedDate.getFullYear();
+              const mDate = new Date(year, monthIdx, 1);
+              const daysIn = new Date(year, monthIdx + 1, 0).getDate();
+              const offset = (mDate.getDay() + 6) % 7;
+              const counts = Array.from({ length: daysIn }, (_, d) => itemsOnDate(isoOf(new Date(year, monthIdx, d + 1))).length);
+              const total = counts.reduce((a, b) => a + b, 0);
               return (
-                <div key={idx} onClick={() => { setSelectedDate(cell.date); setView('day'); }} style={{ minHeight: 96, padding: 8, borderRadius: 8, border: cell.isToday ? '2px solid var(--atlas-yellow)' : '1px solid var(--atlas-grey)', background: cell.isCurrentMonth ? (cell.isToday ? 'rgba(252,163,17,0.05)' : '#FFF') : 'var(--atlas-bg)', opacity: cell.isCurrentMonth ? 1 : 0.45, cursor: 'pointer', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: 12, fontWeight: cell.isToday ? 800 : 600, color: cell.isToday ? '#FCA311' : 'var(--atlas-navy)' }}>{cell.date.getDate()}</span>
-                    {cellItems.length > 0 && <span className="badge badge-navy" style={{ fontSize: 10, padding: '1px 5px' }}>{cellItems.length}</span>}
+                <button key={monthIdx} type="button" className="atlas-card cal-year-month" onClick={() => { setSelectedDate(mDate); setView('month'); }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8 }}>
+                    <span style={{ fontWeight: 600 }}>{mDate.toLocaleDateString('en-IN', { month: 'long' })}</span>
+                    <span className="tabular-nums" style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{total} item{total === 1 ? '' : 's'}</span>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 4 }}>
-                    {cellItems.slice(0, 2).map((item) => {
-                      const s = getItemStyle(item.kind);
-                      return <div key={`${item.kind}-${item.id}`} style={{ ...s, fontSize: 10, padding: '2px 4px', borderRadius: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.title}</div>;
+                  <div className="cal-mini">
+                    {Array.from({ length: offset }, (_, i) => <span key={`b${i}`} />)}
+                    {counts.map((c, d) => {
+                      const iso = isoOf(new Date(year, monthIdx, d + 1));
+                      return (
+                        <span key={d} className={`cal-mini-day${iso === todayIso ? ' is-today' : ''}`} data-level={Math.min(c, 3)}>{d + 1}</span>
+                      );
                     })}
-                    {cellItems.length > 2 && <span style={{ fontSize: 9.5, color: 'var(--atlas-text-secondary)', fontWeight: 600 }}>+{cellItems.length - 2} more</span>}
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
-        </div>
-      )}
+        )}
 
-      {/* YEAR VIEW */}
-      {!loading && view === 'year' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
-          {Array.from({ length: 12 }, (_, monthIdx) => {
-            const mDate = new Date(selectedDate.getFullYear(), monthIdx, 1);
-            const mName = mDate.toLocaleDateString('en-US', { month: 'long' });
-            const mCount = Array.from({ length: 31 }, (_, d) => {
-              const iso = new Date(selectedDate.getFullYear(), monthIdx, d + 1).toISOString().split('T')[0];
-              return itemsOnDate(iso).length;
-            }).reduce((a, b) => a + b, 0);
-
-            return (
-              <div key={monthIdx} className="atlas-card" onClick={() => { setSelectedDate(mDate); setView('month'); }} style={{ padding: 16, cursor: 'pointer' }}
-                onMouseEnter={(e) => (e.currentTarget.style.borderColor = 'var(--atlas-navy)')}
-                onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'var(--atlas-grey)')}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-                  <h3 style={{ fontSize: 15, color: 'var(--atlas-navy)', fontWeight: 700 }}>{mName}</h3>
-                  <span className="badge badge-yellow" style={{ fontSize: 11 }}>{mCount} items</span>
+        {/* AGENDA */}
+        {!loading && view === 'agenda' && (() => {
+          const start = new Date();
+          const days = Array.from({ length: 90 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i))
+            .map((d) => ({ d, iso: isoOf(d), items: itemsOnDate(isoOf(d)) }))
+            .filter((x) => x.items.length > 0);
+          return days.length === 0 ? (
+            <div className="empty-state"><Inbox size={28} /><p style={{ marginTop: 8 }}>Nothing in the next 90 days.</p></div>
+          ) : (
+            <div className="atlas-card">
+              <div className="card-body">
+                <div className="timeline">
+                  {days.map(({ d, iso, items }) => (
+                    <div key={iso} className="timeline-item" style={{ alignItems: 'flex-start' }}>
+                      <span className="date-chip" style={{ flexShrink: 0 }}>
+                        <span className="date-chip-month" style={{ display: 'block' }}>{d.toLocaleDateString('en-IN', { month: 'short' })}</span>
+                        <span className="date-chip-day tabular-nums" style={{ display: 'block' }}>{d.getDate()}</span>
+                      </span>
+                      <div className="timeline-body" style={{ flex: 1, minWidth: 0 }}>
+                        <div className="timeline-time" style={{ marginBottom: 6 }}>
+                          {iso === todayIso ? 'Today' : d.toLocaleDateString('en-IN', { weekday: 'long' })}
+                        </div>
+                        <div className="stack" style={{ gap: 6 }}>
+                          {items.map((item) => {
+                            const meta = KIND_META[item.kind];
+                            return (
+                              <div
+                                key={`${item.kind}-${item.id}`}
+                                className="list-row"
+                                role={item.kind === 'meeting' ? 'button' : undefined}
+                                tabIndex={item.kind === 'meeting' ? 0 : undefined}
+                                onClick={() => openItem(item)}
+                                onKeyDown={(e) => { if (e.key === 'Enter') openItem(item); }}
+                                style={{ cursor: item.kind === 'meeting' ? 'pointer' : 'default' }}
+                              >
+                                <span className={`tone-icon ${meta.tone}`}>{meta.icon}</span>
+                                <span className="list-row-main">
+                                  <span className="list-row-title" style={{ display: 'block' }}>{item.title}</span>
+                                  <span className="list-row-meta" style={{ display: 'block' }}>{meta.label}{item.time ? ` · ${item.time}` : ''}</span>
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* AGENDA VIEW */}
-      {!loading && view === 'agenda' && (() => {
-        const agendaItems = Array.from({ length: 90 }, (_, i) => {
-          const d = new Date();
-          d.setDate(d.getDate() + i);
-          return d.toISOString().split('T')[0];
-        }).flatMap((iso) => itemsOnDate(iso));
-        return (
-          <div className="atlas-card" style={{ padding: 24 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 20, borderBottom: '1px solid var(--atlas-grey)', paddingBottom: 12 }}>
-              <h2 style={{ fontSize: 18, color: 'var(--atlas-navy)', fontWeight: 700 }}>Upcoming Agenda (next 90 days)</h2>
-              <span className="badge badge-navy">{agendaItems.length} items</span>
             </div>
-            {agendaItems.length === 0 ? (
-              <div style={{ padding: 40, textAlign: 'center', color: 'var(--atlas-text-muted)' }}><Inbox size={32} style={{ margin: '0 auto 8px', opacity: 0.6 }} /><p>No upcoming items.</p></div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {agendaItems.map((item) => {
-                  const s = getItemStyle(item.kind);
-                  return (
-                    <div key={`${item.kind}-${item.id}-${item.dateIso}`} style={{ ...s, padding: '10px 14px', borderRadius: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                        <span style={{ fontWeight: 700, fontSize: 12.5 }}>{item.dateIso}</span>
-                        <span style={{ fontSize: 12.5 }}>{item.title}</span>
-                        {item.time && <span style={{ fontSize: 11, opacity: 0.7 }}>{item.time}</span>}
-                      </div>
-                      <span className="badge badge-yellow" style={{ fontSize: 9 }}>{item.kind}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        );
-      })()}
+          );
+        })()}
+      </div>
     </div>
   );
 };

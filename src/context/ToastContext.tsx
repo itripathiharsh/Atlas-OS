@@ -72,8 +72,8 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           const config = {
             success: { icon: CheckCircle2, color: 'var(--status-active)', bg: 'var(--atlas-white)', border: 'var(--status-active)' },
             error: { icon: AlertCircle, color: 'var(--status-danger)', bg: 'var(--atlas-white)', border: 'var(--status-danger)' },
-            warning: { icon: AlertTriangle, color: '#F59E0B', bg: 'var(--atlas-white)', border: '#F59E0B' },
-            info: { icon: Info, color: '#3B82F6', bg: 'var(--atlas-white)', border: '#3B82F6' }
+            warning: { icon: AlertTriangle, color: 'var(--status-warning)', bg: 'var(--atlas-white)', border: 'var(--status-warning)' },
+            info: { icon: Info, color: 'var(--status-info)', bg: 'var(--atlas-white)', border: 'var(--status-info)' }
           }[toast.type];
 
           const Icon = config.icon;

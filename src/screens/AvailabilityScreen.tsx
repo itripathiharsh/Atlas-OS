@@ -13,9 +13,11 @@ import {
 } from 'lucide-react';
 import { Person } from '../data/atlasData';
 import { usersService } from '../services/usersService';
-import { leaveService, computeWorkingDays } from '../services/calendarLeaveService';
+import { leaveService, computeWorkingDays, leaveRangesOverlap } from '../services/calendarLeaveService';
 import { useAuth } from '../context/AuthContext';
 import { accessControlService } from '../services/accessControlService';
+import { AtlasDialog } from '../components/AtlasDialog';
+import { UserAvatar } from '../components/UserAvatar';
 import { LeaveRequestRow, LeaveType } from '../types/database';
 
 interface AvailabilityScreenProps {
@@ -24,10 +26,10 @@ interface AvailabilityScreenProps {
 }
 
 const LEAVE_TYPE_LABELS: Record<LeaveType, string> = {
-  annual: 'Annual Leave',
-  sick: 'Sick Leave',
-  casual: 'Casual Leave',
-  unpaid: 'Unpaid Leave'
+  annual: 'Earned Leave (EL)',
+  sick: 'Sick Leave (SL)',
+  casual: 'Casual Leave (CL)',
+  unpaid: 'Loss of Pay (LOP)'
 };
 
 const STATUS_BADGE: Record<string, string> = {
@@ -78,6 +80,8 @@ export const AvailabilityScreen: React.FC<AvailabilityScreenProps> = ({
   // Action state (cancel/approve/reject)
   const [actingId, setActingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<{ id: string; name: string } | null>(null);
+  const [rejectComment, setRejectComment] = useState('');
 
   const loadLeave = async () => {
     setLeaveLoading(true);
@@ -147,6 +151,13 @@ export const AvailabilityScreen: React.FC<AvailabilityScreenProps> = ({
       setSubmitError('End date must be on or after start date.');
       return;
     }
+    const overlapping = myLeave.find(
+      (r) => (r.status === 'pending' || r.status === 'approved') && leaveRangesOverlap(fStart, fEnd, r.start_date, r.end_date)
+    );
+    if (overlapping) {
+      setSubmitError(`Overlaps with your ${overlapping.status} request (${overlapping.start_date} → ${overlapping.end_date}).`);
+      return;
+    }
     if (!fReason.trim()) {
       setSubmitError('A reason is required.');
       return;
@@ -189,11 +200,7 @@ export const AvailabilityScreen: React.FC<AvailabilityScreenProps> = ({
     }
   };
 
-  const handleDecision = async (id: string, decision: 'approved' | 'rejected') => {
-    let comment: string | undefined;
-    if (decision === 'rejected') {
-      comment = prompt('Rejection reason (optional):') || undefined;
-    }
+  const submitDecision = async (id: string, decision: 'approved' | 'rejected', comment?: string) => {
     setActingId(id);
     setActionError(null);
     try {
@@ -206,33 +213,58 @@ export const AvailabilityScreen: React.FC<AvailabilityScreenProps> = ({
     }
   };
 
+  const handleDecision = async (id: string, decision: 'approved' | 'rejected', requesterName?: string) => {
+    if (decision === 'rejected') {
+      setRejectComment('');
+      setRejectTarget({ id, name: requesterName || 'Teammate' });
+      return;
+    }
+    await submitDecision(id, 'approved');
+  };
+
+  const handleConfirmReject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rejectTarget) return;
+    const id = rejectTarget.id;
+    const comment = rejectComment.trim() || undefined;
+    setRejectTarget(null);
+    await submitDecision(id, 'rejected', comment);
+  };
+
   const displayName = user?.name || 'Teammate';
 
   return (
-    <div className="page-container">
-      {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
-        <div>
-          <h1 style={{ fontSize: 24, marginBottom: 4 }}>Availability & Leave Hub</h1>
-          <p style={{ fontSize: 13.5, color: 'var(--atlas-text-secondary)' }}>
-            Remote availability, time-off requests, approvals, and team timezone alignment.
-          </p>
+    <div>
+      <section className="hero-band">
+        <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
+          <div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
+              <span className="badge badge-yellow">PRESENCE &amp; APPROVALS</span>
+              <span className="badge badge-indigo">TEAM ALIGNMENT</span>
+            </div>
+            <h1 className="hero-title">Who’s <em>around</em></h1>
+            <p className="hero-subtitle">
+              Set your status, see who’s on leave and plan cover for your team.
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => navigate('/leave')} style={{ background: 'rgba(255,255,255,0.08)', color: '#FFFFFF', borderColor: 'rgba(255,255,255,0.22)' }}>
+              <Calendar size={14} />
+              <span>My Leave →</span>
+            </button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setFormOpen(!formOpen)}>
+              {formOpen ? <X size={14} /> : <Plane size={14} />}
+              <span>{formOpen ? 'Close Form' : 'Request Leave / PTO'}</span>
+            </button>
+          </div>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn btn-outline btn-sm" onClick={() => navigate('/leave')} style={{ gap: 6 }}>
-            <Calendar size={14} />
-            <span>My Leave →</span>
-          </button>
-          <button className="btn btn-primary btn-sm" onClick={() => setFormOpen(!formOpen)} style={{ gap: 6 }}>
-            {formOpen ? <X size={14} /> : <Plane size={14} />}
-            <span>{formOpen ? 'Close Form' : 'Request Leave / PTO'}</span>
-          </button>
-        </div>
-      </div>
+      </section>
+
+      <div className="page-container">
 
       {/* Action error */}
       {actionError && (
-        <div style={{ padding: '10px 14px', borderRadius: 6, background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 16, display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ padding: '10px 14px', borderRadius: 6, background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', border: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)', color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 16, display: 'flex', gap: 8, alignItems: 'center' }}>
           <AlertCircle size={15} />
           <span>{actionError}</span>
         </div>
@@ -240,7 +272,7 @@ export const AvailabilityScreen: React.FC<AvailabilityScreenProps> = ({
 
       {/* Submit success */}
       {submitSuccess && (
-        <div style={{ padding: '10px 14px', borderRadius: 6, background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.25)', color: 'var(--atlas-success-strong)', fontSize: 13, marginBottom: 16, display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ padding: '10px 14px', borderRadius: 6, background: 'color-mix(in oklab, var(--status-active) 8%, transparent)', border: '1px solid color-mix(in oklab, var(--status-active) 25%, transparent)', color: 'var(--atlas-success-strong)', fontSize: 13, marginBottom: 16, display: 'flex', gap: 8, alignItems: 'center' }}>
           <CheckCircle2 size={15} />
           <span>Leave request submitted. Pending manager approval.</span>
         </div>
@@ -251,27 +283,27 @@ export const AvailabilityScreen: React.FC<AvailabilityScreenProps> = ({
         <div className="atlas-card" style={{ padding: 20, marginBottom: 24, border: '1px solid var(--atlas-yellow)' }}>
           <h3 style={{ fontSize: 15, color: 'var(--atlas-navy)', marginBottom: 14 }}>New Leave Request</h3>
           {submitError && (
-            <div style={{ padding: '8px 12px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12.5, marginBottom: 12, display: 'flex', gap: 6, alignItems: 'center' }}>
+            <div style={{ padding: '8px 12px', background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', border: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12.5, marginBottom: 12, display: 'flex', gap: 6, alignItems: 'center' }}>
               <AlertCircle size={14} />{submitError}
             </div>
           )}
           <form onSubmit={handleSubmitLeave} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 175px), 1fr))', gap: 12 }}>
               <div>
-                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 5 }}>Leave Type</label>
-                <select value={fType} onChange={(e) => setFType(e.target.value as LeaveType)} style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13 }}>
+                <label htmlFor="avail-leave-type" className="atlas-label">Leave Type</label>
+                <select id="avail-leave-type" className="atlas-select" value={fType} onChange={(e) => setFType(e.target.value as LeaveType)}>
                   {Object.entries(LEAVE_TYPE_LABELS).map(([v, label]) => (
                     <option key={v} value={v}>{label}</option>
                   ))}
                 </select>
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 5 }}>Start Date *</label>
-                <input type="date" required value={fStart} onChange={(e) => setFStart(e.target.value)} style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13 }} />
+                <label htmlFor="avail-start-date" className="atlas-label">Start Date *</label>
+                <input id="avail-start-date" className="atlas-input" type="date" required value={fStart} onChange={(e) => setFStart(e.target.value)} />
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 5 }}>End Date *</label>
-                <input type="date" required value={fEnd} min={fStart || undefined} onChange={(e) => setFEnd(e.target.value)} style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13 }} />
+                <label htmlFor="avail-end-date" className="atlas-label">End Date *</label>
+                <input id="avail-end-date" className="atlas-input" type="date" required value={fEnd} min={fStart || undefined} onChange={(e) => setFEnd(e.target.value)} />
               </div>
             </div>
 
@@ -285,8 +317,8 @@ export const AvailabilityScreen: React.FC<AvailabilityScreenProps> = ({
             )}
 
             <div>
-              <label style={{ display: 'block', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 5 }}>Reason *</label>
-              <textarea rows={2} required value={fReason} onChange={(e) => setFReason(e.target.value)} placeholder="Brief reason for this request…" style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, resize: 'vertical' }} />
+              <label htmlFor="avail-reason" className="atlas-label">Reason *</label>
+              <textarea id="avail-reason" className="atlas-textarea" rows={2} required value={fReason} onChange={(e) => setFReason(e.target.value)} placeholder="Brief reason for this request…" />
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
@@ -304,7 +336,7 @@ export const AvailabilityScreen: React.FC<AvailabilityScreenProps> = ({
       <div className="atlas-card" style={{ padding: 20, marginBottom: 24, background: 'linear-gradient(135deg, #14213D 0%, #1E3159 100%)', color: '#FFF' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 14 }}>
           <div>
-            <div style={{ fontSize: 12, fontWeight: 700, color: '#FCA311', textTransform: 'uppercase', marginBottom: 4 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent-gold-bright)', textTransform: 'uppercase', marginBottom: 4 }}>
               My Current Status ({displayName})
             </div>
             <h2 style={{ fontSize: 20, color: '#FFF', textTransform: 'capitalize' }}>
@@ -314,27 +346,31 @@ export const AvailabilityScreen: React.FC<AvailabilityScreenProps> = ({
               📍 {user?.location || 'Remote'} · 🕒 {user?.timezone || 'UTC'}
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {[
               { id: 'available', label: 'Available', color: 'var(--status-active)' },
-              { id: 'focus', label: 'Focus Mode', color: '#FCA311' },
-              { id: 'away', label: 'Away / Out', color: 'var(--atlas-text-muted)' }
-            ].map((st) => (
-              <button
-                key={st.id}
-                onClick={() => handleStatusChange(st.id as any)}
-                className="btn btn-sm"
-                style={{
-                  background: currentStatus === st.id ? '#FFF' : 'rgba(255,255,255,0.15)',
-                  color: currentStatus === st.id ? 'var(--atlas-navy)' : '#FFF',
-                  borderColor: 'transparent',
-                  fontWeight: 700
-                }}
-              >
-                <span style={{ width: 8, height: 8, borderRadius: '50%', background: st.color, display: 'inline-block' }} />
-                <span>{st.label}</span>
-              </button>
-            ))}
+              { id: 'focus', label: 'Focus Mode', color: 'var(--accent-gold-bright)' },
+              { id: 'away', label: 'Away / Out', color: '#94A3B8' }
+            ].map((st) => {
+              const active = currentStatus === st.id;
+              return (
+                <button
+                  type="button"
+                  key={st.id}
+                  aria-pressed={active}
+                  onClick={() => handleStatusChange(st.id as any)}
+                  className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`}
+                  style={!active ? {
+                    background: 'rgba(255,255,255,0.12)',
+                    color: '#FFFFFF',
+                    borderColor: 'rgba(255,255,255,0.22)',
+                  } : undefined}
+                >
+                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: active ? '#090D16' : st.color, display: 'inline-block' }} />
+                  <span>{st.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -344,7 +380,7 @@ export const AvailabilityScreen: React.FC<AvailabilityScreenProps> = ({
         <div className="atlas-card" style={{ marginBottom: 24 }}>
           <div className="card-header">
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Shield size={17} color="#FCA311" />
+              <Shield size={17} color="var(--accent-gold-bright)" />
               <h3 style={{ fontSize: 15 }}>Pending Approvals</h3>
               {allPending.length > 0 && (
                 <span className="badge badge-yellow">{allPending.length}</span>
@@ -386,10 +422,11 @@ export const AvailabilityScreen: React.FC<AvailabilityScreenProps> = ({
                         <span>Approve</span>
                       </button>
                       <button
+                        type="button"
                         className="btn btn-outline btn-sm"
                         disabled={actingId === r.id}
-                        onClick={() => handleDecision(r.id, 'rejected')}
-                        style={{ gap: 4, color: 'var(--atlas-danger-strong)', borderColor: 'rgba(239,68,68,0.35)' }}
+                        onClick={() => handleDecision(r.id, 'rejected', r.requesterName)}
+                        style={{ gap: 4, color: 'var(--atlas-danger-strong)', borderColor: 'color-mix(in oklab, var(--status-danger) 35%, transparent)' }}
                       >
                         <XCircle size={13} />
                         <span>Reject</span>
@@ -417,7 +454,7 @@ export const AvailabilityScreen: React.FC<AvailabilityScreenProps> = ({
             <div style={{ textAlign: 'center', padding: 24 }}>
               <AlertCircle size={28} style={{ margin: '0 auto 10px', color: 'var(--atlas-danger-strong)' }} />
               <p style={{ fontSize: 13, color: 'var(--atlas-danger-strong)', marginBottom: 14 }}>{leaveError}</p>
-              <button className="btn btn-outline btn-sm" onClick={loadLeave} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'rgba(239,68,68,0.3)' }}>Retry</button>
+              <button className="btn btn-outline btn-sm" onClick={loadLeave} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'color-mix(in oklab, var(--status-danger) 30%, transparent)' }}>Retry</button>
             </div>
           ) : leaveLoading && myLeave.length === 0 ? (
             <div style={{ textAlign: 'center', padding: 24 }}>
@@ -433,6 +470,7 @@ export const AvailabilityScreen: React.FC<AvailabilityScreenProps> = ({
               <button className="btn btn-outline btn-sm" onClick={() => navigate('/leave')}>Go to My Leave →</button>
             </div>
           ) : (
+            <div className="table-scroll">
             <table className="atlas-table">
               <thead>
                 <tr>
@@ -457,6 +495,7 @@ export const AvailabilityScreen: React.FC<AvailabilityScreenProps> = ({
                     <td style={{ textAlign: 'right' }}>
                       {r.status === 'pending' && (
                         <button
+                          type="button"
                           className="btn btn-ghost btn-sm"
                           disabled={actingId === r.id}
                           onClick={() => handleCancel(r.id)}
@@ -471,6 +510,7 @@ export const AvailabilityScreen: React.FC<AvailabilityScreenProps> = ({
                 ))}
               </tbody>
             </table>
+            </div>
           )}
         </div>
       </div>
@@ -490,13 +530,14 @@ export const AvailabilityScreen: React.FC<AvailabilityScreenProps> = ({
             <div style={{ textAlign: 'center', padding: 24 }}>
               <AlertCircle size={26} style={{ margin: '0 auto 10px', color: 'var(--atlas-danger-strong)' }} />
               <p style={{ fontSize: 13, color: 'var(--atlas-danger-strong)', marginBottom: 14 }}>{peopleError}</p>
-              <button className="btn btn-outline btn-sm" onClick={loadPeople} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'rgba(239,68,68,0.3)' }}>Retry</button>
+              <button type="button" className="btn btn-outline btn-sm" onClick={loadPeople} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'color-mix(in oklab, var(--status-danger) 30%, transparent)' }}>Retry</button>
             </div>
           ) : people.length === 0 ? (
             <div style={{ padding: 24, textAlign: 'center', color: 'var(--atlas-text-muted)', fontSize: 13 }}>
               No active teammates registered.
             </div>
           ) : (
+            <div className="table-scroll">
             <table className="atlas-table">
               <thead>
                 <tr>
@@ -511,7 +552,7 @@ export const AvailabilityScreen: React.FC<AvailabilityScreenProps> = ({
                   <tr key={p.id} onClick={() => navigate(`/person/${p.id}`)} style={{ cursor: 'pointer' }}>
                     <td style={{ fontWeight: 700, color: 'var(--atlas-navy)' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <img src={p.avatar} alt="" style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover' }} />
+                        <UserAvatar name={p.name} src={p.avatar} size={28} />
                         <span>{p.name}</span>
                       </div>
                     </td>
@@ -526,8 +567,36 @@ export const AvailabilityScreen: React.FC<AvailabilityScreenProps> = ({
                 ))}
               </tbody>
             </table>
+            </div>
           )}
         </div>
+      </div>
+
+      <AtlasDialog
+        isOpen={Boolean(rejectTarget)}
+        onClose={() => setRejectTarget(null)}
+        title="Decline Leave Request"
+        subtitle={rejectTarget ? `Optional reviewer feedback for ${rejectTarget.name}` : undefined}
+        maxWidth={440}
+      >
+        <form onSubmit={handleConfirmReject} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div>
+            <label htmlFor="avail-reject-comment" className="atlas-label">Reviewer Note (optional)</label>
+            <textarea
+              id="avail-reject-comment"
+              className="atlas-textarea"
+              rows={3}
+              value={rejectComment}
+              onChange={(e) => setRejectComment(e.target.value)}
+              placeholder="Explain why this request is declined or suggest alternate dates…"
+            />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => setRejectTarget(null)}>Cancel</button>
+            <button type="submit" className="btn btn-primary btn-sm">Confirm Rejection</button>
+          </div>
+        </form>
+      </AtlasDialog>
       </div>
     </div>
   );

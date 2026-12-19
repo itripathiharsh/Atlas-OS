@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Plus, Loader2 } from 'lucide-react';
 import { projectsService } from '../../services/projectsService';
+import { UserAvatar } from '../../components/UserAvatar';
 
 export interface ProjectMembersTabProps {
   projectId: string;
@@ -60,9 +61,9 @@ export const ProjectMembersTab: React.FC<ProjectMembersTabProps> = ({
       </div>
 
       {error && (
-        <div style={{ padding: '10px 12px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12.5, marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ padding: '10px 12px', background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', border: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12.5, marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span>{error}</span>
-          <button className="btn btn-outline btn-sm" onClick={onRefresh} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'rgba(239,68,68,0.3)' }}>Retry</button>
+          <button className="btn btn-outline btn-sm" onClick={onRefresh} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'color-mix(in oklab, var(--status-danger) 30%, transparent)' }}>Retry</button>
         </div>
       )}
 
@@ -77,10 +78,10 @@ export const ProjectMembersTab: React.FC<ProjectMembersTabProps> = ({
           {results.length > 0 && (
             <div style={{ marginTop: 8, border: '1px solid var(--atlas-grey)', borderRadius: 6, background: 'var(--atlas-white)', maxHeight: 180, overflowY: 'auto' }}>
               {results.map((r) => (
-                <div key={r.id} onClick={() => handleAdd(r.id)} style={{ padding: '8px 10px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #F1F5F9' }}>
+                <button type="button" key={r.id} onClick={() => handleAdd(r.id)} style={{ width: '100%', textAlign: 'left', background: 'transparent', border: 'none', borderBottom: '1px solid var(--border-subtle)', padding: '8px 10px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'var(--atlas-navy)' }}>
                   <span style={{ fontSize: 13, fontWeight: 600 }}>{r.name} <span style={{ color: 'var(--atlas-text-muted)', fontWeight: 400 }}>{r.email}</span></span>
                   <Plus size={14} />
-                </div>
+                </button>
               ))}
             </div>
           )}
@@ -94,7 +95,7 @@ export const ProjectMembersTab: React.FC<ProjectMembersTabProps> = ({
           {members.map((m) => (
             <div key={m.id} style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid var(--atlas-grey)', background: 'var(--atlas-white)', display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'space-between' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <img src={m.avatar || `https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80`} alt="" style={{ width: 32, height: 32, borderRadius: '50%' }} />
+                <UserAvatar name={m.name} src={m.avatar} size={32} />
                 <div>
                   <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--atlas-navy)' }}>{m.name}</div>
                   <div style={{ fontSize: 11, color: 'var(--atlas-text-secondary)' }}>{m.role}</div>

@@ -1,142 +1,246 @@
-:root {
-  /* Brand Palette (§1) */
-  --atlas-navy: #14213D;
-  --atlas-navy-dark: #0B1323;
-  --atlas-navy-light: #1E3159;
-  --atlas-yellow: #FCA311;
-  --atlas-yellow-hover: #E5920B;
-  --atlas-yellow-light: #FFF5E6;
-  --atlas-black: #000000;
-  --atlas-grey: #E2E8F0;
-  --atlas-grey-light: #F1F5F9;
-  --atlas-white: #FFFFFF;
+/* ==========================================================================
+   ATLAS · "Kesar" Design Language
+   Warm paper canvas · Ink type · Saffron brand · Peacock & Neel accents
+   Every legacy alias (--atlas-*, --accent-gold-*) maps onto this system so
+   inline component styles inherit the new look automatically.
+   ========================================================================== */
 
-  /* Native control rendering (date pickers, selects, scrollbars) */
+:root {
   color-scheme: light;
 
-  /* Semantic Workspace Layout Tokens */
-  --atlas-card-bg: #FFFFFF;
-  --atlas-bg: #F8FAFC;
-  --atlas-surface-muted: #F1F5F9;
-  --atlas-sidebar-bg: #14213D;
-  --atlas-sidebar-border: rgba(255, 255, 255, 0.08);
-  --atlas-topbar-bg: #FFFFFF;
-  --atlas-text-primary: #0F172A;
-  --atlas-text-secondary: #64748B;
-  --atlas-text-muted: #94A3B8;
-  --atlas-text-body: #334155;
-  --atlas-text-body-muted: #475569;
-  --atlas-border: #E2E8F0;
-  --atlas-auth-bg: #FFFFFF;
+  /* ---- Brand primitives ---- */
+  --kesar-50: #FFF4EC;
+  --kesar-100: #FFE4D1;
+  --kesar-300: #FFAE7A;
+  --kesar-500: #F26B1D;   /* Saffron — brand */
+  --kesar-600: #DC5A10;
+  --kesar-700: #B4470C;
+  --peacock-500: #0E8C83; /* Peacock teal */
+  --peacock-600: #0A746C;
+  --neel-500: #4C4CE0;    /* Indigo */
+  --neel-600: #3B3BC4;
+  --haldi-500: #E9A100;   /* Turmeric */
+  --gulabi-500: #E5487A;  /* Pink */
 
-  /* Text placed on solid status-color fills */
+  /* ---- Accent system (legacy names preserved) ---- */
+  --accent-gold: var(--kesar-500);
+  --accent-gold-bright: var(--kesar-500);
+  --accent-gold-hover: var(--kesar-600);
+  --accent-gold-soft: color-mix(in oklab, var(--kesar-500) 11%, transparent);
+  --accent-indigo: var(--neel-500);
+  --accent-indigo-soft: color-mix(in oklab, var(--neel-500) 10%, transparent);
+  --accent-teal: var(--peacock-500);
+  --accent-teal-soft: color-mix(in oklab, var(--peacock-500) 11%, transparent);
+  --brand-gradient: linear-gradient(135deg, #FF8A3D 0%, #F26B1D 45%, #E5487A 100%);
+
+  --on-accent-text: #FFFFFF;
   --on-status-text: #FFFFFF;
 
-  /* Semantic Status */
-  --status-active: #10B981;
-  --status-active-bg: #ECFDF5;
-  --status-warning: #F59E0B;
-  --status-warning-bg: #FFFBEB;
-  --status-danger: #EF4444;
-  --status-danger-bg: #FEF2F2;
-  --status-info: #3B82F6;
-  --status-info-bg: #EFF6FF;
+  /* ---- Surfaces ---- */
+  --surface-canvas: #F6F5F1;
+  --surface-card: #FFFFFF;
+  --surface-elevated: #FFFFFF;
+  --surface-subtle: #F2F1EC;
+  --surface-hover: #ECEBE5;
+  --surface-sunken: #EFEDE7;
+  --surface-topbar: color-mix(in oklab, #F6F5F1 78%, transparent);
+  --surface-stage: #121214;   /* dark hero stage, both themes */
+  --surface-stage-2: #1B1B20;
 
-  /* Strong status text (readable on tinted surfaces in both themes) */
-  --atlas-success-strong: #059669;
-  --atlas-warning-strong: #B45309;
-  --atlas-danger-strong: #DC2626;
-  --atlas-info-strong: #1E40AF;
-  --atlas-success-badge-text: #065F46;
-  --atlas-danger-badge-text: #991B1B;
+  /* ---- Sidebar (light floating rail) ---- */
+  --sidebar-bg: #F6F5F1;
+  --sidebar-elevated: #FFFFFF;
+  --sidebar-border: rgba(20, 20, 24, 0.07);
+  --sidebar-text: #3A3A42;
+  --sidebar-text-muted: #8A8A94;
+  --sidebar-hover-bg: rgba(20, 20, 24, 0.045);
+  --sidebar-active-bg: #FFFFFF;
+  --sidebar-active-text: #111114;
 
-  /* Typography */
-  --font-ui: 'League Spartan', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-editorial: 'Libre Baskerville', Georgia, serif;
-  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  /* ---- Ink ---- */
+  --text-primary: #111114;
+  --text-secondary: #55555F;
+  --text-muted: #73737D;
 
-  /* Shadows & Elevation (§2.4) */
-  --shadow-sm: 0 1px 2px 0 rgba(20, 33, 61, 0.05);
-  --shadow-md: 0 4px 12px -2px rgba(20, 33, 61, 0.08), 0 2px 6px -1px rgba(20, 33, 61, 0.04);
-  --shadow-lg: 0 12px 28px -4px rgba(20, 33, 61, 0.12), 0 4px 10px -2px rgba(20, 33, 61, 0.06);
-  --shadow-glass: 0 20px 40px -12px rgba(20, 33, 61, 0.25);
+  /* ---- Lines ---- */
+  --border-subtle: rgba(20, 20, 24, 0.085);
+  --border-strong: rgba(20, 20, 24, 0.16);
+  --hairline: rgba(20, 20, 24, 0.06);
 
-  /* Glassmorphism (§2.2) */
-  --glass-bg: rgba(255, 255, 255, 0.88);
-  --glass-border: 1px solid rgba(20, 33, 61, 0.12);
-  --glass-blur: blur(16px);
+  /* ---- Neutral buttons ---- */
+  --btn-secondary-bg: #111114;
+  --btn-secondary-hover: #26262C;
+  --btn-secondary-text: #FFFFFF;
+  --badge-neutral-bg: #F0EFEA;
+  --badge-neutral-text: #2B2B31;
+  --badge-neutral-border: rgba(20, 20, 24, 0.1);
 
-  /* Transitions */
-  --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
-  --transition-smooth: 220ms cubic-bezier(0.16, 1, 0.3, 1);
-  
-  /* Radii */
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
+  /* ---- Legacy aliases ---- */
+  --atlas-navy: var(--text-primary);
+  --atlas-navy-dark: #121214;
+  --atlas-navy-light: #26262C;
+  --atlas-yellow: var(--accent-gold-bright);
+  --atlas-yellow-hover: var(--accent-gold-hover);
+  --atlas-yellow-light: var(--accent-gold-soft);
+  --atlas-black: #000000;
+  --atlas-grey: var(--border-subtle);
+  --atlas-grey-light: var(--surface-subtle);
+  --atlas-white: var(--surface-card);
+  --atlas-card-bg: var(--surface-card);
+  --atlas-bg: var(--surface-canvas);
+  --atlas-surface-muted: var(--surface-subtle);
+  --atlas-sidebar-bg: var(--sidebar-bg);
+  --atlas-sidebar-border: var(--sidebar-border);
+  --atlas-topbar-bg: var(--surface-topbar);
+  --atlas-text-primary: var(--text-primary);
+  --atlas-text-secondary: var(--text-secondary);
+  --atlas-text-muted: var(--text-muted);
+  --atlas-text-body: #2F2F36;
+  --atlas-text-body-muted: #55555F;
+  --atlas-border: var(--border-subtle);
+  --atlas-auth-bg: var(--surface-canvas);
+
+  /* ---- Status ---- */
+  --status-active: #12A26B;
+  --status-active-bg: #E8F7F0;
+  --status-warning: #D98A00;
+  --status-warning-bg: #FFF6E0;
+  --status-danger: #E0393E;
+  --status-danger-bg: #FDECEC;
+  --status-info: #3A6FF0;
+  --status-info-bg: #ECF2FF;
+
+  --atlas-success-strong: #0B7A50;
+  --atlas-warning-strong: #9A5B00;
+  --atlas-danger-strong: #B8262B;
+  --atlas-info-strong: #2450C4;
+  --atlas-success-badge-text: #0B6B47;
+  --atlas-danger-badge-text: #A31F24;
+
+  /* ---- Type ---- */
+  --font-ui: 'Geist', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: 'Geist', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Geist', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-editorial: 'Instrument Serif', 'Iowan Old Style', Georgia, serif;
+  --font-mono: 'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* ---- Elevation (layered, warm) ---- */
+  --shadow-xs: 0 1px 0 rgba(20, 20, 24, 0.04);
+  --shadow-sm: 0 1px 2px rgba(20, 20, 24, 0.05), 0 0 0 1px rgba(20, 20, 24, 0.02);
+  --shadow-md: 0 2px 4px -1px rgba(20, 20, 24, 0.05), 0 10px 24px -6px rgba(20, 20, 24, 0.10);
+  --shadow-lg: 0 4px 8px -2px rgba(20, 20, 24, 0.06), 0 24px 48px -12px rgba(20, 20, 24, 0.18);
+  --shadow-glass: 0 30px 80px -20px rgba(20, 20, 24, 0.35), 0 0 0 1px rgba(20, 20, 24, 0.06);
+  --shadow-glow: 0 8px 24px -6px color-mix(in oklab, var(--kesar-500) 55%, transparent);
+  --ring: 0 0 0 3px color-mix(in oklab, var(--kesar-500) 28%, transparent);
+
+  --glass-bg: color-mix(in oklab, #FFFFFF 82%, transparent);
+  --glass-border: 1px solid rgba(20, 20, 24, 0.08);
+  --glass-blur: blur(20px) saturate(160%);
+
+  --color-scrollbar-track: transparent;
+  --color-scrollbar-thumb: rgba(20, 20, 24, 0.18);
+  scrollbar-color: var(--color-scrollbar-thumb) var(--color-scrollbar-track);
+  accent-color: var(--kesar-500);
+
+  /* ---- Motion ---- */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017 19.4%, 1.067, 1.099 24.3%, 1.108 26%, 1.1, 1.083 30.7%, 1.002 39.7%, 0.979 44.3%, 0.975 48.6%, 0.995 61.6%, 1);
+  --dur-fast: 140ms;
+  --dur-base: 240ms;
+  --dur-slow: 520ms;
+  --transition-fast: var(--dur-fast) var(--ease-out);
+  --transition-smooth: var(--dur-base) var(--ease-out);
+
+  /* ---- Shape ---- */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 11px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-2xl: 28px;
   --radius-pill: 9999px;
 }
 
 [data-theme="dark"] {
-  /* Native control rendering */
   color-scheme: dark;
 
-  /* Dark Theme Palette Tokens */
-  --atlas-navy: #F8FAFC;
-  --atlas-navy-dark: #0B1323;
-  --atlas-navy-light: #1E293B;
-  --atlas-yellow: #FCA311;
-  --atlas-yellow-hover: #E5920B;
-  --atlas-yellow-light: rgba(252, 163, 17, 0.15);
+  --accent-gold-soft: color-mix(in oklab, var(--kesar-500) 18%, transparent);
+  --accent-gold-bright: #FF7A2E;
+  --accent-gold: #FF7A2E;
+  --accent-gold-hover: #FF9050;
+  --accent-indigo: #8A8AFF;
+  --accent-indigo-soft: color-mix(in oklab, #8A8AFF 16%, transparent);
+  --accent-teal: #2CC4B8;
+  --accent-teal-soft: color-mix(in oklab, #2CC4B8 15%, transparent);
+
+  --on-accent-text: #FFFFFF;
+  --on-status-text: #0B0B0D;
+
+  --surface-canvas: #0B0B0D;
+  --surface-card: #141417;
+  --surface-elevated: #1A1A1E;
+  --surface-subtle: #1A1A1E;
+  --surface-hover: #222227;
+  --surface-sunken: #0F0F12;
+  --surface-topbar: color-mix(in oklab, #0B0B0D 74%, transparent);
+  --surface-stage: #141417;
+  --surface-stage-2: #1C1C21;
+
+  --sidebar-bg: #0B0B0D;
+  --sidebar-elevated: #141417;
+  --sidebar-border: rgba(255, 255, 255, 0.06);
+  --sidebar-text: #C9C9D1;
+  --sidebar-text-muted: #7C7C86;
+  --sidebar-hover-bg: rgba(255, 255, 255, 0.05);
+  --sidebar-active-bg: #1C1C21;
+  --sidebar-active-text: #FFFFFF;
+
+  --text-primary: #F4F4F6;
+  --text-secondary: #A9A9B3;
+  --text-muted: #8B8B95;
+
+  --border-subtle: rgba(255, 255, 255, 0.075);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --hairline: rgba(255, 255, 255, 0.05);
+
+  --btn-secondary-bg: #F4F4F6;
+  --btn-secondary-hover: #FFFFFF;
+  --btn-secondary-text: #111114;
+  --badge-neutral-bg: #1F1F24;
+  --badge-neutral-text: #E2E2E8;
+  --badge-neutral-border: rgba(255, 255, 255, 0.1);
+
+  --atlas-navy-dark: #0B0B0D;
+  --atlas-navy-light: #26262C;
   --atlas-black: #FFFFFF;
-  --atlas-grey: #334155;
-  --atlas-grey-light: #1E293B;
-  --atlas-white: #1E293B;
+  --atlas-text-body: #D4D4DB;
+  --atlas-text-body-muted: #A9A9B3;
 
-  /* Semantic Workspace Layout Tokens (Dark) */
-  --atlas-card-bg: #14213D;
-  --atlas-bg: #0B1120;
-  --atlas-surface-muted: #1E2E4A;
-  --atlas-sidebar-bg: #0B1323;
-  --atlas-sidebar-border: rgba(255, 255, 255, 0.06);
-  --atlas-topbar-bg: #0E1626;
-  --atlas-text-primary: #F8FAFC;
-  --atlas-text-secondary: #94A3B8;
-  --atlas-text-muted: #7C8DB0;
-  --atlas-text-body: #CBD5E1;
-  --atlas-text-body-muted: #A9BAD1;
-  --atlas-border: #24355A;
-  --atlas-auth-bg: #0B1120;
+  --status-active: #3DD598;
+  --status-active-bg: color-mix(in oklab, #3DD598 14%, transparent);
+  --status-warning: #FFC145;
+  --status-warning-bg: color-mix(in oklab, #FFC145 14%, transparent);
+  --status-danger: #FF6B6E;
+  --status-danger-bg: color-mix(in oklab, #FF6B6E 14%, transparent);
+  --status-info: #6F9BFF;
+  --status-info-bg: color-mix(in oklab, #6F9BFF 14%, transparent);
 
-  /* Text placed on solid status-color fills */
-  --on-status-text: #14213D;
+  --atlas-success-strong: #3DD598;
+  --atlas-warning-strong: #FFC145;
+  --atlas-danger-strong: #FF7D80;
+  --atlas-info-strong: #93B4FF;
+  --atlas-success-badge-text: #7BE7B9;
+  --atlas-danger-badge-text: #FFA3A5;
 
-  /* Semantic Status Dark */
-  --status-active: #34D399;
-  --status-active-bg: rgba(16, 185, 129, 0.18);
-  --status-warning: #FBBF24;
-  --status-warning-bg: rgba(245, 158, 11, 0.18);
-  --status-danger: #F87171;
-  --status-danger-bg: rgba(239, 68, 68, 0.18);
-  --status-info: #60A5FA;
-  --status-info-bg: rgba(59, 130, 246, 0.18);
+  --shadow-xs: 0 1px 0 rgba(0, 0, 0, 0.4);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.03);
+  --shadow-md: 0 2px 4px rgba(0, 0, 0, 0.4), 0 12px 28px -8px rgba(0, 0, 0, 0.6);
+  --shadow-lg: 0 4px 8px rgba(0, 0, 0, 0.4), 0 28px 56px -12px rgba(0, 0, 0, 0.75);
+  --shadow-glass: 0 30px 80px -20px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.06);
 
-  /* Strong status text (dark) */
-  --atlas-success-strong: #34D399;
-  --atlas-warning-strong: #FBBF24;
-  --atlas-danger-strong: #F87171;
-  --atlas-info-strong: #93C5FD;
-  --atlas-success-badge-text: #6EE7B7;
-  --atlas-danger-badge-text: #FCA5A5;
+  --glass-bg: color-mix(in oklab, #141417 82%, transparent);
+  --glass-border: 1px solid rgba(255, 255, 255, 0.08);
 
-  /* Shadows Dark */
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.4);
-  --shadow-md: 0 4px 12px -2px rgba(0, 0, 0, 0.5), 0 2px 6px -1px rgba(0, 0, 0, 0.3);
-  --shadow-lg: 0 12px 28px -4px rgba(0, 0, 0, 0.6), 0 4px 10px -2px rgba(0, 0, 0, 0.4);
-  --shadow-glass: 0 20px 40px -12px rgba(0, 0, 0, 0.8);
-
-  /* Glassmorphism Dark */
-  --glass-bg: rgba(20, 33, 61, 0.85);
-  --glass-border: 1px solid rgba(255, 255, 255, 0.12);
+  --color-scrollbar-thumb: rgba(255, 255, 255, 0.16);
 }

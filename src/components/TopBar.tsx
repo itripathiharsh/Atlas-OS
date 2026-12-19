@@ -1,8 +1,5 @@
 import React from 'react';
-import {
-  Search,
-  Sparkles
-} from 'lucide-react';
+import { Bell, Menu, Plus, Search, Sparkles } from 'lucide-react';
 import { ALL_ROUTES } from '../data/routeDirectory';
 import { useAuth } from '../context/AuthContext';
 
@@ -12,104 +9,135 @@ interface TopBarProps {
   openSearch: () => void;
   openAI: () => void;
   openCreate?: () => void;
+  mobileNavOpen?: boolean;
+  onToggleMobileNav?: () => void;
+}
+
+const STATUS_DOT: Record<string, string> = {
+  available: 'var(--status-active)',
+  focus: 'var(--accent-indigo)',
+  meeting: 'var(--status-warning)',
+  away: 'var(--status-warning)',
+  leave: 'var(--status-danger)',
+  offline: 'var(--text-muted)',
+};
+
+/** Strips the long marketing suffix from route titles: "My Work — Personal Workspace" → "My Work". */
+function shortTitle(title: string): string {
+  return title.split(/\s+[—–|-]\s+/)[0];
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
   currentPath,
   navigate,
   openSearch,
-  openAI
+  openAI,
+  openCreate,
+  mobileNavOpen = false,
+  onToggleMobileNav,
 }) => {
   const { user } = useAuth();
   const statusText = user?.status_text || 'Available';
-
-  // Generate breadcrumb items
   const pathParts = currentPath.split('/').filter(Boolean);
   const currentRouteMeta = ALL_ROUTES.find((r) => r.path === currentPath);
 
   return (
     <header className="topbar">
       <div className="topbar-left">
-        {/* Breadcrumb trail */}
-        <div className="breadcrumbs">
-          <span
-            style={{ cursor: 'pointer', color: 'var(--atlas-text-secondary)' }}
-            onClick={() => navigate('/my-work')}
+        {onToggleMobileNav && (
+          <button
+            type="button"
+            className="mobile-menu-btn"
+            onClick={onToggleMobileNav}
+            aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={mobileNavOpen}
           >
+            <Menu size={18} />
+          </button>
+        )}
+
+        <nav className="breadcrumbs" aria-label="Breadcrumb">
+          <button type="button" className="breadcrumb-btn" onClick={() => navigate('/my-work')}>
             Atlas
-          </span>
+          </button>
           {pathParts.length === 0 ? (
             <>
-              <span>/</span>
+              <span className="crumb-sep" aria-hidden="true">/</span>
               <span className="breadcrumb-active">My Work</span>
             </>
           ) : (
             pathParts.map((part, index) => {
               const url = `/${pathParts.slice(0, index + 1).join('/')}`;
               const isLast = index === pathParts.length - 1;
+              const label = part.replace(/-/g, ' ');
               return (
                 <React.Fragment key={url}>
-                  <span>/</span>
-                  <span
-                    className={isLast ? 'breadcrumb-active' : ''}
-                    style={{
-                      cursor: isLast ? 'default' : 'pointer',
-                      textTransform: 'capitalize'
-                    }}
-                    onClick={() => !isLast && navigate(url)}
-                  >
-                    {isLast && currentRouteMeta ? currentRouteMeta.title : part.replace(/-/g, ' ')}
-                  </span>
+                  <span className="crumb-sep" aria-hidden="true">/</span>
+                  {isLast ? (
+                    <span
+                      key={currentPath}
+                      className="breadcrumb-active"
+                      style={{ textTransform: currentRouteMeta ? 'none' : 'capitalize' }}
+                    >
+                      {currentRouteMeta ? shortTitle(currentRouteMeta.title) : label}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="breadcrumb-btn"
+                      style={{ textTransform: 'capitalize' }}
+                      onClick={() => navigate(url)}
+                    >
+                      {label}
+                    </button>
+                  )}
                 </React.Fragment>
               );
             })
           )}
-        </div>
+        </nav>
       </div>
 
       <div className="topbar-right">
-        {/* Global Search ⌘K */}
-        <button className="topbar-search-btn" onClick={openSearch}>
+        <button type="button" className="topbar-search-btn" onClick={openSearch} aria-label="Open global search (Ctrl+K)">
           <Search size={15} />
-          <span>Search Atlas...</span>
+          <span className="topbar-search-label">Search Atlas</span>
           <span className="kbd-badge">⌘K</span>
         </button>
 
-        {/* Atlas AI Assistant Button */}
         <button
-          className="btn btn-sm"
-          onClick={openAI}
-          style={{
-            background: 'var(--atlas-navy)',
-            color: 'var(--atlas-white)',
-            border: '1px solid rgba(252, 163, 17, 0.4)',
-            gap: 6
-          }}
+          type="button"
+          className="topbar-status-btn"
+          onClick={() => navigate('/availability')}
+          title="Manage availability"
+          aria-label={`Availability status: ${statusText}`}
         >
-          <Sparkles size={14} color="#FCA311" />
-          <span>Atlas AI</span>
+          <span className="live-dot" style={{ background: STATUS_DOT[user?.status || 'available'] || STATUS_DOT.available, flexShrink: 0 }} />
+          <span>{statusText}</span>
         </button>
 
-        {/* Availability Badge */}
-        <div
-          onClick={() => navigate('/availability')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '5px 10px',
-            borderRadius: 6,
-            background: 'var(--atlas-surface-muted)',
-            border: '1px solid var(--atlas-grey)',
-            fontSize: 12,
-            fontWeight: 600,
-            cursor: 'pointer'
-          }}
-          title="Change availability status"
+        <button
+          type="button"
+          className="icon-btn"
+          style={{ width: 36, height: 36, border: '1px solid var(--border-subtle)', background: 'var(--surface-card)' }}
+          onClick={() => navigate('/notifications')}
+          aria-label="Notifications"
+          title="Notifications"
         >
-          <div style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--status-active)' }} />
-          <span>{statusText}</span>
-        </div>
+          <Bell size={16} />
+        </button>
+
+        {openCreate && (
+          <button type="button" className="btn btn-outline" style={{ minHeight: 36 }} onClick={openCreate} aria-label="Quick create">
+            <Plus size={15} />
+            <span className="topbar-search-label">New</span>
+          </button>
+        )}
+
+        <button type="button" className="topbar-ai-btn" onClick={openAI} aria-label="Open Atlas AI Assistant">
+          <Sparkles size={14} color="#FFB070" />
+          <span>Ask Atlas</span>
+        </button>
       </div>
     </header>
   );

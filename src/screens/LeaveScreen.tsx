@@ -12,9 +12,13 @@ import {
   RefreshCw,
   Sun,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Wallet
 } from 'lucide-react';
 import { leaveService, holidaysService, computeWorkingDays, leaveRangesOverlap, SubmitLeaveResult } from '../services/calendarLeaveService';
+import { hrms2026Service, LeaveBalanceItem } from '../services/hrms2026Service';
+import { useAuth } from '../context/AuthContext';
+import { AtlasDialog } from '../components/AtlasDialog';
 import { LeaveRequestRow, LeaveStatus, LeaveType, HolidayRow } from '../types/database';
 
 interface LeaveScreenProps {
@@ -24,10 +28,10 @@ interface LeaveScreenProps {
 type MyLeaveRow = LeaveRequestRow & { reviewerName?: string | null };
 
 const LEAVE_TYPE_LABELS: Record<LeaveType, string> = {
-  annual: 'Annual Leave',
-  sick: 'Sick Leave',
-  casual: 'Casual Leave',
-  unpaid: 'Unpaid Leave'
+  annual: 'Earned Leave (EL)',
+  sick: 'Sick Leave (SL)',
+  casual: 'Casual Leave (CL)',
+  unpaid: 'Loss of Pay (LOP)'
 };
 
 const STATUS_BADGE: Record<LeaveStatus, string> = {
@@ -72,8 +76,10 @@ function classifyCalendarDay(
   return 'work';
 }
 
-export const LeaveScreen: React.FC<LeaveScreenProps> = () => {
+export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
+  const { user } = useAuth();
   const [requests, setRequests] = useState<MyLeaveRow[]>([]);
+  const [balances, setBalances] = useState<LeaveBalanceItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -106,14 +112,18 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const mine = await leaveService.getMyLeaveRequestsWithReviewer();
+      const [mine, quotaList] = await Promise.all([
+        leaveService.getMyLeaveRequestsWithReviewer(),
+        user?.id ? hrms2026Service.getLeaveBalances(user.id).catch(() => []) : Promise.resolve([])
+      ]);
       setRequests(mine || []);
+      setBalances(quotaList || []);
     } catch (e: any) {
       setLoadError(e?.message || 'Failed to load your leave requests.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
     loadRequests();
@@ -157,7 +167,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = () => {
   const todayIso = todayStr;
   const calYear = calMonth.getFullYear();
   const calMonthIdx = calMonth.getMonth();
-  const monthLabel = calMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  const monthLabel = calMonth.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
 
   /** Monday-first month grid with leading nulls for alignment. */
   const calendarCells: (Date | null)[] = (() => {
@@ -175,9 +185,9 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = () => {
   const DAY_STYLES: Record<CalendarDayKind, React.CSSProperties> = {
     work: { background: 'var(--atlas-white)', color: 'var(--atlas-navy)', borderColor: 'var(--atlas-grey)' },
     weekend: { background: 'var(--atlas-surface-muted)', color: 'var(--atlas-text-muted)', borderColor: 'transparent' },
-    holiday: { background: 'rgba(59,130,246,0.12)', color: '#3B82F6', borderColor: 'rgba(59,130,246,0.35)' },
-    approved: { background: 'rgba(16,185,129,0.16)', color: 'var(--atlas-success-strong)', borderColor: 'rgba(16,185,129,0.45)' },
-    pending: { background: 'rgba(252,163,17,0.18)', color: 'var(--atlas-warning-strong)', borderColor: 'rgba(252,163,17,0.5)' }
+    holiday: { background: 'color-mix(in oklab, var(--status-info) 12%, transparent)', color: 'var(--status-info)', borderColor: 'color-mix(in oklab, var(--status-info) 35%, transparent)' },
+    approved: { background: 'color-mix(in oklab, var(--status-active) 16%, transparent)', color: 'var(--atlas-success-strong)', borderColor: 'color-mix(in oklab, var(--status-active) 45%, transparent)' },
+    pending: { background: 'color-mix(in oklab, var(--accent-gold-bright) 18%, transparent)', color: 'var(--atlas-warning-strong)', borderColor: 'color-mix(in oklab, var(--accent-gold-bright) 50%, transparent)' }
   };
 
   /** Requests (any status) whose range covers the clicked day. */
@@ -270,24 +280,39 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = () => {
   };
 
   return (
-    <div className="page-container">
-      {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
-        <div>
-          <h1 style={{ fontSize: 24, marginBottom: 4 }}>Leave</h1>
-          <p style={{ fontSize: 13.5, color: 'var(--atlas-text-secondary)' }}>
-            Request time away and track your leave approvals.
-          </p>
+    <div>
+      <section className="hero-band">
+        <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
+          <div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
+              <span className="badge badge-yellow">TIME OFF &amp; QUOTAS</span>
+              <span className="badge badge-indigo">ACCRUAL TRACKED</span>
+            </div>
+            <h1 className="hero-title">Time <em>off</em></h1>
+            <p className="hero-subtitle">
+              Earned, sick and casual leave balances, holidays and requests — at a glance.
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            {navigate && (
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => navigate('/attendance')} style={{ background: 'rgba(255,255,255,0.08)', color: '#FFFFFF', borderColor: 'rgba(255,255,255,0.22)' }}>
+                <Clock size={14} />
+                <span>Attendance Tracker</span>
+              </button>
+            )}
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => { setApplyOpen(true); setSubmitError(null); }}>
+              <Plus size={14} />
+              <span>Apply for Leave</span>
+            </button>
+          </div>
         </div>
-        <button className="btn btn-primary btn-sm" onClick={() => { setApplyOpen(true); setSubmitError(null); }} style={{ gap: 6 }}>
-          <Plus size={14} />
-          <span>Apply for Leave</span>
-        </button>
-      </div>
+      </section>
+
+      <div className="page-container">
 
       {/* Submission notice */}
       {submitNotice && (
-        <div style={{ padding: '10px 14px', borderRadius: 6, background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.25)', color: 'var(--atlas-success-strong)', fontSize: 13, marginBottom: 16, display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ padding: '10px 14px', borderRadius: 8, background: 'var(--status-active-bg)', border: '1px solid color-mix(in oklab, var(--status-active) 30%, transparent)', color: 'var(--atlas-success-strong)', fontSize: 13, marginBottom: 16, display: 'flex', gap: 8, alignItems: 'center' }}>
           <CheckCircle2 size={15} />
           <span>{submitNotice}</span>
         </div>
@@ -295,49 +320,80 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = () => {
 
       {/* Action error */}
       {actionError && (
-        <div style={{ padding: '10px 14px', borderRadius: 6, background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 16, display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ padding: '10px 14px', borderRadius: 8, background: 'var(--status-danger-bg)', border: '1px solid color-mix(in oklab, var(--status-danger) 25%, transparent)', color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 16, display: 'flex', gap: 8, alignItems: 'center' }}>
           <AlertCircle size={15} />
           <span>{actionError}</span>
         </div>
       )}
 
+      {/* Live Annual / Sick / Casual / Unpaid Accrual Quotas (2026 HRMS) */}
+      {balances.length > 0 && (
+        <div className="kpi-grid">
+          {balances.map((b) => {
+            const remaining = Math.max(0, b.total_days - b.used_days - b.pending_days);
+            const pct = b.total_days > 0 ? Math.min(100, Math.round(((b.used_days + b.pending_days) / b.total_days) * 100)) : 0;
+            return (
+              <div key={b.id} className="kpi-card">
+                <div className="kpi-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span>{LEAVE_TYPE_LABELS[b.leave_type]} Quota</span>
+                  <Wallet size={13} color="var(--accent-indigo)" />
+                </div>
+                <div className="kpi-value tabular-nums" style={{ color: 'var(--atlas-navy)' }}>
+                  {b.total_days > 0 ? `${remaining}d left` : `${b.used_days}d used`}
+                </div>
+                {b.total_days > 0 && (
+                  <div className="progress-bar-container" style={{ marginTop: 2 }}>
+                    <div className="progress-fill" style={{ width: `${pct}%` }} />
+                  </div>
+                )}
+                <div className="kpi-meta tabular-nums">
+                  {b.total_days > 0
+                    ? `${b.used_days} used · ${b.pending_days} pending · ${b.total_days} total`
+                    : 'No fixed ceiling (approval required)'}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {/* Summary cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14, marginBottom: 24 }}>
-        <div className="atlas-card" style={{ padding: 16 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 5 }}>
-            <Clock size={12} color="#FCA311" />
+      <div className="kpi-grid" style={{ marginBottom: 24 }}>
+        <div className="kpi-card">
+          <div className="kpi-label" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+            <Clock size={12} color="var(--atlas-warning-strong)" />
             <span>Pending Requests</span>
           </div>
-          <div style={{ fontSize: 28, fontWeight: 800, fontFamily: 'var(--font-ui)', color: pendingCount > 0 ? '#FCA311' : 'var(--atlas-text-secondary)' }}>
+          <div className="kpi-value tabular-nums" style={{ color: pendingCount > 0 ? 'var(--atlas-warning-strong)' : 'var(--atlas-text-secondary)' }}>
             {loading ? '…' : pendingCount}
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--atlas-text-muted)' }}>awaiting manager review</div>
+          <div className="kpi-meta">awaiting manager review</div>
         </div>
 
-        <div className="atlas-card" style={{ padding: 16 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 5 }}>
-            <CalendarDays size={12} color="var(--status-active)" />
+        <div className="kpi-card">
+          <div className="kpi-label" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+            <CalendarDays size={12} color="var(--atlas-success-strong)" />
             <span>Approved Upcoming</span>
           </div>
-          <div style={{ fontSize: 28, fontWeight: 800, fontFamily: 'var(--font-ui)', color: approvedUpcoming.length > 0 ? 'var(--status-active)' : 'var(--atlas-text-secondary)' }}>
+          <div className="kpi-value tabular-nums" style={{ color: approvedUpcoming.length > 0 ? 'var(--atlas-success-strong)' : 'var(--atlas-text-secondary)' }}>
             {loading ? '…' : approvedUpcoming.length}
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--atlas-text-muted)' }}>
+          <div className="kpi-meta">
             {approvedUpcoming.length > 0
               ? `next: ${approvedUpcoming[0].start_date}`
               : 'no scheduled time away'}
           </div>
         </div>
 
-        <div className="atlas-card" style={{ padding: 16, border: onLeaveToday ? '1px solid rgba(59,130,246,0.4)' : undefined }}>
-          <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 5 }}>
-            <Sun size={12} color="#3B82F6" />
+        <div className="kpi-card" style={{ borderColor: onLeaveToday ? 'color-mix(in oklab, var(--status-info) 40%, transparent)' : undefined }}>
+          <div className="kpi-label" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+            <Sun size={12} color="var(--atlas-info-strong)" />
             <span>On Leave Today</span>
           </div>
-          <div style={{ fontSize: 17, fontWeight: 800, fontFamily: 'var(--font-ui)', color: onLeaveToday ? '#3B82F6' : 'var(--atlas-text-secondary)', paddingTop: 6, paddingBottom: 6 }}>
+          <div className="kpi-value" style={{ fontSize: 19, color: onLeaveToday ? 'var(--atlas-info-strong)' : 'var(--atlas-text-secondary)' }}>
             {loading ? '…' : onLeaveToday ? 'You are on approved leave' : 'No'}
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--atlas-text-muted)' }}>
+          <div className="kpi-meta">
             {onLeaveToday ? `until ${onLeaveToday.end_date}` : 'you are expected at work'}
           </div>
         </div>
@@ -436,7 +492,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = () => {
                     boxShadow: isToday
                       ? '0 0 0 2px var(--atlas-navy)'
                       : isSelected
-                        ? '0 0 0 2px rgba(252,163,17,0.9)'
+                        ? '0 0 0 2px color-mix(in oklab, var(--accent-gold-bright) 90%, transparent)'
                         : undefined,
                     transition: 'border-color 0.15s, box-shadow 0.15s'
                   }}
@@ -454,10 +510,10 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = () => {
 
           {/* Selected-day leave details */}
           {selectedDayIso && requestsOnDay.length > 0 && (
-            <div style={{ marginTop: 12, padding: '12px 14px', borderRadius: 8, border: '1px solid rgba(252,163,17,0.4)', background: 'rgba(252,163,17,0.05)' }}>
+            <div style={{ marginTop: 12, padding: '12px 14px', borderRadius: 8, border: '1px solid color-mix(in oklab, var(--accent-gold-bright) 40%, transparent)', background: 'color-mix(in oklab, var(--accent-gold-bright) 5%, transparent)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--atlas-navy)' }}>
-                  Leave on {new Date(selectedDayIso + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
+                  Leave on {new Date(selectedDayIso + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
                 </div>
                 <button className="btn btn-ghost btn-sm" onClick={() => setSelectedDayIso(null)} title="Close">
                   <X size={14} />
@@ -527,7 +583,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = () => {
             <div style={{ textAlign: 'center', padding: 24 }}>
               <AlertCircle size={28} style={{ margin: '0 auto 10px', color: 'var(--atlas-danger-strong)' }} />
               <p style={{ fontSize: 13, color: 'var(--atlas-danger-strong)', marginBottom: 14 }}>{loadError}</p>
-              <button className="btn btn-outline btn-sm" onClick={loadRequests} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'rgba(239,68,68,0.3)' }}>Retry</button>
+              <button className="btn btn-outline btn-sm" onClick={loadRequests} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'color-mix(in oklab, var(--status-danger) 30%, transparent)' }}>Retry</button>
             </div>
           ) : loading && requests.length === 0 ? (
             <div style={{ textAlign: 'center', padding: 24 }}>
@@ -597,116 +653,106 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = () => {
         </div>
       </div>
 
-      {/* Apply for Leave modal */}
-      {applyOpen && (
-        <div
-          className="glass-overlay"
-          onClick={() => { if (!submitting) { setApplyOpen(false); resetForm(); } }}
-        >
-          <div
-            className="glass-modal"
-            onClick={(e) => e.stopPropagation()}
-            style={{ padding: 24, maxWidth: 520, width: '100%', animation: 'fadeIn 120ms ease-out' }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
-              <h2 style={{ fontSize: 18, color: 'var(--atlas-navy)', fontWeight: 700 }}>Apply for Leave</h2>
-              <button
-                onClick={() => { if (!submitting) { setApplyOpen(false); resetForm(); } }}
-                style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--atlas-text-secondary)' }}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            {submitError && (
-              <div style={{ padding: '10px 12px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12.5, marginBottom: 14, display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-                <AlertCircle size={14} style={{ marginTop: 1, flexShrink: 0 }} />
-                <span>{submitError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div>
-                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 5 }}>Leave Type</label>
-                <select
-                  value={fType}
-                  onChange={(e) => setFType(e.target.value as LeaveType)}
-                  style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, background: 'var(--atlas-white)' }}
-                >
-                  {(Object.keys(LEAVE_TYPE_LABELS) as LeaveType[]).map((v) => (
-                    <option key={v} value={v}>{LEAVE_TYPE_LABELS[v]}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 5 }}>Start Date *</label>
-                  <input
-                    type="date"
-                    required
-                    value={fStart}
-                    onChange={(e) => { setFStart(e.target.value); setSubmitError(null); }}
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13 }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 5 }}>End Date *</label>
-                  <input
-                    type="date"
-                    required
-                    value={fEnd}
-                    min={fStart || undefined}
-                    onChange={(e) => { setFEnd(e.target.value); setSubmitError(null); }}
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13 }}
-                  />
-                </div>
-              </div>
-
-              {fStart && fEnd && (
-                calendarDays > 0 ? (
-                  <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--atlas-navy)', background: 'rgba(252,163,17,0.07)', border: '1px solid rgba(252,163,17,0.3)', borderRadius: 6, padding: '8px 12px' }}>
-                    {workingDays} working day{workingDays === 1 ? '' : 's'} requested
-                    <span style={{ fontWeight: 500, color: 'var(--atlas-text-secondary)' }}> · {calendarDays} calendar day{calendarDays === 1 ? '' : 's'} (weekends excluded from working count)</span>
-                  </div>
-                ) : (
-                  <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--atlas-danger-strong)', display: 'flex', gap: 6, alignItems: 'center' }}>
-                    <AlertCircle size={13} /> End date cannot precede start date.
-                  </div>
-                )
-              )}
-
-              {conflicting && (
-                <div style={{ fontSize: 12.5, color: 'var(--atlas-danger-strong)', display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <AlertCircle size={13} />
-                  <span>Conflicts with your {conflicting.status} request ({conflicting.start_date} → {conflicting.end_date}).</span>
-                </div>
-              )}
-
-              <div>
-                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 5 }}>Reason *</label>
-                <textarea
-                  rows={3}
-                  required
-                  value={fReason}
-                  onChange={(e) => setFReason(e.target.value)}
-                  placeholder="Brief reason for this request…"
-                  maxLength={2000}
-                  style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, resize: 'vertical' }}
-                />
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                <button type="button" className="btn btn-outline btn-sm" onClick={() => { setApplyOpen(false); resetForm(); }} disabled={submitting}>Cancel</button>
-                <button type="submit" className="btn btn-primary btn-sm" disabled={submitting} style={{ gap: 6 }}>
-                  {submitting ? <Loader2 size={14} className="animate-spin" /> : <Plane size={14} />}
-                  <span>{submitting ? 'Submitting…' : 'Submit Request'}</span>
-                </button>
-              </div>
-            </form>
+      {/* Apply for Leave modal (native top-layer dialog) */}
+      <AtlasDialog
+        isOpen={applyOpen}
+        onClose={() => { if (!submitting) { setApplyOpen(false); resetForm(); } }}
+        title="Apply for Leave"
+        subtitle="Weekends are automatically excluded from the working-day balance deduction."
+        maxWidth={520}
+      >
+        {submitError && (
+          <div style={{ padding: '10px 12px', background: 'var(--status-danger-bg)', border: '1px solid color-mix(in oklab, var(--status-danger) 25%, transparent)', borderRadius: 8, color: 'var(--atlas-danger-strong)', fontSize: 12.5, marginBottom: 14, display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+            <AlertCircle size={14} style={{ marginTop: 1, flexShrink: 0 }} />
+            <span>{submitError}</span>
           </div>
-        </div>
-      )}
+        )}
+
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div>
+            <label htmlFor="leave-type-select" className="atlas-label">Leave Type</label>
+            <select
+              id="leave-type-select"
+              className="atlas-select"
+              value={fType}
+              onChange={(e) => setFType(e.target.value as LeaveType)}
+            >
+              {(Object.keys(LEAVE_TYPE_LABELS) as LeaveType[]).map((v) => (
+                <option key={v} value={v}>{LEAVE_TYPE_LABELS[v]}</option>
+              ))}
+            </select>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: 12 }}>
+            <div>
+              <label htmlFor="leave-start-date" className="atlas-label">Start Date *</label>
+              <input
+                id="leave-start-date"
+                className="atlas-input"
+                type="date"
+                required
+                value={fStart}
+                onChange={(e) => { setFStart(e.target.value); setSubmitError(null); }}
+              />
+            </div>
+            <div>
+              <label htmlFor="leave-end-date" className="atlas-label">End Date *</label>
+              <input
+                id="leave-end-date"
+                className="atlas-input"
+                type="date"
+                required
+                value={fEnd}
+                min={fStart || undefined}
+                onChange={(e) => { setFEnd(e.target.value); setSubmitError(null); }}
+              />
+            </div>
+          </div>
+
+          {fStart && fEnd && (
+            calendarDays > 0 ? (
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--atlas-navy)', background: 'var(--accent-gold-soft)', border: '1px solid color-mix(in oklab, var(--accent-gold-bright) 35%, transparent)', borderRadius: 8, padding: '8px 12px' }}>
+                {workingDays} working day{workingDays === 1 ? '' : 's'} requested
+                <span style={{ fontWeight: 500, color: 'var(--atlas-text-secondary)' }}> · {calendarDays} calendar day{calendarDays === 1 ? '' : 's'} (weekends excluded from working count)</span>
+              </div>
+            ) : (
+              <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--atlas-danger-strong)', display: 'flex', gap: 6, alignItems: 'center' }}>
+                <AlertCircle size={13} /> End date cannot precede start date.
+              </div>
+            )
+          )}
+
+          {conflicting && (
+            <div style={{ fontSize: 12.5, color: 'var(--atlas-danger-strong)', display: 'flex', gap: 6, alignItems: 'center' }}>
+              <AlertCircle size={13} />
+              <span>Conflicts with your {conflicting.status} request ({conflicting.start_date} → {conflicting.end_date}).</span>
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="leave-reason-input" className="atlas-label">Reason *</label>
+            <textarea
+              id="leave-reason-input"
+              className="atlas-textarea"
+              rows={3}
+              required
+              value={fReason}
+              onChange={(e) => setFReason(e.target.value)}
+              placeholder="Brief reason for this request…"
+              maxLength={2000}
+            />
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => { setApplyOpen(false); resetForm(); }} disabled={submitting}>Cancel</button>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={submitting}>
+              {submitting ? <Loader2 size={14} className="animate-spin" /> : <Plane size={14} />}
+              <span>{submitting ? 'Submitting…' : 'Submit Request'}</span>
+            </button>
+          </div>
+        </form>
+      </AtlasDialog>
+      </div>
     </div>
   );
 };

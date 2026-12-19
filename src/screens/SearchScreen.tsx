@@ -99,21 +99,19 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ navigate }) => {
       <div style={{ maxWidth: 780, margin: '0 auto 28px' }}>
         <h1 style={{ fontSize: 24, marginBottom: 12, textAlign: 'center' }}>Global Search</h1>
         <div style={{ position: 'relative', marginBottom: 16 }}>
-          <Search size={18} style={{ position: 'absolute', left: 14, top: 13, color: 'var(--atlas-text-secondary)' }} />
+          <Search size={18} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--atlas-text-secondary)' }} />
           <input
             type="text"
+            aria-label="Global search"
+            className="atlas-input"
             placeholder="Search projects, tasks, SOPs, meetings, teammates…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             style={{
-              width: '100%',
               padding: '12px 14px 12px 44px',
-              borderRadius: 8,
-              border: '1px solid var(--atlas-navy)',
+              borderRadius: 10,
               fontSize: 15,
-              outline: 'none',
               boxShadow: 'var(--shadow-md)',
-              background: 'var(--atlas-white)'
             }}
             autoFocus
           />
@@ -123,7 +121,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ navigate }) => {
       <div style={{ maxWidth: 780, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
         {/* Error State */}
         {error && (
-          <div className="atlas-card" style={{ padding: 32, textAlign: 'center', border: '1px solid rgba(239,68,68,0.2)', background: 'rgba(239,68,68,0.04)' }}>
+          <div className="atlas-card" style={{ padding: 32, textAlign: 'center', border: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)', background: 'color-mix(in oklab, var(--status-danger) 4%, transparent)' }}>
             <AlertCircle size={32} style={{ margin: '0 auto 12px', color: 'var(--atlas-danger-strong)' }} />
             <h3 style={{ fontSize: 16, color: 'var(--atlas-danger-strong)', marginBottom: 8 }}>Search Failed</h3>
             <p style={{ fontSize: 13, color: 'var(--atlas-text-secondary)', marginBottom: 16 }}>{error}</p>
@@ -173,7 +171,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ navigate }) => {
                 onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--atlas-navy)'}
                 onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--atlas-grey)'}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                  <FolderKanban size={15} color="#3B82F6" />
+                  <FolderKanban size={15} color="var(--status-info)" />
                   <span className="badge badge-navy">Project</span>
                   <span style={{ fontSize: 11, color: 'var(--atlas-text-secondary)' }}>Lead: {p.ownerName}</span>
                 </div>
@@ -187,7 +185,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ navigate }) => {
                 onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--atlas-yellow)'}
                 onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--atlas-grey)'}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                  <CheckSquare size={15} color="#FCA311" />
+                  <CheckSquare size={15} color="var(--accent-gold-bright)" />
                   <span className="badge badge-yellow">Task</span>
                   <span style={{ fontSize: 11, color: 'var(--atlas-text-secondary)' }}>Project: {t.projectName}</span>
                 </div>
@@ -212,10 +210,10 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ navigate }) => {
 
             {matchedMeetings.map((m) => (
               <div key={m.id} onClick={() => navigate(`/meeting/${m.id}`)} className="atlas-card" style={{ padding: 18, cursor: 'pointer' }}
-                onMouseEnter={(e) => e.currentTarget.style.borderColor = '#8B5CF6'}
+                onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--accent-indigo)'}
                 onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--atlas-grey)'}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                  <Video size={15} color="#8B5CF6" />
+                  <Video size={15} color="var(--accent-indigo)" />
                   <span className="badge badge-navy">Meeting</span>
                   <span style={{ fontSize: 11, color: 'var(--atlas-text-secondary)' }}>📅 {m.date} · 🕒 {m.time}</span>
                 </div>

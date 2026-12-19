@@ -197,7 +197,7 @@ export const MentionInput: React.FC<MentionInputProps> = ({
                 gap: 10,
                 padding: '7px 12px',
                 cursor: 'pointer',
-                background: i === dropdownIndex ? 'rgba(252, 163, 17, 0.12)' : 'transparent',
+                background: i === dropdownIndex ? 'color-mix(in oklab, var(--accent-gold-bright) 12%, transparent)' : 'transparent',
                 transition: 'background 0.15s ease'
               }}
               onMouseEnter={() => setDropdownIndex(i)}

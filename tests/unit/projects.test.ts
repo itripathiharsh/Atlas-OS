@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculateProjectHealth, calculateTeamWorkload } from '../../src/lib/projectHealth';
+import { calculateProjectHealth, calculateTeamWorkload, taskBasedProgress } from '../../src/lib/projectHealth';
 import { Task } from '../../src/data/atlasData';
 
 describe('Project Management — Health & Execution Test Suite', () => {
@@ -171,5 +171,23 @@ describe('Project Management — Health & Execution Test Suite', () => {
       expect(bobWl.completedTasks).toBe(1);
       expect(bobWl.workloadLevel).toBe('Light');
     });
+  });
+});
+
+describe('taskBasedProgress — one progress number for every screen', () => {
+  it('is the share of completed tasks, rounded', () => {
+    const tasks = [{ status: 'completed' }, { status: 'todo' }, { status: 'in_progress' }];
+    expect(taskBasedProgress(tasks, 90)).toBe(33);
+  });
+
+  it('ignores the stored value once the project has tasks', () => {
+    expect(taskBasedProgress([{ status: 'todo' }], 75)).toBe(0);
+    expect(taskBasedProgress([{ status: 'completed' }], 10)).toBe(100);
+  });
+
+  it('falls back to the stored value (clamped) when there are no tasks', () => {
+    expect(taskBasedProgress([], 42)).toBe(42);
+    expect(taskBasedProgress([], null)).toBe(0);
+    expect(taskBasedProgress([], 140)).toBe(100);
   });
 });

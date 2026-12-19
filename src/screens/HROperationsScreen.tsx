@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import {
   Users,
   Calendar,
@@ -15,7 +15,9 @@ import {
   Loader2,
   Shield,
   Activity,
-  CalendarDays
+  CalendarDays,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 import {
   hrService,
@@ -23,11 +25,15 @@ import {
   HREmployeeItem,
   HRLeaveRequestItem,
   HROnboardingWithDetails,
-  HROffboardingWithDetails
+  HROffboardingWithDetails,
 } from '../services/hrService';
 import { usersService } from '../services/usersService';
-import { DepartmentRow, EmployeeLifecycleStatus } from '../types/database';
+import { holidaysService } from '../services/calendarLeaveService';
+import { DepartmentRow, TeamRow, EmployeeLifecycleStatus, HolidayRow } from '../types/database';
 import { getLocalDateString } from '../lib/dateUtils';
+import { UserAvatar } from '../components/UserAvatar';
+import { AtlasDialog } from '../components/AtlasDialog';
+import { CountUp } from '../components/motion';
 
 interface HROperationsScreenProps {
   navigate: (path: string) => void;
@@ -35,8 +41,9 @@ interface HROperationsScreenProps {
 }
 
 export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
-  initialTab = 'overview'
+  initialTab = 'overview',
 }) => {
+  const baseId = useId();
   const [activeTab, setActiveTab] = useState<'overview' | 'people' | 'leave' | 'calendar' | 'onboarding' | 'offboarding' | 'activity'>(initialTab);
 
   // Core Data State
@@ -44,16 +51,20 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
   const [employees, setEmployees] = useState<HREmployeeItem[]>([]);
   const [leaveRequests, setLeaveRequests] = useState<HRLeaveRequestItem[]>([]);
   const [calendarLeaves, setCalendarLeaves] = useState<HRLeaveRequestItem[]>([]);
+  const [holidays, setHolidays] = useState<HolidayRow[]>([]);
   const [onboardings, setOnboardings] = useState<HROnboardingWithDetails[]>([]);
   const [offboardings, setOffboardings] = useState<HROffboardingWithDetails[]>([]);
   const [activityLogs, setActivityLogs] = useState<any[]>([]);
 
   // Metadata
   const [departments, setDepartments] = useState<DepartmentRow[]>([]);
+  const [teams, setTeams] = useState<TeamRow[]>([]);
 
   // Loading & Errors
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -74,6 +85,14 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
   const [leaveDecisionModal, setLeaveDecisionModal] = useState<{ id: string; type: 'approved' | 'rejected'; name: string } | null>(null);
   const [decisionComment, setDecisionComment] = useState('');
   const [deciding, setDeciding] = useState(false);
+  const [finalizingOffboarding, setFinalizingOffboarding] = useState(false);
+
+  // Holiday Creation Form
+  const [newHolidayName, setNewHolidayName] = useState('');
+  const [newHolidayDate, setNewHolidayDate] = useState('');
+  // Gazetted holidays apply company-wide; matches the region on seeded holidays.
+  const newHolidayRegion = 'India';
+  const [savingHoliday, setSavingHoliday] = useState(false);
 
   // New Onboarding Form State
   const [onaUserId, setOnaUserId] = useState('');
@@ -99,18 +118,27 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
   const [editPhone, setEditPhone] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
 
+  const flashNotice = (msg: string) => {
+    setActionNotice(msg);
+    setActionError(null);
+    window.setTimeout(() => setActionNotice(null), 4000);
+  };
+
   const loadData = async () => {
     setLoading(true);
     setError(null);
     try {
-      const [mRes, empRes, leaveRes, calRes, onaRes, offRes, actRes] = await Promise.all([
+      const [mRes, empRes, leaveRes, calRes, onaRes, offRes, actRes, deptRes, teamRes, holRes] = await Promise.all([
         hrService.getHROverviewMetrics(),
         hrService.getHREmployees(),
         hrService.getHRLeaveRequests(),
         hrService.getHRCalendarLeave(),
         hrService.getOnboardingList(),
         hrService.getOffboardingList(),
-        hrService.getHRActivity(30)
+        hrService.getHRActivity(30),
+        usersService.getDepartments().catch(() => []),
+        usersService.getTeams().catch(() => []),
+        holidaysService.getHolidays().catch(() => []),
       ]);
 
       setMetrics(mRes);
@@ -120,24 +148,9 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
       setOnboardings(onaRes);
       setOffboardings(offRes);
       setActivityLogs(actRes);
-
-      // Load departments if availaale
-      try {
-        const uList = await usersService.getAllUsers();
-        if (uList && uList.length > 0) {
-          const deptMap = new Map<string, string>();
-          uList.forEach((u: any) => {
-            if (u.department_id && u.department_name) deptMap.set(u.department_id, u.department_name);
-          });
-          const dList: DepartmentRow[] = Array.from(deptMap.entries()).map(([id, name]) => ({
-            id,
-            name,
-            created_at: '',
-            updated_at: ''
-          }));
-          setDepartments(dList);
-        }
-      } catch {}
+      setDepartments(deptRes);
+      setTeams(teamRes);
+      setHolidays(holRes);
     } catch (err: any) {
       setError(err?.message || 'Failed to load HR operations workspace data');
     } finally {
@@ -149,45 +162,49 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
     loadData();
   }, []);
 
-  // Handle Leave Decision
   const handleDecideLeave = async () => {
     if (!leaveDecisionModal) return;
     setDeciding(true);
+    setActionError(null);
     try {
       await hrService.decideLeaveRequest(leaveDecisionModal.id, leaveDecisionModal.type, decisionComment);
+      const name = leaveDecisionModal.name;
+      const decision = leaveDecisionModal.type;
       setLeaveDecisionModal(null);
       setDecisionComment('');
       await loadData();
+      flashNotice(`Leave request for ${name} ${decision}.`);
     } catch (err: any) {
-      alert(`Decision failed: ${err?.message || err}`);
+      setActionError(err?.message || 'Decision failed');
     } finally {
       setDeciding(false);
     }
   };
 
-  // Handle Create Onboarding
   const handleCreateOnboarding = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!onaUserId || !onaStartDate) return;
     setSavingOnboarding(true);
+    setActionError(null);
     try {
       await hrService.createOnboarding(onaUserId, onaStartDate, onaNotes);
       setShowNewOnboardingModal(false);
       setOnaUserId('');
       setOnaNotes('');
       await loadData();
+      flashNotice('Onboarding checklist created.');
     } catch (err: any) {
-      alert(`Failed to start onboarding: ${err?.message || err}`);
+      setActionError(err?.message || 'Failed to start onboarding');
     } finally {
       setSavingOnboarding(false);
     }
   };
 
-  // Handle Create Offboarding
   const handleCreateOffboarding = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!offUserId || !offLastDate) return;
     setSavingOffboarding(true);
+    setActionError(null);
     try {
       await hrService.createOffboarding(offUserId, offLastDate, offReason, offNotes);
       setShowNewOffboardingModal(false);
@@ -195,47 +212,63 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
       setOffReason('');
       setOffNotes('');
       await loadData();
+      flashNotice('Exit handover checklist scheduled.');
     } catch (err: any) {
-      alert(`Failed to schedule offboarding: ${err?.message || err}`);
+      setActionError(err?.message || 'Failed to schedule offboarding');
     } finally {
       setSavingOffboarding(false);
     }
   };
 
-  // Handle Toggle Onboarding Item
   const handleToggleOnboardingItem = async (itemId: string, current: boolean) => {
     try {
       await hrService.toggleOnboardingItem(itemId, !current);
       const refreshed = await hrService.getOnboardingList();
       setOnboardings(refreshed);
       if (selectedOnboarding) {
-        const found = refreshed.find(o => o.id === selectedOnboarding.id);
+        const found = refreshed.find((o) => o.id === selectedOnboarding.id);
         if (found) setSelectedOnboarding(found);
       }
     } catch (err: any) {
-      alert(`Update failed: ${err?.message || err}`);
+      setActionError(err?.message || 'Checklist update failed');
     }
   };
 
-  // Handle Toggle Offboarding Item
   const handleToggleOffboardingItem = async (itemId: string, current: boolean) => {
     try {
       await hrService.toggleOffboardingItem(itemId, !current);
       const refreshed = await hrService.getOffboardingList();
       setOffboardings(refreshed);
       if (selectedOffboarding) {
-        const found = refreshed.find(o => o.id === selectedOffboarding.id);
+        const found = refreshed.find((o) => o.id === selectedOffboarding.id);
         if (found) setSelectedOffboarding(found);
       }
     } catch (err: any) {
-      alert(`Update failed: ${err?.message || err}`);
+      setActionError(err?.message || 'Checklist update failed');
     }
   };
 
-  // Handle Save Profile Edits
+  const handleFinalizeOffboarding = async () => {
+    if (!selectedOffboarding) return;
+    setFinalizingOffboarding(true);
+    setActionError(null);
+    try {
+      await hrService.finalizeOffboarding(selectedOffboarding.id, true);
+      const name = selectedOffboarding.employeeName;
+      setSelectedOffboarding(null);
+      await loadData();
+      flashNotice(`Exit finalized for ${name}.`);
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed to finalize offboarding');
+    } finally {
+      setFinalizingOffboarding(false);
+    }
+  };
+
   const handleSaveProfile = async () => {
     if (!selectedEmployee) return;
     setSavingProfile(true);
+    setActionError(null);
     try {
       await hrService.updateEmployeeProfileHR(selectedEmployee.id, {
         title: editTitle,
@@ -244,18 +277,40 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
         managerId: editManagerId || null,
         lifecycleStatus: editLifecycle,
         accountStatus: editAccountStatus,
-        phone: editPhone
+        phone: editPhone,
       });
       setEditingProfile(false);
       await loadData();
-      // Update selected employee in drawer
       const refreshed = await hrService.getHREmployees();
-      const updated = refreshed.find(e => e.id === selectedEmployee.id);
+      const updated = refreshed.find((e) => e.id === selectedEmployee.id);
       if (updated) setSelectedEmployee(updated);
+      flashNotice(`HR profile updated for ${selectedEmployee.name}.`);
     } catch (err: any) {
-      alert(`Profile update failed: ${err?.message || err}`);
+      setActionError(err?.message || 'Profile update failed');
     } finally {
       setSavingProfile(false);
+    }
+  };
+
+  const handleAddHoliday = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newHolidayName.trim() || !newHolidayDate) return;
+    setSavingHoliday(true);
+    setActionError(null);
+    try {
+      await holidaysService.createHoliday({
+        name: newHolidayName.trim(),
+        holiday_date: newHolidayDate,
+        region: newHolidayRegion,
+      });
+      setNewHolidayName('');
+      setNewHolidayDate('');
+      await loadData();
+      flashNotice('Company holiday added.');
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed to add holiday');
+    } finally {
+      setSavingHoliday(false);
     }
   };
 
@@ -271,11 +326,11 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
     setEditingProfile(false);
   };
 
-  // Filtered lists
-  const filteredEmployees = employees.filter(e => {
+  const filteredEmployees = employees.filter((e) => {
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
-      const match = e.name.toLowerCase().includes(q) ||
+      const match =
+        e.name.toLowerCase().includes(q) ||
         e.email.toLowerCase().includes(q) ||
         e.title.toLowerCase().includes(q) ||
         e.departmentName.toLowerCase().includes(q);
@@ -287,13 +342,13 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
     return true;
   });
 
-  const filteredLeave = leaveRequests.filter(l => {
+  const filteredLeave = leaveRequests.filter((l) => {
     if (filterLeaveStatus !== 'all' && l.status !== filterLeaveStatus) return false;
     if (filterLeaveType !== 'all' && l.leave_type !== filterLeaveType) return false;
-    if (filterDept !== 'all' && (l as any).departmentName && (l as any).requester?.department_id !== filterDept) return false;
+    if (filterDept !== 'all' && l.departmentName !== departments.find((d) => d.id === filterDept)?.name) return false;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
-      const match = l.requesterName.toLowerCase().includes(q) || l.reason.toLowerCase().includes(q);
+      const match = l.requesterName.toLowerCase().includes(q) || (l.reason || '').toLowerCase().includes(q);
       if (!match) return false;
     }
     return true;
@@ -301,9 +356,17 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
 
   if (loading) {
     return (
-      <div className="page-container" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '60vh', gap: 12 }}>
-        <Loader2 size={32} className="animate-spin" style={{ color: 'var(--atlas-navy)' }} />
-        <span style={{ fontSize: 13.5, color: 'var(--atlas-text-secondary)' }}>Loading People Operations workspace…</span>
+      <div>
+        <section className="hero-band" aria-busy="true">
+          <div style={{ maxWidth: 1400, margin: '0 auto' }}>
+            <div className="skeleton" style={{ width: 160, height: 20, borderRadius: 99, opacity: 0.4 }} />
+            <div className="skeleton" style={{ width: 340, height: 44, marginTop: 14, opacity: 0.4 }} />
+          </div>
+        </section>
+        <div className="page-container">
+          <div className="skeleton" style={{ height: 40, width: 520, maxWidth: '100%', marginBottom: 16 }} />
+          <div className="panel-grid">{[0, 1].map((i) => <div key={i} className="skeleton" style={{ height: 280, borderRadius: 'var(--radius-xl)' }} />)}</div>
+        </div>
       </div>
     );
   }
@@ -311,919 +374,701 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
   if (error) {
     return (
       <div className="page-container" style={{ padding: 40 }}>
-        <div className="atlas-card" style={{ padding: 32, textAlign: 'center', border: '1px solid rgba(239,68,68,0.2)', background: 'rgba(239,68,68,0.03)' }}>
+        <div className="atlas-card" style={{ padding: 32, textAlign: 'center', borderColor: 'color-mix(in oklab, var(--status-danger) 35%, transparent)' }}>
           <AlertCircle size={32} color="var(--atlas-danger-strong)" style={{ margin: '0 auto 12px' }} />
-          <h3 style={{ fontSize: 16, color: 'var(--atlas-danger-strong)', marginBottom: 6 }}>People Operations Workspace Unavailaale</h3>
-          <p style={{ fontSize: 13, color: 'var(--atlas-text-secondary)', marginBottom: 16 }}>{error}</p>
-          <button className="btn btn-primary atn-sm" onClick={loadData}>Retry Connection</button>
+          <h2 style={{ fontSize: '1.1rem', color: 'var(--atlas-danger-strong)', marginBottom: 6 }}>
+            People Operations Workspace Unavailable
+          </h2>
+          <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: 16 }}>{error}</p>
+          <button type="button" className="btn btn-primary btn-sm" onClick={loadData}>
+            Retry Connection
+          </button>
         </div>
       </div>
     );
   }
 
-  return (
-    <div className="page-container">
-      {/* Top Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20, flexWrap: 'wrap', gap: 16 }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-            <Shield size={18} color="var(--atlas-navy)" />
-            <h1 style={{ fontSize: 20, fontWeight: 700, color: 'var(--atlas-navy)', margin: 0 }}>
-              People Operations
-            </h1>
-            <span className="aadge aadge-navy" style={{ fontSize: 10 }}>HR SECURE</span>
-          </div>
-          <p style={{ fontSize: 12.5, color: 'var(--atlas-text-secondary)', margin: 0 }}>
-            Employee lifecycle, workforce leave, onboarding, and organization administration
-          </p>
+  const LEAVE_LABEL: Record<string, string> = { annual: 'Earned', sick: 'Sick', casual: 'Casual', unpaid: 'LOP' };
+  const LIFECYCLE_LABEL: Record<string, string> = { joined: 'Joined', onboarding: 'Onboarding', active: 'Active', on_leave: 'On leave', offboarding: 'Offboarding', exited: 'Exited' };
+  const fmtD = (iso?: string | null) =>
+    iso ? new Date(String(iso).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+  const fmtShort = (iso?: string | null) =>
+    iso ? new Date(String(iso).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '—';
+  const pendingLeave = leaveRequests.filter((l) => l.status === 'pending');
+  const activeOnboardings = onboardings.filter((o) => o.status !== 'completed');
+  const activeOffboardings = offboardings.filter((o) => o.status !== 'completed');
+  const todayIso = getLocalDateString();
+  const upcomingHolidays = [...holidays].filter((h) => h.holiday_date >= todayIso).sort((x, y) => x.holiday_date.localeCompare(y.holiday_date));
+  const pastHolidays = holidays.filter((h) => h.holiday_date < todayIso).length;
+
+  const lifecycle = [
+    { key: 'active', label: 'Active', color: 'var(--status-active)' },
+    { key: 'onboarding', label: 'Onboarding', color: 'var(--kesar-500)' },
+    { key: 'joined', label: 'Joined', color: 'var(--accent-indigo)' },
+    { key: 'on_leave', label: 'On leave', color: 'var(--status-info)' },
+    { key: 'offboarding', label: 'Offboarding', color: 'var(--status-warning)' },
+    { key: 'exited', label: 'Exited', color: 'var(--text-muted)' },
+  ].map((x) => ({ ...x, count: (metrics?.lifecycleCounts as Record<string, number> | undefined)?.[x.key] || 0 }));
+  const lifecycleTotal = Math.max(1, lifecycle.reduce((sum, x) => sum + x.count, 0));
+
+  const humanAction = (a: string) => String(a || '').replace(/^HR_/, '').replace(/_/g, ' ').toLowerCase();
+
+  const TABS: { id: typeof activeTab; label: string; icon: React.ComponentType<{ size?: number }>; count?: number; alert?: boolean }[] = [
+    { id: 'overview', label: 'Overview', icon: Activity },
+    { id: 'people', label: 'People', icon: Users, count: employees.length },
+    { id: 'leave', label: 'Leave', icon: Calendar, count: pendingLeave.length, alert: pendingLeave.length > 0 },
+    { id: 'calendar', label: 'Holidays', icon: CalendarDays },
+    { id: 'onboarding', label: 'Onboarding', icon: UserPlus, count: activeOnboardings.length },
+    { id: 'offboarding', label: 'Exits', icon: UserMinus, count: activeOffboardings.length },
+    { id: 'activity', label: 'Activity', icon: Clock },
+  ];
+
+  const filterBar = (children: React.ReactNode, countText: string) => (
+    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
+      {children}
+      <span style={{ marginLeft: 'auto', fontSize: '0.78rem', color: 'var(--text-muted)' }}>{countText}</span>
+    </div>
+  );
+
+  const renderChecklistCards = (rows: (HROnboardingWithDetails | HROffboardingWithDetails)[], kind: 'on' | 'off') => (
+    <div className="panel-grid-3">
+      {rows.length === 0 ? (
+        <div className="empty-state" style={{ gridColumn: '1 / -1' }}>
+          {kind === 'on' ? 'No one is onboarding right now.' : 'No exits scheduled.'}
         </div>
-
-        {/* Header Search & Quick Actions */}
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          <div style={{ position: 'relative' }}>
-            <Search size={14} style={{ position: 'absolute', left: 10, top: 9, color: 'var(--atlas-text-muted)' }} />
-            <input
-              type="text"
-              placeholder="Search people, leave, titles…"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              style={{
-                padding: '6px 12px 6px 30px',
-                fontSize: 12.5,
-                border: '1px solid var(--atlas-grey)',
-                borderRadius: 6,
-                background: 'var(--atlas-white)',
-                width: 240
-              }}
-            />
-          </div>
-
-          <button
-            className="btn btn-primary atn-sm"
-            onClick={() => setShowNewOnboardingModal(true)}
-            style={{ gap: 4, fontSize: 12 }}
-          >
-            <UserPlus size={13} />
-            <span>Onaoard Hire</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Internal Taas Navigation */}
-      <div style={{ display: 'flex', borderBottom: '1px solid var(--atlas-grey)', marginBottom: 20, gap: 4, overflowX: 'auto' }}>
-        {[
-          { id: 'overview', label: 'Overview', icon: Activity },
-          { id: 'people', label: `People (${employees.length})`, icon: Users },
-          { id: 'leave', label: `Leave (${leaveRequests.filter(l => l.status === 'pending').length} pending)`, icon: Calendar },
-          { id: 'calendar', label: 'Leave Calendar', icon: CalendarDays },
-          { id: 'onboarding', label: `Onboarding (${onboardings.filter(o => o.status !== 'completed').length})`, icon: UserPlus },
-          { id: 'offboarding', label: `Offboarding (${offboardings.filter(o => o.status !== 'completed').length})`, icon: UserMinus },
-          { id: 'activity', label: 'HR Activity', icon: Clock }
-        ].map((t) => {
-          const Icon = t.icon;
-          const isActive = activeTab === t.id;
+      ) : (
+        rows.map((r) => {
+          const done = r.items.filter((i) => i.completed).length;
+          const date = kind === 'on' ? (r as HROnboardingWithDetails).start_date : (r as HROffboardingWithDetails).last_working_date;
           return (
             <button
-              key={t.id}
-              onClick={() => setActiveTab(t.id as any)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '8px 14px',
-                fontSize: 13,
-                fontWeight: isActive ? 600 : 500,
-                color: isActive ? 'var(--atlas-navy)' : 'var(--atlas-text-secondary)',
-                borderBottom: isActive ? '2px solid var(--atlas-navy)' : '2px solid transparent',
-                background: 'transparent',
-                borderTop: 'none',
-                borderLeft: 'none',
-                borderRight: 'none',
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                transition: 'all 0.15s ease'
-              }}
+              key={r.id}
+              type="button"
+              className={`feature-card ${r.status === 'completed' ? 'tone-ok' : kind === 'off' ? 'tone-warn' : ''}`}
+              onClick={() => (kind === 'on' ? setSelectedOnboarding(r as HROnboardingWithDetails) : setSelectedOffboarding(r as HROffboardingWithDetails))}
+              style={{ textAlign: 'left', font: 'inherit', color: 'inherit', cursor: 'pointer' }}
             >
-              <Icon size={14} color={isActive ? 'var(--atlas-navy)' : 'var(--atlas-text-muted)'} />
-              <span>{t.label}</span>
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                <UserAvatar name={r.employeeName} src={r.employeeAvatar} size={38} />
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontWeight: 600, fontSize: '0.92rem' }}>{r.employeeName}</div>
+                  <div className="card-sub" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {r.employeeTitle || '—'} · {r.departmentName || 'Unassigned'}
+                  </div>
+                </div>
+                <span className={`badge ${r.status === 'completed' ? 'badge-success' : kind === 'on' ? 'badge-yellow' : 'badge-danger'}`} style={{ textTransform: 'capitalize' }}>
+                  {r.status.replace('_', ' ')}
+                </span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                <span>{kind === 'on' ? 'Starts' : 'Last day'} {fmtD(date)}</span>
+                <span className="tabular-nums"><strong style={{ color: 'var(--text-primary)' }}>{done}</strong>/{r.items.length} tasks</span>
+              </div>
+              <div className={`meter ${r.progressPct === 100 ? 'ok' : ''}`}><span style={{ width: `${r.progressPct}%` }} /></div>
+              {r.managerName && <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>Manager · {r.managerName}</div>}
             </button>
           );
-        })}
-      </div>
+        })
+      )}
+    </div>
+  );
 
-      {/* =====================================================================
-          TAB 1: OVERVIEW
-         ===================================================================== */}
-      {activeTab === 'overview' && metrics && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          {/* Top KPI Cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
-            <div
-              className="atlas-card"
-              onClick={() => setActiveTab('people')}
-              style={{ padding: '16px', cursor: 'pointer', borderLeft: '4px solid var(--atlas-navy)' }}
-            >
-              <span style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>Active Employees</span>
-              <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--atlas-navy)', marginTop: 4 }}>
-                {metrics.activeEmployees}
-              </div>
-              <span style={{ fontSize: 11, color: 'var(--atlas-text-muted)', marginTop: 2, display: 'alock' }}>Verified Directory</span>
+  return (
+    <div>
+      <section className="hero-band">
+        <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 28 }}>
+          <div style={{ flex: '1 1 360px' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <span className="badge badge-yellow">People operations</span>
+              <span className="badge"><Shield size={11} /> HR only</span>
             </div>
-
-            <div
-              className="atlas-card"
-              onClick={() => setActiveTab('leave')}
-              style={{ padding: '16px', cursor: 'pointer', borderLeft: '4px solid #3B82F6' }}
-            >
-              <span style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>On Leave Today</span>
-              <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--atlas-info-strong)', marginTop: 4 }}>
-                {metrics.onLeaveToday}
+            <h1 className="hero-title">People <em>operations</em></h1>
+            <p className="hero-subtitle">
+              {pendingLeave.length > 0
+                ? `${pendingLeave.length} leave request${pendingLeave.length === 1 ? '' : 's'} waiting, ${activeOnboardings.length} joiner${activeOnboardings.length === 1 ? '' : 's'} onboarding and ${activeOffboardings.length} exit${activeOffboardings.length === 1 ? '' : 's'} in progress.`
+                : 'Joiners, exits, leave approvals and the holiday calendar — all in one place.'}
+            </p>
+            <div style={{ display: 'flex', gap: 8, marginTop: 18, flexWrap: 'wrap', alignItems: 'center' }}>
+              <button type="button" className="btn btn-primary" onClick={() => setShowNewOnboardingModal(true)}>
+                <UserPlus size={15} /> Onboard a hire
+              </button>
+              <button type="button" className="btn btn-outline" onClick={() => setShowNewOffboardingModal(true)}>
+                <UserMinus size={15} /> Schedule exit
+              </button>
+              <div style={{ position: 'relative' }}>
+                <Search size={14} style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: 'rgba(255,255,255,0.5)' }} />
+                <input
+                  type="search"
+                  aria-label="Search employees or leave requests"
+                  placeholder="Search people or leave…"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="atlas-input"
+                  style={{ paddingLeft: 32, width: 'min(230px, 70vw)', height: 38, background: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.14)', color: '#fff' }}
+                />
               </div>
-              <span style={{ fontSize: 11, color: 'var(--atlas-text-muted)', marginTop: 2, display: 'alock' }}>Approved Aasences</span>
-            </div>
-
-            <div
-              className="atlas-card"
-              onClick={() => setActiveTab('leave')}
-              style={{ padding: '16px', cursor: 'pointer', borderLeft: metrics.pendingLeaveRequests > 0 ? '4px solid #DC2626' : '4px solid var(--atlas-grey)' }}
-            >
-              <span style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>Pending Leave</span>
-              <div style={{ fontSize: 24, fontWeight: 700, color: metrics.pendingLeaveRequests > 0 ? 'var(--atlas-danger-strong)' : 'var(--atlas-navy)', marginTop: 4 }}>
-                {metrics.pendingLeaveRequests}
-              </div>
-              <span style={{ fontSize: 11, color: 'var(--atlas-text-muted)', marginTop: 2, display: 'alock' }}>Awaiting Approval</span>
-            </div>
-
-            <div
-              className="atlas-card"
-              onClick={() => setActiveTab('onboarding')}
-              style={{ padding: '16px', cursor: 'pointer', borderLeft: '4px solid #10B981' }}
-            >
-              <span style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>New Joiners</span>
-              <div style={{ fontSize: 24, fontWeight: 700, color: '#047857', marginTop: 4 }}>
-                {metrics.newJoiners}
-              </div>
-              <span style={{ fontSize: 11, color: 'var(--atlas-text-muted)', marginTop: 2, display: 'alock' }}>Joined / Onboarding</span>
-            </div>
-
-            <div
-              className="atlas-card"
-              onClick={() => setActiveTab('offboarding')}
-              style={{ padding: '16px', cursor: 'pointer', borderLeft: '4px solid #F59E0B' }}
-            >
-              <span style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>Upcoming Exits</span>
-              <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--atlas-warning-strong)', marginTop: 4 }}>
-                {metrics.upcomingExits}
-              </div>
-              <span style={{ fontSize: 11, color: 'var(--atlas-text-muted)', marginTop: 2, display: 'alock' }}>Offboarding Pipeline</span>
             </div>
           </div>
+          {metrics && (
+            <div className="hero-stats">
+              <button type="button" className="hero-stat" onClick={() => setActiveTab('people')} style={{ textAlign: 'left', cursor: 'pointer', font: 'inherit' }}>
+                <div className="hero-stat-label"><Users size={12} /> Active</div>
+                <div className="hero-stat-value"><CountUp value={metrics.activeEmployees} /></div>
+                <div className="hero-stat-meta">{metrics.onLeaveToday} on leave today</div>
+              </button>
+              <button type="button" className={`hero-stat ${metrics.pendingLeaveRequests ? 'alert' : ''}`} onClick={() => setActiveTab('leave')} style={{ textAlign: 'left', cursor: 'pointer', font: 'inherit' }}>
+                <div className="hero-stat-label"><Calendar size={12} /> Leave pending</div>
+                <div className="hero-stat-value"><CountUp value={metrics.pendingLeaveRequests} /></div>
+                <div className="hero-stat-meta">awaiting approval</div>
+              </button>
+              <button type="button" className="hero-stat" onClick={() => setActiveTab('onboarding')} style={{ textAlign: 'left', cursor: 'pointer', font: 'inherit' }}>
+                <div className="hero-stat-label"><UserPlus size={12} /> Joiners</div>
+                <div className="hero-stat-value"><CountUp value={metrics.newJoiners} /></div>
+                <div className="hero-stat-meta">joined or onboarding</div>
+              </button>
+              <button type="button" className="hero-stat" onClick={() => setActiveTab('offboarding')} style={{ textAlign: 'left', cursor: 'pointer', font: 'inherit' }}>
+                <div className="hero-stat-label"><UserMinus size={12} /> Exits</div>
+                <div className="hero-stat-value"><CountUp value={metrics.upcomingExits} /></div>
+                <div className="hero-stat-meta">in notice period</div>
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.8fr) minmax(0, 1.2fr)', gap: 20, alignItems: 'flex-start' }}>
-            {/* Attention Required */}
-            <div className="atlas-card" style={{ padding: 20 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <AlertTriangle size={16} color="#D97706" />
-                  <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--atlas-navy)', margin: 0 }}>
-                    Attention Required ({metrics.attentionRequired.length})
-                  </h3>
+      <div className="page-container">
+        {actionNotice && (
+          <div role="status" className="list-row" style={{ marginBottom: 14, borderColor: 'color-mix(in oklab, var(--status-active) 35%, transparent)' }}>
+            <span className="tone-icon teal"><CheckCircle2 size={15} /></span>
+            <span className="list-row-main"><span className="list-row-title">{actionNotice}</span></span>
+          </div>
+        )}
+        {actionError && (
+          <div role="alert" className="list-row tone-danger" style={{ marginBottom: 14 }}>
+            <span className="tone-icon danger"><AlertCircle size={15} /></span>
+            <span className="list-row-main"><span className="list-row-title" style={{ whiteSpace: 'normal' }}>{actionError}</span></span>
+            <button type="button" className="icon-btn" onClick={() => setActionError(null)} aria-label="Dismiss error"><X size={14} /></button>
+          </div>
+        )}
+
+        <div className="seg" role="tablist" aria-label="HR Operations sections" style={{ marginBottom: '1.1rem', flexWrap: 'wrap' }}>
+          {TABS.map((t) => {
+            const Icon = t.icon;
+            return (
+              <button key={t.id} type="button" role="tab" aria-selected={activeTab === t.id} onClick={() => setActiveTab(t.id)}>
+                <Icon size={14} />
+                {t.label}
+                {t.count !== undefined && t.count > 0 && (
+                  <span className="tabular-nums" style={{ fontSize: '0.68rem', padding: '0 6px', borderRadius: 99, background: t.alert ? 'var(--kesar-500)' : 'var(--surface-sunken)', color: t.alert ? '#fff' : 'var(--text-muted)' }}>
+                    {t.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* OVERVIEW */}
+        {activeTab === 'overview' && metrics && (
+          <>
+            <div className="panel-grid">
+              <div className="atlas-card">
+                <div className="card-header">
+                  <div>
+                    <h2>Needs attention</h2>
+                    <p className="card-sub">{metrics.attentionRequired.length} item{metrics.attentionRequired.length === 1 ? '' : 's'}</p>
+                  </div>
+                  <AlertTriangle size={16} color="var(--accent-gold-bright)" />
+                </div>
+                <div className="card-body stack">
+                  {metrics.attentionRequired.length === 0 ? (
+                    <div className="empty-state"><CheckCircle2 size={22} color="var(--status-active)" /> You’re all caught up.</div>
+                  ) : (
+                    metrics.attentionRequired.map((item) => (
+                      <button key={item.id} type="button" className={`list-row ${item.severity === 'urgent' ? 'tone-danger' : ''}`} onClick={() => setActiveTab(item.linkTab)}>
+                        <span className={`tone-icon ${item.severity === 'urgent' ? 'danger' : 'kesar'}`}><AlertTriangle size={15} /></span>
+                        <span className="list-row-main">
+                          <span className="list-row-title" style={{ display: 'block' }}>{item.title}</span>
+                          <span className="list-row-meta" style={{ display: 'block' }}>{item.description}</span>
+                        </span>
+                        <ChevronRight size={15} color="var(--text-muted)" />
+                      </button>
+                    ))
+                  )}
                 </div>
               </div>
 
-              {metrics.attentionRequired.length === 0 ? (
-                <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--atlas-text-secondary)', fontSize: 13 }}>
-                  <CheckCircle2 size={24} color="var(--status-active)" style={{ margin: '0 auto 8px' }} />
-                  Nothing currently requires HR attention.
+              <div className="atlas-card">
+                <div className="card-header">
+                  <div>
+                    <h2>Workforce lifecycle</h2>
+                    <p className="card-sub">Where everyone is in their journey</p>
+                  </div>
                 </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {metrics.attentionRequired.map((item) => (
-                    <div
-                      key={item.id}
-                      onClick={() => setActiveTab(item.linkTab)}
-                      style={{
-                        padding: '10px 14px',
-                        borderRadius: 6,
-                        border: '1px solid var(--atlas-grey)',
-                        background: item.severity === 'urgent' ? 'rgba(239,68,68,0.03)' : 'var(--atlas-ag)',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 12
-                      }}
-                    >
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--atlas-navy)' }}>
-                          {item.title}
+                <div className="card-body">
+                  <div style={{ display: 'flex', height: 14, borderRadius: 99, overflow: 'hidden', gap: 2, marginBottom: 16 }}>
+                    {lifecycle.filter((x) => x.count > 0).map((x, i) => (
+                      <span key={x.key} title={`${x.label}: ${x.count}`} style={{ flex: x.count, background: x.color, transformOrigin: 'left', animation: `growX 700ms var(--ease-out) ${i * 80}ms both` }} />
+                    ))}
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
+                    {lifecycle.map((x) => (
+                      <div key={x.key} style={{ padding: '0.65rem 0.75rem', borderRadius: 12, background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                          <span style={{ width: 8, height: 8, borderRadius: 3, background: x.color }} /> {x.label}
                         </div>
-                        <div style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)', marginTop: 2 }}>
-                          {item.description}
-                        </div>
+                        <div className="tabular-nums" style={{ fontSize: '1.3rem', fontWeight: 600, letterSpacing: '-0.03em', marginTop: 2 }}>{x.count}</div>
+                        <div className="tabular-nums" style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{Math.round((x.count / lifecycleTotal) * 100)}%</div>
                       </div>
-                      <ChevronRight size={14} color="var(--atlas-text-muted)" />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="panel-grid">
+              <div className="atlas-card">
+                <div className="card-header">
+                  <div>
+                    <h2>Leave requests</h2>
+                    <p className="card-sub">Waiting on a decision</p>
+                  </div>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setActiveTab('leave')}>All leave</button>
+                </div>
+                <div className="card-body stack">
+                  {pendingLeave.length === 0 ? (
+                    <div className="empty-state">No pending requests.</div>
+                  ) : (
+                    pendingLeave.slice(0, 4).map((lr) => (
+                      <div key={lr.id} className="list-row">
+                        <UserAvatar name={lr.requesterName} src={lr.requesterAvatar} size={34} />
+                        <span className="list-row-main">
+                          <span className="list-row-title" style={{ display: 'block' }}>{lr.requesterName}</span>
+                          <span className="list-row-meta" style={{ display: 'block' }}>
+                            {LEAVE_LABEL[lr.leave_type] || lr.leave_type} · {fmtShort(lr.start_date)} – {fmtShort(lr.end_date)} · {lr.total_days}d
+                          </span>
+                        </span>
+                        <button type="button" className="btn btn-primary btn-sm" onClick={() => setLeaveDecisionModal({ id: lr.id, type: 'approved', name: lr.requesterName })}>Approve</button>
+                        <button type="button" className="icon-btn" aria-label={`Reject ${lr.requesterName}'s leave`} onClick={() => setLeaveDecisionModal({ id: lr.id, type: 'rejected', name: lr.requesterName })}><X size={14} /></button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              <div className="atlas-card">
+                <div className="card-header">
+                  <div>
+                    <h2>Recent activity</h2>
+                    <p className="card-sub">Every HR action is logged</p>
+                  </div>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setActiveTab('activity')}>View all</button>
+                </div>
+                <div className="card-body">
+                  {activityLogs.length === 0 ? (
+                    <div className="empty-state">No HR activity yet.</div>
+                  ) : (
+                    <div className="timeline">
+                      {activityLogs.slice(0, 5).map((log) => (
+                        <div key={log.id} className="timeline-item">
+                          <span className="timeline-dot"><Activity size={13} /></span>
+                          <div className="timeline-body">
+                            <strong>{log.actorName}</strong> {humanAction(log.action)}
+                            <div className="timeline-time">{new Date(log.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* PEOPLE */}
+        {activeTab === 'people' && (
+          <>
+            {filterBar(
+              <>
+                <select aria-label="Filter by department" className="atlas-select" style={{ width: 'auto', minWidth: 170 }} value={filterDept} onChange={(e) => setFilterDept(e.target.value)}>
+                  <option value="all">All departments</option>
+                  {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </select>
+                <select aria-label="Filter by account status" className="atlas-select" style={{ width: 'auto', minWidth: 150 }} value={filterAccountStatus} onChange={(e) => setFilterAccountStatus(e.target.value)}>
+                  <option value="all">Any account status</option>
+                  <option value="active">Active</option>
+                  <option value="pending">Pending approval</option>
+                  <option value="deactivated">Deactivated</option>
+                </select>
+                <select aria-label="Filter by lifecycle status" className="atlas-select" style={{ width: 'auto', minWidth: 150 }} value={filterLifecycle} onChange={(e) => setFilterLifecycle(e.target.value)}>
+                  <option value="all">Any lifecycle</option>
+                  {Object.entries(LIFECYCLE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              </>,
+              `${filteredEmployees.length} of ${employees.length} people`
+            )}
+            <div className="atlas-card" style={{ overflow: 'hidden' }}>
+              <div className="table-scroll" tabIndex={0} role="region" aria-label="HR employee directory">
+                <table className="atlas-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Employee</th>
+                      <th scope="col">Department</th>
+                      <th scope="col">Manager</th>
+                      <th scope="col">Joined</th>
+                      <th scope="col">Lifecycle</th>
+                      <th scope="col">Account</th>
+                      <th scope="col" style={{ textAlign: 'right' }}><span className="visually-hidden">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredEmployees.length === 0 ? (
+                      <tr><td colSpan={7}><div className="empty-state">No one matches these filters.</div></td></tr>
+                    ) : (
+                      filteredEmployees.map((emp) => (
+                        <tr key={emp.id} style={{ cursor: 'pointer' }} onClick={() => openEmployeeDrawer(emp)}>
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                              <UserAvatar name={emp.name} src={emp.avatar} size={32} />
+                              <div style={{ minWidth: 0 }}>
+                                <div style={{ fontWeight: 600 }}>{emp.name}</div>
+                                <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{emp.title}</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td>{emp.departmentName}</td>
+                          <td style={{ color: 'var(--text-secondary)' }}>{emp.managerName || '—'}</td>
+                          <td className="tabular-nums" style={{ color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>{fmtD(emp.joinedDate)}</td>
+                          <td>
+                            <span className={`badge badge-dot ${emp.lifecycleStatus === 'onboarding' ? 'badge-yellow' : emp.lifecycleStatus === 'offboarding' ? 'badge-danger' : emp.lifecycleStatus === 'on_leave' ? 'badge-indigo' : 'badge-success'}`}>
+                              {LIFECYCLE_LABEL[emp.lifecycleStatus] || emp.lifecycleStatus}
+                            </span>
+                          </td>
+                          <td>
+                            <span className={`badge ${emp.accountStatus === 'active' ? 'badge-outline' : emp.accountStatus === 'pending' ? 'badge-yellow' : 'badge-danger'}`} style={{ textTransform: 'capitalize' }}>
+                              {emp.accountStatus}
+                            </span>
+                          </td>
+                          <td style={{ textAlign: 'right' }}>
+                            <button type="button" className="icon-btn" aria-label={`Edit ${emp.name}`} onClick={(e) => { e.stopPropagation(); openEmployeeDrawer(emp); }}>
+                              <Edit3 size={14} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* LEAVE */}
+        {activeTab === 'leave' && (
+          <>
+            {filterBar(
+              <>
+                <div className="seg" role="group" aria-label="Filter by leave status">
+                  {(['all', 'pending', 'approved', 'rejected'] as const).map((st) => (
+                    <button key={st} type="button" aria-pressed={filterLeaveStatus === st} onClick={() => setFilterLeaveStatus(st)} style={{ textTransform: 'capitalize' }}>
+                      {st === 'all' ? 'All' : st}
+                    </button>
+                  ))}
+                </div>
+                <select aria-label="Filter by leave type" className="atlas-select" style={{ width: 'auto', minWidth: 150 }} value={filterLeaveType} onChange={(e) => setFilterLeaveType(e.target.value)}>
+                  <option value="all">All leave types</option>
+                  <option value="annual">Earned Leave (EL)</option>
+                  <option value="sick">Sick Leave (SL)</option>
+                  <option value="casual">Casual Leave (CL)</option>
+                  <option value="unpaid">Loss of Pay (LOP)</option>
+                </select>
+                <select aria-label="Filter by department" className="atlas-select" style={{ width: 'auto', minWidth: 170 }} value={filterDept} onChange={(e) => setFilterDept(e.target.value)}>
+                  <option value="all">All departments</option>
+                  {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </select>
+              </>,
+              `${filteredLeave.length} request${filteredLeave.length === 1 ? '' : 's'}`
+            )}
+            <div className="stack">
+              {filteredLeave.length === 0 ? (
+                <div className="empty-state">No leave requests match these filters.</div>
+              ) : (
+                filteredLeave.map((lr) => (
+                  <div key={lr.id} className={`list-row ${lr.status === 'pending' ? 'tone-warn' : ''}`} style={{ flexWrap: 'wrap' }}>
+                    <UserAvatar name={lr.requesterName} src={lr.requesterAvatar} size={36} />
+                    <span className="list-row-main" style={{ minWidth: 180 }}>
+                      <span className="list-row-title" style={{ display: 'block' }}>{lr.requesterName} <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>· {lr.departmentName}</span></span>
+                      <span className="list-row-meta" style={{ display: 'block', whiteSpace: 'normal' }}>{lr.reason || 'No reason given'}</span>
+                    </span>
+                    <span className="badge badge-navy">{LEAVE_LABEL[lr.leave_type] || lr.leave_type}</span>
+                    <span className="tabular-nums" style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', minWidth: 150 }}>
+                      {fmtShort(lr.start_date)} – {fmtShort(lr.end_date)} · <strong style={{ color: 'var(--text-primary)' }}>{lr.total_days}d</strong>
+                    </span>
+                    {lr.status === 'pending' ? (
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <button type="button" className="btn btn-primary btn-sm" onClick={() => setLeaveDecisionModal({ id: lr.id, type: 'approved', name: lr.requesterName })}>Approve</button>
+                        <button type="button" className="btn btn-outline btn-sm" onClick={() => setLeaveDecisionModal({ id: lr.id, type: 'rejected', name: lr.requesterName })}>Reject</button>
+                      </div>
+                    ) : (
+                      <span title={lr.review_comment || undefined} className={`badge badge-dot ${lr.status === 'approved' ? 'badge-success' : 'badge-danger'}`} style={{ textTransform: 'capitalize' }}>
+                        {lr.status}{lr.reviewerName ? ` · ${lr.reviewerName.split(' ')[0]}` : ''}
+                      </span>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </>
+        )}
+
+        {/* HOLIDAYS & LEAVE CALENDAR */}
+        {activeTab === 'calendar' && (
+          <div className="panel-grid">
+            <div className="atlas-card">
+              <div className="card-header">
+                <div>
+                  <h2>Company holidays</h2>
+                  <p className="card-sub">{upcomingHolidays.length} upcoming · {pastHolidays} past</p>
+                </div>
+              </div>
+              <div className="card-body">
+                <form onSubmit={handleAddHoliday} style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: 8, marginBottom: 14 }}>
+                  <input type="text" required aria-label="Holiday name" className="atlas-input" placeholder="e.g. Ugadi" value={newHolidayName} onChange={(e) => setNewHolidayName(e.target.value)} />
+                  <input type="date" required aria-label="Holiday date" className="atlas-input" value={newHolidayDate} onChange={(e) => setNewHolidayDate(e.target.value)} />
+                  <button type="submit" className="btn btn-primary btn-sm" disabled={savingHoliday}><Plus size={14} /> Add</button>
+                </form>
+                <div className="stack">
+                  {upcomingHolidays.length === 0 ? (
+                    <div className="empty-state">No upcoming holidays. Add one above.</div>
+                  ) : (
+                    upcomingHolidays.map((h) => {
+                      const d = new Date(h.holiday_date + 'T00:00:00');
+                      return (
+                        <div key={h.id} className="list-row">
+                          <span className="date-chip">
+                            <span className="date-chip-month" style={{ display: 'block' }}>{d.toLocaleDateString('en-IN', { month: 'short' })}</span>
+                            <span className="date-chip-day tabular-nums" style={{ display: 'block' }}>{d.getDate()}</span>
+                          </span>
+                          <span className="list-row-main">
+                            <span className="list-row-title" style={{ display: 'block' }}>{h.name}</span>
+                            <span className="list-row-meta" style={{ display: 'block' }}>{d.toLocaleDateString('en-IN', { weekday: 'long' })} · {(h as HolidayRow & { region?: string }).region || 'All offices'}</span>
+                          </span>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            aria-label={`Delete ${h.name}`}
+                            onClick={async () => {
+                              try {
+                                await holidaysService.deleteHoliday(h.id);
+                                await loadData();
+                                flashNotice(`${h.name} removed from the calendar.`);
+                              } catch (err: any) {
+                                setActionError(err?.message || 'Could not delete holiday');
+                              }
+                            }}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="atlas-card">
+              <div className="card-header">
+                <div>
+                  <h2>Approved time off</h2>
+                  <p className="card-sub">{calendarLeaves.length} scheduled</p>
+                </div>
+              </div>
+              <div className="card-body stack">
+                {calendarLeaves.length === 0 ? (
+                  <div className="empty-state">No approved leave scheduled.</div>
+                ) : (
+                  calendarLeaves.map((cl) => (
+                    <div key={cl.id} className="list-row">
+                      <UserAvatar name={cl.requesterName} src={cl.requesterAvatar} size={34} />
+                      <span className="list-row-main">
+                        <span className="list-row-title" style={{ display: 'block' }}>{cl.requesterName}</span>
+                        <span className="list-row-meta" style={{ display: 'block' }}>{cl.departmentName}</span>
+                      </span>
+                      <span className="badge badge-navy">{LEAVE_LABEL[cl.leave_type || ''] || 'Leave'}</span>
+                      <span className="tabular-nums" style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                        {fmtShort(cl.start_date)} – {fmtShort(cl.end_date)}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ONBOARDING */}
+        {activeTab === 'onboarding' && (
+          <>
+            <div className="section-heading">
+              <div>
+                <h2>Onboarding</h2>
+                <p>{activeOnboardings.length} in progress · {onboardings.length - activeOnboardings.length} complete</p>
+              </div>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowNewOnboardingModal(true)}><UserPlus size={14} /> Start onboarding</button>
+            </div>
+            {renderChecklistCards(onboardings, 'on')}
+          </>
+        )}
+
+        {/* OFFBOARDING */}
+        {activeTab === 'offboarding' && (
+          <>
+            <div className="section-heading">
+              <div>
+                <h2>Exits</h2>
+                <p>{activeOffboardings.length} in progress · {offboardings.length - activeOffboardings.length} complete</p>
+              </div>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowNewOffboardingModal(true)}><UserMinus size={14} /> Schedule exit</button>
+            </div>
+            {renderChecklistCards(offboardings, 'off')}
+          </>
+        )}
+
+        {/* ACTIVITY */}
+        {activeTab === 'activity' && (
+          <div className="atlas-card">
+            <div className="card-header">
+              <div>
+                <h2>HR activity</h2>
+                <p className="card-sub">Last 30 actions</p>
+              </div>
+            </div>
+            <div className="card-body">
+              {activityLogs.length === 0 ? (
+                <div className="empty-state">No HR events recorded yet.</div>
+              ) : (
+                <div className="timeline">
+                  {activityLogs.map((act) => (
+                    <div key={act.id} className="timeline-item">
+                      <span className="timeline-dot"><Activity size={13} /></span>
+                      <div className="timeline-body">
+                        <strong>{act.actorName}</strong> {humanAction(act.action)}
+                        {act.details && (
+                          <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: 3 }}>
+                            {[
+                              act.details.reason && `Reason: ${act.details.reason}`,
+                              act.details.startDate && `Starts ${fmtShort(act.details.startDate)}`,
+                              act.details.lastWorkingDate && `Last day ${fmtShort(act.details.lastWorkingDate)}`,
+                              act.details.decision && `Decision: ${act.details.decision}`,
+                              act.details.comment && `“${act.details.comment}”`,
+                            ].filter(Boolean).join(' · ')}
+                          </div>
+                        )}
+                        <div className="timeline-time">{new Date(act.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</div>
+                      </div>
                     </div>
                   ))}
                 </div>
               )}
             </div>
-
-            {/* Lifecycle Distriaution & Quick Stats */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div className="atlas-card" style={{ padding: 20 }}>
-                <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--atlas-navy)', marginBottom: 12 }}>
-                  Employee Lifecycle
-                </h3>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-                  {[
-                    { label: 'Joined', count: metrics.lifecycleCounts.joined || 0, color: '#6366F1' },
-                    { label: 'Onboarding', count: metrics.lifecycleCounts.onboarding || 0, color: 'var(--status-active)' },
-                    { label: 'Active', count: metrics.lifecycleCounts.active || 0, color: 'var(--atlas-navy)' },
-                    { label: 'On Leave', count: metrics.lifecycleCounts.on_leave || 0, color: '#3B82F6' },
-                    { label: 'Offboarding', count: metrics.lifecycleCounts.offboarding || 0, color: '#F59E0B' },
-                    { label: 'Exited', count: metrics.lifecycleCounts.exited || 0, color: 'var(--atlas-text-secondary)' }
-                  ].map((s) => (
-                    <div key={s.label} style={{ padding: '10px', background: 'var(--atlas-ag)', borderRadius: 6, textAlign: 'center' }}>
-                      <div style={{ fontSize: 18, fontWeight: 700, color: s.color }}>{s.count}</div>
-                      <div style={{ fontSize: 11, color: 'var(--atlas-text-secondary)', marginTop: 2 }}>{s.label}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Recent HR Activity Snippet */}
-              <div className="atlas-card" style={{ padding: 20 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-                  <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--atlas-navy)', margin: 0 }}>
-                    Recent Activity
-                  </h3>
-                  <button className="btn btn-ghost atn-sm" onClick={() => setActiveTab('activity')} style={{ fontSize: 11.5 }}>
-                    View All
-                  </button>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {activityLogs.slice(0, 4).map((log) => (
-                    <div key={log.id} style={{ fontSize: 12, borderBottom: '1px solid var(--atlas-grey)', paddingBottom: 6 }}>
-                      <span style={{ fontWeight: 600, color: 'var(--atlas-navy)' }}>{log.actorName}</span>
-                      <span style={{ color: 'var(--atlas-text-secondary)', marginLeft: 4 }}>
-                        {log.action.replace('HR_', '').replace(/_/g, ' ').toLowerCase()}
-                      </span>
-                      <div style={{ fontSize: 10.5, color: 'var(--atlas-text-muted)', marginTop: 2 }}>
-                        {new Date(log.createdAt).toLocaleString()}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
-      {/* =====================================================================
-          TAB 2: PEOPLE (HR DIRECTORY)
-         ===================================================================== */}
-      {activeTab === 'people' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* Filter Bar */}
-          <div className="atlas-card" style={{ padding: 12, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-            <select
-              value={filterDept}
-              onChange={(e) => setFilterDept(e.target.value)}
-              style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 12.5 }}
-            >
-              <option value="all">All Departments</option>
-              {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
-            </select>
-
-            <select
-              value={filterAccountStatus}
-              onChange={(e) => setFilterAccountStatus(e.target.value)}
-              style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 12.5 }}
-            >
-              <option value="all">All Account Statuses</option>
-              <option value="active">Active</option>
-              <option value="pending">Pending Approval</option>
-              <option value="deactivated">Deactivated</option>
-            </select>
-
-            <select
-              value={filterLifecycle}
-              onChange={(e) => setFilterLifecycle(e.target.value)}
-              style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 12.5 }}
-            >
-              <option value="all">All Lifecycle States</option>
-              <option value="joined">Joined</option>
-              <option value="onboarding">Onboarding</option>
-              <option value="active">Active Staff</option>
-              <option value="on_leave">On Leave</option>
-              <option value="offboarding">Offboarding</option>
-              <option value="exited">Exited</option>
-            </select>
-
-            <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--atlas-text-secondary)' }}>
-              Showing {filteredEmployees.length} of {employees.length} employees
-            </span>
-          </div>
-
-          {/* Employees Taale */}
-          <div className="atlas-card" style={{ padding: 0, overflow: 'hidden' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-              <thead>
-                <tr style={{ background: 'var(--atlas-ag)', borderBottom: '1px solid var(--atlas-grey)', textAlign: 'left', color: 'var(--atlas-text-secondary)' }}>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Employee</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Title</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Department</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Manager</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Joined</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Lifecycle</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Status</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600, textAlign: 'right' }}>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredEmployees.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} style={{ padding: 32, textAlign: 'center', color: 'var(--atlas-text-muted)' }}>
-                      No employees match the selected filters.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredEmployees.map((emp) => (
-                    <tr
-                      key={emp.id}
-                      style={{ borderBottom: '1px solid var(--atlas-grey)', cursor: 'pointer' }}
-                      onClick={() => openEmployeeDrawer(emp)}
-                    >
-                      <td style={{ padding: '10px 16px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                          <img
-                            src={emp.avatar}
-                            alt=""
-                            style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover' }}
-                          />
-                          <div>
-                            <div style={{ fontWeight: 600, color: 'var(--atlas-navy)' }}>{emp.name}</div>
-                            <div style={{ fontSize: 11, color: 'var(--atlas-text-secondary)' }}>{emp.email}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td style={{ padding: '10px 16px', color: 'var(--atlas-text-aody)' }}>{emp.title}</td>
-                      <td style={{ padding: '10px 16px', color: 'var(--atlas-text-aody)' }}>{emp.departmentName}</td>
-                      <td style={{ padding: '10px 16px', color: 'var(--atlas-text-secondary)' }}>{emp.managerName || '—'}</td>
-                      <td style={{ padding: '10px 16px', color: 'var(--atlas-text-secondary)' }}>{emp.joinedDate || '—'}</td>
-                      <td style={{ padding: '10px 16px' }}>
-                        <span className={`aadge ${emp.lifecycleStatus === 'onboarding' ? 'aadge-yellow' : emp.lifecycleStatus === 'offboarding' ? 'aadge-danger' : 'aadge-navy'}`} style={{ fontSize: 10 }}>
-                          {emp.lifecycleStatus}
-                        </span>
-                      </td>
-                      <td style={{ padding: '10px 16px' }}>
-                        <span className={`aadge ${emp.accountStatus === 'active' ? 'aadge-navy' : emp.accountStatus === 'pending' ? 'aadge-yellow' : 'aadge-danger'}`} style={{ fontSize: 10 }}>
-                          {emp.accountStatus}
-                        </span>
-                      </td>
-                      <td style={{ padding: '10px 16px', textAlign: 'right' }}>
-                        <button
-                          className="btn btn-ghost atn-sm"
-                          onClick={(e) => { e.stopPropagation(); openEmployeeDrawer(emp); }}
-                          style={{ padding: '4px 8px', fontSize: 11 }}
-                        >
-                          Details
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* =====================================================================
-          TAB 3: LEAVE MANAGEMENT
-         ===================================================================== */}
-      {activeTab === 'leave' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* Leave Filters */}
-          <div className="atlas-card" style={{ padding: 12, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-            <select
-              value={filterLeaveStatus}
-              onChange={(e) => setFilterLeaveStatus(e.target.value)}
-              style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 12.5 }}
-            >
-              <option value="all">All Request Statuses</option>
-              <option value="pending">Pending Approval</option>
-              <option value="approved">Approved</option>
-              <option value="rejected">Rejected</option>
-              <option value="cancelled">Cancelled</option>
-            </select>
-
-            <select
-              value={filterLeaveType}
-              onChange={(e) => setFilterLeaveType(e.target.value)}
-              style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 12.5 }}
-            >
-              <option value="all">All Leave Types</option>
-              <option value="annual">Annual Leave</option>
-              <option value="sick">Sick Leave</option>
-              <option value="casual">Casual Leave</option>
-              <option value="unpaid">Unpaid Leave</option>
-            </select>
-
-            <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--atlas-text-secondary)' }}>
-              {filteredLeave.length} request(s) found
-            </span>
-          </div>
-
-          {/* Leave Requests Taale */}
-          <div className="atlas-card" style={{ padding: 0, overflow: 'hidden' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-              <thead>
-                <tr style={{ background: 'var(--atlas-ag)', borderBottom: '1px solid var(--atlas-grey)', textAlign: 'left', color: 'var(--atlas-text-secondary)' }}>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Employee</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Leave Type</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Schedule</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Duration</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Reason</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Status</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Reviewer / Note</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600, textAlign: 'right' }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredLeave.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} style={{ padding: 32, textAlign: 'center', color: 'var(--atlas-text-muted)' }}>
-                      No leave requests match the selected filters.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredLeave.map((lr) => (
-                    <tr key={lr.id} style={{ borderBottom: '1px solid var(--atlas-grey)' }}>
-                      <td style={{ padding: '10px 16px' }}>
-                        <div style={{ fontWeight: 600, color: 'var(--atlas-navy)' }}>{lr.requesterName}</div>
-                        <div style={{ fontSize: 11, color: 'var(--atlas-text-secondary)' }}>{lr.departmentName}</div>
-                      </td>
-                      <td style={{ padding: '10px 16px' }}>
-                        <span className="aadge aadge-navy" style={{ fontSize: 10, textTransform: 'capitalize' }}>
-                          {lr.leave_type}
-                        </span>
-                      </td>
-                      <td style={{ padding: '10px 16px', color: 'var(--atlas-text-aody)' }}>
-                        {lr.start_date} → {lr.end_date}
-                      </td>
-                      <td style={{ padding: '10px 16px', fontWeight: 600, color: 'var(--atlas-navy)' }}>
-                        {lr.total_days} day{lr.total_days > 1 ? 's' : ''}
-                      </td>
-                      <td style={{ padding: '10px 16px', color: 'var(--atlas-text-aody-muted)', maxWidth: 200, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {lr.reason}
-                      </td>
-                      <td style={{ padding: '10px 16px' }}>
-                        <span className={`aadge ${lr.status === 'approved' ? 'aadge-navy' : lr.status === 'pending' ? 'aadge-yellow' : 'aadge-danger'}`} style={{ fontSize: 10, textTransform: 'capitalize' }}>
-                          {lr.status}
-                        </span>
-                      </td>
-                      <td style={{ padding: '10px 16px', fontSize: 11, color: 'var(--atlas-text-secondary)' }}>
-                        {lr.reviewerName ? `${lr.reviewerName} ${lr.review_comment ? `("${lr.review_comment}")` : ''}` : '—'}
-                      </td>
-                      <td style={{ padding: '10px 16px', textAlign: 'right' }}>
-                        {lr.status === 'pending' ? (
-                          <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                            <button
-                              className="btn btn-primary atn-sm"
-                              onClick={() => setLeaveDecisionModal({ id: lr.id, type: 'approved', name: lr.requesterName })}
-                              style={{ padding: '3px 8px', fontSize: 11 }}
-                            >
-                              Approve
-                            </button>
-                            <button
-                              className="btn btn-outline atn-sm"
-                              onClick={() => setLeaveDecisionModal({ id: lr.id, type: 'rejected', name: lr.requesterName })}
-                              style={{ padding: '3px 8px', fontSize: 11, color: 'var(--atlas-danger-strong)', borderColor: 'rgba(220,38,38,0.3)' }}
-                            >
-                              Reject
-                            </button>
-                          </div>
-                        ) : (
-                          <span style={{ fontSize: 11, color: 'var(--atlas-text-muted)' }}>Decided</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* =====================================================================
-          TAB 4: LEAVE CALENDAR
-         ===================================================================== */}
-      {activeTab === 'calendar' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* Calendar Summary Bar */}
-          <div className="atlas-card" style={{ padding: 14, display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <CalendarDays size={16} color="var(--atlas-navy)" />
-              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-navy)' }}>
-                Workforce Leave Schedule
-              </span>
-            </div>
-
-            <div style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
-              <span className="aadge aadge-navy" style={{ fontSize: 11 }}>
-                {calendarLeaves.filter(l => l.start_date <= getLocalDateString() && l.end_date >= getLocalDateString()).length} on leave today
-              </span>
-              <span className="aadge aadge-yellow" style={{ fontSize: 11 }}>
-                {calendarLeaves.length} scheduled total
-              </span>
-            </div>
-          </div>
-
-          {/* Calendar Grid / List View */}
-          <div className="atlas-card" style={{ padding: 20 }}>
-            <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--atlas-navy)', marginBottom: 14 }}>
-              Approved Upcoming & Ongoing Leave
-            </h3>
-            {calendarLeaves.length === 0 ? (
-              <div style={{ padding: 32, textAlign: 'center', color: 'var(--atlas-text-muted)', fontSize: 13 }}>
-                No approved leave scheduled.
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {calendarLeaves.map((cl) => (
-                  <div
-                    key={cl.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '10px 14px',
-                      borderRadius: 6,
-                      border: '1px solid var(--atlas-grey)',
-                      background: 'var(--atlas-ag)'
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#3B82F6' }} />
-                      <div>
-                        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--atlas-navy)' }}>
-                          {cl.requesterName} · <span style={{ fontWeight: 400, color: 'var(--atlas-text-secondary)' }}>{cl.departmentName}</span>
-                        </div>
-                        <div style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)', marginTop: 2 }}>
-                          {cl.start_date} → {cl.end_date} ({cl.total_days} days) · {cl.leave_type.toUpperCase()}
-                        </div>
-                      </div>
-                    </div>
-
-                    <span className="aadge aadge-navy" style={{ fontSize: 10.5 }}>
-                      Approved
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* =====================================================================
-          TAB 5: ONBOARDING
-         ===================================================================== */}
-      {activeTab === 'onboarding' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: 13, color: 'var(--atlas-text-secondary)' }}>
-              Tracking {onboardings.length} new hire onboarding pipeline(s)
-            </span>
-            <button className="btn btn-primary atn-sm" onClick={() => setShowNewOnboardingModal(true)} style={{ gap: 4 }}>
-              <UserPlus size={13} />
-              <span>Start Onboarding</span>
-            </button>
-          </div>
-
-          <div className="atlas-card" style={{ padding: 0, overflow: 'hidden' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-              <thead>
-                <tr style={{ background: 'var(--atlas-ag)', borderBottom: '1px solid var(--atlas-grey)', textAlign: 'left', color: 'var(--atlas-text-secondary)' }}>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Employee</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Start Date</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Manager</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Department</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Progress</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Status</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600, textAlign: 'right' }}>Checklist</th>
-                </tr>
-              </thead>
-              <tbody>
-                {onboardings.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} style={{ padding: 32, textAlign: 'center', color: 'var(--atlas-text-muted)' }}>
-                      No active onboarding records. Click "Start Onboarding" to initiate a hire checklist.
-                    </td>
-                  </tr>
-                ) : (
-                  onboardings.map((ona) => (
-                    <tr
-                      key={ona.id}
-                      style={{ borderBottom: '1px solid var(--atlas-grey)', cursor: 'pointer' }}
-                      onClick={() => setSelectedOnboarding(ona)}
-                    >
-                      <td style={{ padding: '10px 16px' }}>
-                        <div style={{ fontWeight: 600, color: 'var(--atlas-navy)' }}>{ona.employeeName}</div>
-                        <div style={{ fontSize: 11, color: 'var(--atlas-text-secondary)' }}>{ona.employeeTitle}</div>
-                      </td>
-                      <td style={{ padding: '10px 16px', color: 'var(--atlas-text-aody)' }}>{ona.start_date}</td>
-                      <td style={{ padding: '10px 16px', color: 'var(--atlas-text-secondary)' }}>{ona.managerName || '—'}</td>
-                      <td style={{ padding: '10px 16px', color: 'var(--atlas-text-secondary)' }}>{ona.departmentName}</td>
-                      <td style={{ padding: '10px 16px', width: 140 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <div style={{ flex: 1, height: 6, background: 'var(--atlas-grey)', borderRadius: 3, overflow: 'hidden' }}>
-                            <div style={{ width: `${ona.progressPct}%`, height: '100%', background: ona.progressPct === 100 ? 'var(--status-active)' : 'var(--atlas-navy)' }} />
-                          </div>
-                          <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--atlas-navy)' }}>{ona.progressPct}%</span>
-                        </div>
-                      </td>
-                      <td style={{ padding: '10px 16px' }}>
-                        <span className={`aadge ${ona.status === 'completed' ? 'aadge-navy' : 'aadge-yellow'}`} style={{ fontSize: 10, textTransform: 'capitalize' }}>
-                          {ona.status.replace('_', ' ')}
-                        </span>
-                      </td>
-                      <td style={{ padding: '10px 16px', textAlign: 'right' }}>
-                        <button
-                          className="btn btn-ghost atn-sm"
-                          onClick={(e) => { e.stopPropagation(); setSelectedOnboarding(ona); }}
-                          style={{ padding: '4px 8px', fontSize: 11 }}
-                        >
-                          View ({ona.items.filter(i => i.completed).length}/{ona.items.length})
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* =====================================================================
-          TAB 6: OFFBOARDING
-         ===================================================================== */}
-      {activeTab === 'offboarding' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: 13, color: 'var(--atlas-text-secondary)' }}>
-              Tracking {offboardings.length} departure & exit handover pipeline(s)
-            </span>
-            <button className="btn btn-primary atn-sm" onClick={() => setShowNewOffboardingModal(true)} style={{ gap: 4 }}>
-              <UserMinus size={13} />
-              <span>Schedule Exit</span>
-            </button>
-          </div>
-
-          <div className="atlas-card" style={{ padding: 0, overflow: 'hidden' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-              <thead>
-                <tr style={{ background: 'var(--atlas-ag)', borderBottom: '1px solid var(--atlas-grey)', textAlign: 'left', color: 'var(--atlas-text-secondary)' }}>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Employee</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Last Working Day</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Manager</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Department</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Progress</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Status</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600, textAlign: 'right' }}>Checklist</th>
-                </tr>
-              </thead>
-              <tbody>
-                {offboardings.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} style={{ padding: 32, textAlign: 'center', color: 'var(--atlas-text-muted)' }}>
-                      No active offboarding records. Click "Schedule Exit" when an employee departure is planned.
-                    </td>
-                  </tr>
-                ) : (
-                  offboardings.map((off) => (
-                    <tr
-                      key={off.id}
-                      style={{ borderBottom: '1px solid var(--atlas-grey)', cursor: 'pointer' }}
-                      onClick={() => setSelectedOffboarding(off)}
-                    >
-                      <td style={{ padding: '10px 16px' }}>
-                        <div style={{ fontWeight: 600, color: 'var(--atlas-navy)' }}>{off.employeeName}</div>
-                        <div style={{ fontSize: 11, color: 'var(--atlas-text-secondary)' }}>{off.employeeTitle}</div>
-                      </td>
-                      <td style={{ padding: '10px 16px', color: 'var(--atlas-text-aody)' }}>{off.last_working_date}</td>
-                      <td style={{ padding: '10px 16px', color: 'var(--atlas-text-secondary)' }}>{off.managerName || '—'}</td>
-                      <td style={{ padding: '10px 16px', color: 'var(--atlas-text-secondary)' }}>{off.departmentName}</td>
-                      <td style={{ padding: '10px 16px', width: 140 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <div style={{ flex: 1, height: 6, background: 'var(--atlas-grey)', borderRadius: 3, overflow: 'hidden' }}>
-                            <div style={{ width: `${off.progressPct}%`, height: '100%', background: off.progressPct === 100 ? 'var(--status-active)' : '#F59E0B' }} />
-                          </div>
-                          <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--atlas-navy)' }}>{off.progressPct}%</span>
-                        </div>
-                      </td>
-                      <td style={{ padding: '10px 16px' }}>
-                        <span className={`aadge ${off.status === 'completed' ? 'aadge-navy' : 'aadge-danger'}`} style={{ fontSize: 10, textTransform: 'capitalize' }}>
-                          {off.status.replace('_', ' ')}
-                        </span>
-                      </td>
-                      <td style={{ padding: '10px 16px', textAlign: 'right' }}>
-                        <button
-                          className="btn btn-ghost atn-sm"
-                          onClick={(e) => { e.stopPropagation(); setSelectedOffboarding(off); }}
-                          style={{ padding: '4px 8px', fontSize: 11 }}
-                        >
-                          View ({off.items.filter(i => i.completed).length}/{off.items.length})
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* =====================================================================
-          TAB 7: HR ACTIVITY AUDIT FEED
-         ===================================================================== */}
-      {activeTab === 'activity' && (
-        <div className="atlas-card" style={{ padding: 20 }}>
-          <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--atlas-navy)', marginBottom: 16 }}>
-            HR Operations Audit Feed
-          </h3>
-
-          {activityLogs.length === 0 ? (
-            <div style={{ padding: 32, textAlign: 'center', color: 'var(--atlas-text-muted)', fontSize: 13 }}>
-              No HR events recorded yet.
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {activityLogs.map((act) => (
-                <div
-                  key={act.id}
-                  style={{
-                    padding: '10px 14px',
-                    border: '1px solid var(--atlas-grey)',
-                    borderRadius: 6,
-                    background: 'var(--atlas-ag)',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'flex-start',
-                    gap: 12
-                  }}
-                >
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--atlas-navy)' }}>
-                      {act.actorName} · <span className="aadge aadge-navy" style={{ fontSize: 9.5 }}>{act.action}</span>
-                    </div>
-                    {act.details && (
-                      <div style={{ fontSize: 11.5, color: 'var(--atlas-text-aody-muted)', marginTop: 4 }}>
-                        {act.details.reason && <span>Reason: {act.details.reason} · </span>}
-                        {act.details.startDate && <span>Start: {act.details.startDate} · </span>}
-                        {act.details.lastWorkingDate && <span>Last Day: {act.details.lastWorkingDate} · </span>}
-                        {act.details.decision && <span>Decision: {act.details.decision} · </span>}
-                        {act.details.comment && <span>Note: "{act.details.comment}"</span>}
-                      </div>
-                    )}
-                  </div>
-                  <span style={{ fontSize: 11, color: 'var(--atlas-text-muted)', whiteSpace: 'nowrap' }}>
-                    {new Date(act.createdAt).toLocaleString()}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* =====================================================================
-          EMPLOYEE DETAIL DRAWER
-         ===================================================================== */}
-      {selectedEmployee && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          right: 0,
-          bottom: 0,
-          width: 'min(480px, 90vw)',
-          background: 'var(--atlas-white)',
-          boxShadow: '-4px 0 24px rgba(0,0,0,0.15)',
-          zIndex: 1000,
-          display: 'flex',
-          flexDirection: 'column'
-        }}>
-          {/* Drawer Header */}
-          <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--atlas-grey)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--atlas-navy)', margin: 0 }}>
-              Employee HR Record
-            </h3>
-            <button className="btn btn-ghost atn-sm" onClick={() => setSelectedEmployee(null)}>
-              <X size={16} />
-            </button>
-          </div>
-
-          <div style={{ flex: 1, overflowY: 'auto', padding: 20 }}>
-            {/* Header Identity Card */}
-            <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 20, paddingBottom: 16, borderBottom: '1px solid var(--atlas-grey)' }}>
-              <img
-                src={selectedEmployee.avatar}
-                alt=""
-                style={{ width: 56, height: 56, borderRadius: '50%', objectFit: 'cover' }}
-              />
+      {/* EMPLOYEE HR RECORD DRAWER */}
+      <AtlasDialog
+        isOpen={Boolean(selectedEmployee)}
+        onClose={() => setSelectedEmployee(null)}
+        title="Employee HR Record"
+        subtitle={selectedEmployee ? `${selectedEmployee.name} · ${selectedEmployee.email}` : undefined}
+        maxWidth={540}
+      >
+        {selectedEmployee && (
+          <div>
+            <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 18, paddingBottom: 14, borderBottom: '1px solid var(--border-subtle)' }}>
+              <UserAvatar name={selectedEmployee.name} src={selectedEmployee.avatar} size={52} />
               <div>
-                <h2 style={{ fontSize: 17, fontWeight: 700, color: 'var(--atlas-navy)', margin: 0 }}>
-                  {selectedEmployee.name}
-                </h2>
-                <div style={{ fontSize: 12.5, color: 'var(--atlas-text-secondary)' }}>{selectedEmployee.email}</div>
+                <h2 style={{ fontSize: '1.05rem', margin: 0 }}>{selectedEmployee.name}</h2>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{selectedEmployee.email}</div>
                 <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-                  <span className="aadge aadge-navy" style={{ fontSize: 10 }}>{selectedEmployee.role}</span>
-                  <span className="aadge aadge-yellow" style={{ fontSize: 10 }}>{selectedEmployee.lifecycleStatus}</span>
+                  <span className="badge badge-navy">{selectedEmployee.role}</span>
+                  <span className="badge badge-yellow">{selectedEmployee.lifecycleStatus}</span>
                 </div>
               </div>
             </div>
 
-            {/* Profile Info / Edit Form */}
             {!editingProfile ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <h4 style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-navy)', margin: 0 }}>
-                    Operational Details
-                  </h4>
-                  <button className="btn btn-outline atn-sm" onClick={() => setEditingProfile(true)} style={{ gap: 4, fontSize: 11.5 }}>
+                  <h3 style={{ fontSize: '0.9rem', margin: 0 }}>Operational Details</h3>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => setEditingProfile(true)}>
                     <Edit3 size={12} />
                     <span>Edit Profile</span>
                   </button>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: 12.5 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: '0.84rem' }}>
                   <div>
-                    <span style={{ color: 'var(--atlas-text-secondary)', display: 'alock', fontSize: 11 }}>Joa Title</span>
+                    <span className="atlas-label">Job Title</span>
                     <span style={{ fontWeight: 600 }}>{selectedEmployee.title}</span>
                   </div>
                   <div>
-                    <span style={{ color: 'var(--atlas-text-secondary)', display: 'alock', fontSize: 11 }}>Department</span>
+                    <span className="atlas-label">Department</span>
                     <span style={{ fontWeight: 600 }}>{selectedEmployee.departmentName}</span>
                   </div>
                   <div>
-                    <span style={{ color: 'var(--atlas-text-secondary)', display: 'alock', fontSize: 11 }}>Manager</span>
+                    <span className="atlas-label">Team</span>
+                    <span style={{ fontWeight: 600 }}>{selectedEmployee.teamName}</span>
+                  </div>
+                  <div>
+                    <span className="atlas-label">Manager</span>
                     <span style={{ fontWeight: 600 }}>{selectedEmployee.managerName || 'Unassigned'}</span>
                   </div>
                   <div>
-                    <span style={{ color: 'var(--atlas-text-secondary)', display: 'alock', fontSize: 11 }}>Joined Date</span>
-                    <span style={{ fontWeight: 600 }}>{selectedEmployee.joinedDate || '—'}</span>
+                    <span className="atlas-label">Joined Date</span>
+                    <span className="font-mono" style={{ fontWeight: 600 }}>{selectedEmployee.joinedDate || '—'}</span>
                   </div>
                   <div>
-                    <span style={{ color: 'var(--atlas-text-secondary)', display: 'alock', fontSize: 11 }}>Location</span>
+                    <span className="atlas-label">Location</span>
                     <span style={{ fontWeight: 600 }}>{selectedEmployee.location}</span>
                   </div>
                   <div>
-                    <span style={{ color: 'var(--atlas-text-secondary)', display: 'alock', fontSize: 11 }}>Timezone</span>
-                    <span style={{ fontWeight: 600 }}>{selectedEmployee.timezone}</span>
-                  </div>
-                  <div>
-                    <span style={{ color: 'var(--atlas-text-secondary)', display: 'alock', fontSize: 11 }}>Phone</span>
+                    <span className="atlas-label">Phone</span>
                     <span style={{ fontWeight: 600 }}>{selectedEmployee.phone || '—'}</span>
                   </div>
                   <div>
-                    <span style={{ color: 'var(--atlas-text-secondary)', display: 'alock', fontSize: 11 }}>Work Hours</span>
+                    <span className="atlas-label">Work Hours</span>
                     <span style={{ fontWeight: 600 }}>{selectedEmployee.workHours || '—'}</span>
                   </div>
                 </div>
 
-                {/* Quick Lifecycle Action Buttons */}
-                <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--atlas-grey)', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <h4 style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-navy)', marginBottom: 4 }}>
-                    HR Lifecycle Actions
-                  </h4>
-
+                <div style={{ marginTop: 10, paddingTop: 14, borderTop: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <h3 style={{ fontSize: '0.88rem', marginBottom: 4 }}>HR Lifecycle Actions</h3>
                   <button
-                    className="btn btn-outline atn-sm"
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    style={{ justifyContent: 'flex-start' }}
                     onClick={() => {
                       setOnaUserId(selectedEmployee.id);
                       setShowNewOnboardingModal(true);
                       setSelectedEmployee(null);
                     }}
-                    style={{ justifyContent: 'flex-start', gap: 6 }}
                   >
                     <UserPlus size={13} />
                     <span>Initiate Onboarding Checklist</span>
                   </button>
-
                   <button
-                    className="btn btn-outline atn-sm"
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    style={{ justifyContent: 'flex-start', color: 'var(--atlas-danger-strong)', borderColor: 'color-mix(in oklab, var(--status-danger) 35%, transparent)' }}
                     onClick={() => {
                       setOffUserId(selectedEmployee.id);
                       setShowNewOffboardingModal(true);
                       setSelectedEmployee(null);
                     }}
-                    style={{ justifyContent: 'flex-start', gap: 6, color: 'var(--atlas-danger-strong)', borderColor: 'rgba(220,38,38,0.3)' }}
                   >
                     <UserMinus size={13} />
                     <span>Schedule Offboarding / Exit Handover</span>
@@ -1232,495 +1077,344 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <h4 style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-navy)', margin: 0 }}>
-                  Edit HR Record
-                </h4>
-
                 <div>
-                  <label style={{ fontSize: 11, color: 'var(--atlas-text-secondary)', display: 'alock', marginBottom: 4 }}>Joa Title</label>
-                  <input
-                    type="text"
-                    value={editTitle}
-                    onChange={(e) => setEditTitle(e.target.value)}
-                    style={{ width: '100%', padding: '6px 8px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 12.5 }}
-                  />
+                  <label htmlFor={`${baseId}-edit-title`} className="atlas-label">Job Title</label>
+                  <input id={`${baseId}-edit-title`} type="text" className="atlas-input" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
                 </div>
-
-                <div>
-                  <label style={{ fontSize: 11, color: 'var(--atlas-text-secondary)', display: 'alock', marginBottom: 4 }}>Department</label>
-                  <select
-                    value={editDeptId}
-                    onChange={(e) => setEditDeptId(e.target.value)}
-                    style={{ width: '100%', padding: '6px 8px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 12.5 }}
-                  >
-                    <option value="">Unassigned</option>
-                    {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
-                  </select>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <div>
+                    <label htmlFor={`${baseId}-edit-dept`} className="atlas-label">Department</label>
+                    <select id={`${baseId}-edit-dept`} className="atlas-select" value={editDeptId} onChange={(e) => setEditDeptId(e.target.value)}>
+                      <option value="">Unassigned</option>
+                      {departments.map((d) => (
+                        <option key={d.id} value={d.id}>{d.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor={`${baseId}-edit-team`} className="atlas-label">Team</label>
+                    <select id={`${baseId}-edit-team`} className="atlas-select" value={editTeamId} onChange={(e) => setEditTeamId(e.target.value)}>
+                      <option value="">Unassigned</option>
+                      {teams.filter((t) => !editDeptId || t.department_id === editDeptId).map((t) => (
+                        <option key={t.id} value={t.id}>{t.name}</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
-
                 <div>
-                  <label style={{ fontSize: 11, color: 'var(--atlas-text-secondary)', display: 'alock', marginBottom: 4 }}>Manager</label>
-                  <select
-                    value={editManagerId}
-                    onChange={(e) => setEditManagerId(e.target.value)}
-                    style={{ width: '100%', padding: '6px 8px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 12.5 }}
-                  >
+                  <label htmlFor={`${baseId}-edit-mgr`} className="atlas-label">Manager</label>
+                  <select id={`${baseId}-edit-mgr`} className="atlas-select" value={editManagerId} onChange={(e) => setEditManagerId(e.target.value)}>
                     <option value="">No Manager</option>
-                    {employees.filter(e => e.id !== selectedEmployee.id).map(e => (
+                    {employees.filter((e) => e.id !== selectedEmployee.id).map((e) => (
                       <option key={e.id} value={e.id}>{e.name} ({e.title})</option>
                     ))}
                   </select>
                 </div>
-
-                <div>
-                  <label style={{ fontSize: 11, color: 'var(--atlas-text-secondary)', display: 'alock', marginBottom: 4 }}>Lifecycle State</label>
-                  <select
-                    value={editLifecycle}
-                    onChange={(e) => setEditLifecycle(e.target.value as any)}
-                    style={{ width: '100%', padding: '6px 8px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 12.5 }}
-                  >
-                    <option value="joined">Joined</option>
-                    <option value="onboarding">Onboarding</option>
-                    <option value="active">Active Staff</option>
-                    <option value="on_leave">On Leave</option>
-                    <option value="offboarding">Offboarding</option>
-                    <option value="exited">Exited</option>
-                  </select>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <div>
+                    <label htmlFor={`${baseId}-edit-life`} className="atlas-label">Lifecycle State</label>
+                    <select id={`${baseId}-edit-life`} className="atlas-select" value={editLifecycle} onChange={(e) => setEditLifecycle(e.target.value as any)}>
+                      <option value="joined">Joined</option>
+                      <option value="onboarding">Onboarding</option>
+                      <option value="active">Active Staff</option>
+                      <option value="on_leave">On Leave</option>
+                      <option value="offboarding">Offboarding</option>
+                      <option value="exited">Exited</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor={`${baseId}-edit-acc`} className="atlas-label">Account Status</label>
+                    <select id={`${baseId}-edit-acc`} className="atlas-select" value={editAccountStatus} onChange={(e) => setEditAccountStatus(e.target.value)}>
+                      <option value="active">Active</option>
+                      <option value="pending">Pending</option>
+                      <option value="deactivated">Deactivated</option>
+                    </select>
+                  </div>
                 </div>
-
                 <div>
-                  <label style={{ fontSize: 11, color: 'var(--atlas-text-secondary)', display: 'alock', marginBottom: 4 }}>Account Status</label>
-                  <select
-                    value={editAccountStatus}
-                    onChange={(e) => setEditAccountStatus(e.target.value)}
-                    style={{ width: '100%', padding: '6px 8px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 12.5 }}
-                  >
-                    <option value="active">Active</option>
-                    <option value="pending">Pending</option>
-                    <option value="deactivated">Deactivated</option>
-                  </select>
+                  <label htmlFor={`${baseId}-edit-phone`} className="atlas-label">Phone Number</label>
+                  <input id={`${baseId}-edit-phone`} type="text" className="atlas-input" value={editPhone} onChange={(e) => setEditPhone(e.target.value)} />
                 </div>
-
-                <div>
-                  <label style={{ fontSize: 11, color: 'var(--atlas-text-secondary)', display: 'alock', marginBottom: 4 }}>Phone Numaer</label>
-                  <input
-                    type="text"
-                    value={editPhone}
-                    onChange={(e) => setEditPhone(e.target.value)}
-                    style={{ width: '100%', padding: '6px 8px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 12.5 }}
-                  />
-                </div>
-
-                <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
-                  <button className="btn btn-outline atn-sm" onClick={() => setEditingProfile(false)} disabled={savingProfile}>
+                <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 8 }}>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => setEditingProfile(false)} disabled={savingProfile}>
                     Cancel
                   </button>
-                  <button className="btn btn-primary atn-sm" onClick={handleSaveProfile} disabled={savingProfile} style={{ gap: 4 }}>
-                    {savingProfile && <Loader2 size={12} className="animate-spin" />}
+                  <button type="button" className="btn btn-primary btn-sm" onClick={handleSaveProfile} disabled={savingProfile}>
+                    {savingProfile && <Loader2 size={13} className="animate-spin" />}
                     <span>Save HR Record</span>
                   </button>
                 </div>
               </div>
             )}
           </div>
-        </div>
-      )}
+        )}
+      </AtlasDialog>
 
-      {/* =====================================================================
-          ONBOARDING CHECKLIST DRAWER
-         ===================================================================== */}
-      {selectedOnboarding && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          right: 0,
-          bottom: 0,
-          width: 'min(480px, 90vw)',
-          background: 'var(--atlas-white)',
-          boxShadow: '-4px 0 24px rgba(0,0,0,0.15)',
-          zIndex: 1000,
-          display: 'flex',
-          flexDirection: 'column'
-        }}>
-          <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--atlas-grey)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div>
-              <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--atlas-navy)', margin: 0 }}>
-                Onboarding Checklist
-              </h3>
-              <div style={{ fontSize: 12, color: 'var(--atlas-text-secondary)' }}>{selectedOnboarding.employeeName} · {selectedOnboarding.employeeTitle}</div>
-            </div>
-            <button className="btn btn-ghost atn-sm" onClick={() => setSelectedOnboarding(null)}>
-              <X size={16} />
-            </button>
-          </div>
-
-          <div style={{ flex: 1, overflowY: 'auto', padding: 20 }}>
+      {/* ONBOARDING CHECKLIST DIALOG */}
+      <AtlasDialog
+        isOpen={Boolean(selectedOnboarding)}
+        onClose={() => setSelectedOnboarding(null)}
+        title="Onboarding Checklist"
+        subtitle={selectedOnboarding ? `${selectedOnboarding.employeeName} · ${selectedOnboarding.employeeTitle}` : undefined}
+        maxWidth={520}
+      >
+        {selectedOnboarding && (
+          <div>
             <div style={{ marginBottom: 16 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4 }}>
-                <span style={{ fontWeight: 600, color: 'var(--atlas-navy)' }}>Completion Progress</span>
-                <span style={{ fontWeight: 700, color: 'var(--status-active)' }}>{selectedOnboarding.progressPct}%</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', marginBottom: 6 }}>
+                <span style={{ fontWeight: 700 }}>Completion Progress</span>
+                <span className="font-mono" style={{ fontWeight: 700, color: 'var(--atlas-success-strong)' }}>
+                  {selectedOnboarding.progressPct}%
+                </span>
               </div>
-              <div style={{ height: 8, background: 'var(--atlas-grey)', borderRadius: 4, overflow: 'hidden' }}>
-                <div style={{ width: `${selectedOnboarding.progressPct}%`, height: '100%', background: 'var(--status-active)' }} />
+              <div className="progress-bar-container">
+                <div className="progress-fill" style={{ width: `${selectedOnboarding.progressPct}%` }} />
               </div>
             </div>
 
-            <h4 style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-navy)', marginBottom: 10 }}>
-              Milestones & Verifiaale Tasks
-            </h4>
-
+            <h3 style={{ fontSize: '0.88rem', marginBottom: 10 }}>Milestones &amp; Verifiable Tasks</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {selectedOnboarding.items.map((item) => (
-                <div
+                <label
                   key={item.id}
-                  onClick={() => handleToggleOnboardingItem(item.id, item.completed)}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     gap: 10,
-                    padding: '10px 12px',
-                    borderRadius: 6,
-                    border: '1px solid var(--atlas-grey)',
-                    background: item.completed ? 'rgba(16,185,129,0.04)' : '#FFF',
-                    cursor: 'pointer'
+                    padding: '0.65rem 0.85rem',
+                    borderRadius: 8,
+                    border: '1px solid var(--border-subtle)',
+                    background: item.completed ? 'var(--status-active-bg)' : 'var(--surface-subtle)',
+                    cursor: 'pointer',
                   }}
                 >
                   <input
-                    type="checkaox"
+                    type="checkbox"
                     checked={item.completed}
-                    onChange={() => {}}
-                    style={{ cursor: 'pointer', width: 16, height: 16 }}
+                    onChange={() => handleToggleOnboardingItem(item.id, item.completed)}
+                    style={{ width: 16, height: 16 }}
                   />
-                  <span style={{ fontSize: 12.5, color: item.completed ? 'var(--atlas-text-secondary)' : 'var(--atlas-navy)', textDecoration: item.completed ? 'line-through' : 'none' }}>
+                  <span style={{ fontSize: '0.84rem', color: item.completed ? 'var(--text-secondary)' : 'var(--text-primary)', textDecoration: item.completed ? 'line-through' : 'none' }}>
                     {item.title}
                   </span>
-                </div>
+                </label>
               ))}
             </div>
 
             {selectedOnboarding.notes && (
-              <div style={{ marginTop: 20, padding: 12, background: 'var(--atlas-ag)', borderRadius: 6 }}>
-                <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--atlas-text-secondary)', display: 'alock', marginBottom: 2 }}>Notes</span>
-                <p style={{ fontSize: 12, color: 'var(--atlas-text-aody)', margin: 0 }}>{selectedOnboarding.notes}</p>
+              <div style={{ marginTop: 16, padding: 12, background: 'var(--surface-subtle)', borderRadius: 8 }}>
+                <span className="atlas-label">Notes</span>
+                <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', margin: 0 }}>{selectedOnboarding.notes}</p>
               </div>
             )}
           </div>
-        </div>
-      )}
+        )}
+      </AtlasDialog>
 
-      {/* =====================================================================
-          OFFBOARDING CHECKLIST DRAWER
-         ===================================================================== */}
-      {selectedOffboarding && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          right: 0,
-          bottom: 0,
-          width: 'min(480px, 90vw)',
-          background: 'var(--atlas-white)',
-          boxShadow: '-4px 0 24px rgba(0,0,0,0.15)',
-          zIndex: 1000,
-          display: 'flex',
-          flexDirection: 'column'
-        }}>
-          <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--atlas-grey)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div>
-              <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--atlas-navy)', margin: 0 }}>
-                Offboarding & Exit Handover
-              </h3>
-              <div style={{ fontSize: 12, color: 'var(--atlas-text-secondary)' }}>{selectedOffboarding.employeeName} · Last Day: {selectedOffboarding.last_working_date}</div>
-            </div>
-            <button className="btn btn-ghost atn-sm" onClick={() => setSelectedOffboarding(null)}>
-              <X size={16} />
-            </button>
-          </div>
-
-          <div style={{ flex: 1, overflowY: 'auto', padding: 20 }}>
+      {/* OFFBOARDING CHECKLIST DIALOG */}
+      <AtlasDialog
+        isOpen={Boolean(selectedOffboarding)}
+        onClose={() => setSelectedOffboarding(null)}
+        title="Offboarding & Exit Handover"
+        subtitle={selectedOffboarding ? `${selectedOffboarding.employeeName} · Last Day: ${selectedOffboarding.last_working_date}` : undefined}
+        maxWidth={520}
+      >
+        {selectedOffboarding && (
+          <div>
             <div style={{ marginBottom: 16 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4 }}>
-                <span style={{ fontWeight: 600, color: 'var(--atlas-navy)' }}>Handover Progress</span>
-                <span style={{ fontWeight: 700, color: '#F59E0B' }}>{selectedOffboarding.progressPct}%</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', marginBottom: 6 }}>
+                <span style={{ fontWeight: 700 }}>Handover Progress</span>
+                <span className="font-mono" style={{ fontWeight: 700, color: 'var(--accent-gold-bright)' }}>
+                  {selectedOffboarding.progressPct}%
+                </span>
               </div>
-              <div style={{ height: 8, background: 'var(--atlas-grey)', borderRadius: 4, overflow: 'hidden' }}>
-                <div style={{ width: `${selectedOffboarding.progressPct}%`, height: '100%', background: '#F59E0B' }} />
+              <div className="progress-bar-container">
+                <div className="progress-fill" style={{ width: `${selectedOffboarding.progressPct}%` }} />
               </div>
             </div>
-
-            <h4 style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-navy)', marginBottom: 10 }}>
-              Exit Tasks & Handover Milestones
-            </h4>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {selectedOffboarding.items.map((item) => (
-                <div
+                <label
                   key={item.id}
-                  onClick={() => handleToggleOffboardingItem(item.id, item.completed)}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     gap: 10,
-                    padding: '10px 12px',
-                    borderRadius: 6,
-                    border: '1px solid var(--atlas-grey)',
-                    background: item.completed ? 'rgba(16,185,129,0.04)' : '#FFF',
-                    cursor: 'pointer'
+                    padding: '0.65rem 0.85rem',
+                    borderRadius: 8,
+                    border: '1px solid var(--border-subtle)',
+                    background: item.completed ? 'var(--status-active-bg)' : 'var(--surface-subtle)',
+                    cursor: 'pointer',
                   }}
                 >
                   <input
-                    type="checkaox"
+                    type="checkbox"
                     checked={item.completed}
-                    onChange={() => {}}
-                    style={{ cursor: 'pointer', width: 16, height: 16 }}
+                    onChange={() => handleToggleOffboardingItem(item.id, item.completed)}
+                    style={{ width: 16, height: 16 }}
                   />
-                  <span style={{ fontSize: 12.5, color: item.completed ? 'var(--atlas-text-secondary)' : 'var(--atlas-navy)', textDecoration: item.completed ? 'line-through' : 'none' }}>
+                  <span style={{ fontSize: '0.84rem', color: item.completed ? 'var(--text-secondary)' : 'var(--text-primary)', textDecoration: item.completed ? 'line-through' : 'none' }}>
                     {item.title}
                   </span>
-                </div>
+                </label>
               ))}
             </div>
 
             {selectedOffboarding.reason && (
-              <div style={{ marginTop: 16, padding: 12, background: 'var(--atlas-ag)', borderRadius: 6 }}>
-                <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--atlas-text-secondary)', display: 'alock', marginBottom: 2 }}>Reason</span>
-                <p style={{ fontSize: 12, color: 'var(--atlas-text-aody)', margin: 0 }}>{selectedOffboarding.reason}</p>
+              <div style={{ marginTop: 14, padding: 12, background: 'var(--surface-subtle)', borderRadius: 8 }}>
+                <span className="atlas-label">Reason</span>
+                <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', margin: 0 }}>{selectedOffboarding.reason}</p>
               </div>
             )}
 
-            {/* Finalize Action */}
             {selectedOffboarding.status !== 'completed' && (
-              <div style={{ marginTop: 24, paddingTop: 16, borderTop: '1px solid var(--atlas-grey)' }}>
+              <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--border-subtle)' }}>
                 <button
-                  className="btn btn-primary atn-sm"
-                  onClick={async () => {
-                    if (!confirm(`Finalize offboarding for ${selectedOffboarding.employeeName} and safely mark account deactivated?`)) return;
-                    await hrService.finalizeOffboarding(selectedOffboarding.id, true);
-                    setSelectedOffboarding(null);
-                    await loadData();
-                  }}
-                  style={{ width: '100%', justifyContent: 'center', gap: 6, background: 'var(--atlas-danger-strong)', borderColor: 'var(--atlas-danger-strong)' }}
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={finalizingOffboarding}
+                  onClick={handleFinalizeOffboarding}
+                  style={{ width: '100%', background: 'var(--atlas-danger-strong)', borderColor: 'var(--atlas-danger-strong)', color: '#FFFFFF' }}
                 >
-                  <UserMinus size={14} />
-                  <span>Finalize Exit & Deactivate Account</span>
+                  {finalizingOffboarding ? <Loader2 size={14} className="animate-spin" /> : <UserMinus size={14} />}
+                  <span>Finalize Exit &amp; Deactivate Account</span>
                 </button>
               </div>
             )}
           </div>
-        </div>
-      )}
+        )}
+      </AtlasDialog>
 
-      {/* =====================================================================
-          LEAVE DECISION MODAL
-         ===================================================================== */}
-      {leaveDecisionModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(0,0,0,0.5)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1100,
-          padding: 20
-        }}>
-          <div className="atlas-card" style={{ width: 400, padding: 24, background: 'var(--atlas-white)' }}>
-            <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--atlas-navy)', marginBottom: 8 }}>
-              {leaveDecisionModal.type === 'approved' ? 'Approve Leave Request' : 'Reject Leave Request'}
-            </h3>
-            <p style={{ fontSize: 12.5, color: 'var(--atlas-text-secondary)', marginBottom: 14 }}>
-              Record decision for {leaveDecisionModal.name}. A notification will ae dispatched automatically.
-            </p>
-
-            <div style={{ marginBottom: 16 }}>
-              <label style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)', display: 'alock', marginBottom: 4 }}>Optional Review Comment</label>
+      {/* LEAVE DECISION DIALOG */}
+      <AtlasDialog
+        isOpen={Boolean(leaveDecisionModal)}
+        onClose={() => !deciding && setLeaveDecisionModal(null)}
+        title={leaveDecisionModal?.type === 'approved' ? 'Approve Leave Request' : 'Reject Leave Request'}
+        subtitle={leaveDecisionModal ? `Record decision for ${leaveDecisionModal.name}. A notification will be dispatched automatically.` : undefined}
+        maxWidth={420}
+      >
+        {leaveDecisionModal && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div>
+              <label htmlFor={`${baseId}-leave-note`} className="atlas-label">Optional Review Comment</label>
               <textarea
+                id={`${baseId}-leave-note`}
+                className="atlas-textarea"
                 value={decisionComment}
                 onChange={(e) => setDecisionComment(e.target.value)}
                 placeholder="e.g. Approved as discussed with lead."
                 rows={3}
-                style={{ width: '100%', padding: '8px', fontSize: 12.5, borderRadius: 6, border: '1px solid var(--atlas-grey)' }}
               />
             </div>
-
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-              <button className="btn btn-outline atn-sm" onClick={() => setLeaveDecisionModal(null)} disabled={deciding}>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setLeaveDecisionModal(null)} disabled={deciding}>
                 Cancel
               </button>
               <button
-                className={`btn btn-sm ${leaveDecisionModal.type === 'approved' ? 'atn-primary' : 'atn-outline'}`}
+                type="button"
+                className={`btn btn-sm ${leaveDecisionModal.type === 'approved' ? 'btn-primary' : 'btn-outline'}`}
                 onClick={handleDecideLeave}
                 disabled={deciding}
-                style={leaveDecisionModal.type === 'rejected' ? { color: 'var(--atlas-danger-strong)', borderColor: 'rgba(220,38,38,0.3)' } : {}}
+                style={leaveDecisionModal.type === 'rejected' ? { color: 'var(--atlas-danger-strong)', borderColor: 'color-mix(in oklab, var(--status-danger) 35%, transparent)' } : {}}
               >
-                {deciding ? <Loader2 size={12} className="animate-spin" /> : null}
+                {deciding && <Loader2 size={13} className="animate-spin" />}
                 <span>Confirm {leaveDecisionModal.type === 'approved' ? 'Approval' : 'Rejection'}</span>
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </AtlasDialog>
 
-      {/* =====================================================================
-          NEW ONBOARDING MODAL
-         ===================================================================== */}
-      {showNewOnboardingModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(0,0,0,0.5)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1100,
-          padding: 20
-        }}>
-          <div className="atlas-card" style={{ width: 440, padding: 24, background: 'var(--atlas-white)' }}>
-            <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--atlas-navy)', marginBottom: 12 }}>
-              Initiate Employee Onboarding
-            </h3>
-
-            <form onSubmit={handleCreateOnboarding} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div>
-                <label style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)', display: 'alock', marginBottom: 4 }}>Select Employee *</label>
-                <select
-                  value={onaUserId}
-                  onChange={(e) => setOnaUserId(e.target.value)}
-                  required
-                  style={{ width: '100%', padding: '6px 8px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 12.5 }}
-                >
-                  <option value="">Choose an employee…</option>
-                  {employees.map(e => (
-                    <option key={e.id} value={e.id}>{e.name} ({e.email})</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)', display: 'alock', marginBottom: 4 }}>Start Date *</label>
-                <input
-                  type="date"
-                  value={onaStartDate}
-                  onChange={(e) => setOnaStartDate(e.target.value)}
-                  required
-                  style={{ width: '100%', padding: '6px 8px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 12.5 }}
-                />
-              </div>
-
-              <div>
-                <label style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)', display: 'alock', marginBottom: 4 }}>Onboarding Notes</label>
-                <textarea
-                  value={onaNotes}
-                  onChange={(e) => setOnaNotes(e.target.value)}
-                  placeholder="e.g. Remote setup, equipment shipment, orientation mentor."
-                  rows={3}
-                  style={{ width: '100%', padding: '8px', fontSize: 12.5, borderRadius: 6, border: '1px solid var(--atlas-grey)' }}
-                />
-              </div>
-
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 10 }}>
-                <button type="button" className="btn btn-outline atn-sm" onClick={() => setShowNewOnboardingModal(false)} disabled={savingOnboarding}>
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary atn-sm" disabled={savingOnboarding || !onaUserId}>
-                  {savingOnboarding && <Loader2 size={12} className="animate-spin" />}
-                  <span>Create Checklist</span>
-                </button>
-              </div>
-            </form>
+      {/* NEW ONBOARDING DIALOG */}
+      <AtlasDialog
+        isOpen={showNewOnboardingModal}
+        onClose={() => !savingOnboarding && setShowNewOnboardingModal(false)}
+        title="Initiate Employee Onboarding"
+        maxWidth={440}
+      >
+        <form onSubmit={handleCreateOnboarding} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div>
+            <label htmlFor={`${baseId}-onb-emp`} className="atlas-label">Select Employee *</label>
+            <select id={`${baseId}-onb-emp`} className="atlas-select" value={onaUserId} onChange={(e) => setOnaUserId(e.target.value)} required>
+              <option value="">Choose an employee…</option>
+              {employees.map((e) => (
+                <option key={e.id} value={e.id}>{e.name} ({e.email})</option>
+              ))}
+            </select>
           </div>
-        </div>
-      )}
-
-      {/* =====================================================================
-          NEW OFFBOARDING MODAL
-         ===================================================================== */}
-      {showNewOffboardingModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(0,0,0,0.5)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1100,
-          padding: 20
-        }}>
-          <div className="atlas-card" style={{ width: 440, padding: 24, background: 'var(--atlas-white)' }}>
-            <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--atlas-navy)', marginBottom: 12 }}>
-              Schedule Employee Offboarding
-            </h3>
-
-            <form onSubmit={handleCreateOffboarding} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div>
-                <label style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)', display: 'alock', marginBottom: 4 }}>Select Employee *</label>
-                <select
-                  value={offUserId}
-                  onChange={(e) => setOffUserId(e.target.value)}
-                  required
-                  style={{ width: '100%', padding: '6px 8px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 12.5 }}
-                >
-                  <option value="">Choose departing employee…</option>
-                  {employees.map(e => (
-                    <option key={e.id} value={e.id}>{e.name} ({e.title})</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)', display: 'alock', marginBottom: 4 }}>Last Working Date *</label>
-                <input
-                  type="date"
-                  value={offLastDate}
-                  onChange={(e) => setOffLastDate(e.target.value)}
-                  required
-                  style={{ width: '100%', padding: '6px 8px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 12.5 }}
-                />
-              </div>
-
-              <div>
-                <label style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)', display: 'alock', marginBottom: 4 }}>Reason for Departure</label>
-                <input
-                  type="text"
-                  value={offReason}
-                  onChange={(e) => setOffReason(e.target.value)}
-                  placeholder="e.g. Resignation, end of contract, transition."
-                  style={{ width: '100%', padding: '6px 8px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 12.5 }}
-                />
-              </div>
-
-              <div>
-                <label style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)', display: 'alock', marginBottom: 4 }}>Handover Notes</label>
-                <textarea
-                  value={offNotes}
-                  onChange={(e) => setOffNotes(e.target.value)}
-                  placeholder="e.g. Handover repo access to Sarah, transition ongoing sprint tasks."
-                  rows={2}
-                  style={{ width: '100%', padding: '8px', fontSize: 12.5, borderRadius: 6, border: '1px solid var(--atlas-grey)' }}
-                />
-              </div>
-
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 10 }}>
-                <button type="button" className="btn btn-outline atn-sm" onClick={() => setShowNewOffboardingModal(false)} disabled={savingOffboarding}>
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary atn-sm" disabled={savingOffboarding || !offUserId} style={{ background: 'var(--atlas-danger-strong)', borderColor: 'var(--atlas-danger-strong)' }}>
-                  {savingOffboarding && <Loader2 size={12} className="animate-spin" />}
-                  <span>Start Exit Handover</span>
-                </button>
-              </div>
-            </form>
+          <div>
+            <label htmlFor={`${baseId}-onb-date`} className="atlas-label">Start Date *</label>
+            <input id={`${baseId}-onb-date`} type="date" className="atlas-input" value={onaStartDate} onChange={(e) => setOnaStartDate(e.target.value)} required />
           </div>
-        </div>
-      )}
+          <div>
+            <label htmlFor={`${baseId}-onb-notes`} className="atlas-label">Onboarding Notes</label>
+            <textarea
+              id={`${baseId}-onb-notes`}
+              className="atlas-textarea"
+              value={onaNotes}
+              onChange={(e) => setOnaNotes(e.target.value)}
+              placeholder="e.g. Remote setup, equipment shipment, orientation mentor."
+              rows={3}
+            />
+          </div>
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 6 }}>
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => setShowNewOnboardingModal(false)} disabled={savingOnboarding}>
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={savingOnboarding || !onaUserId}>
+              {savingOnboarding && <Loader2 size={13} className="animate-spin" />}
+              <span>Create Checklist</span>
+            </button>
+          </div>
+        </form>
+      </AtlasDialog>
+
+      {/* NEW OFFBOARDING DIALOG */}
+      <AtlasDialog
+        isOpen={showNewOffboardingModal}
+        onClose={() => !savingOffboarding && setShowNewOffboardingModal(false)}
+        title="Schedule Employee Offboarding"
+        maxWidth={440}
+      >
+        <form onSubmit={handleCreateOffboarding} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div>
+            <label htmlFor={`${baseId}-off-emp`} className="atlas-label">Select Employee *</label>
+            <select id={`${baseId}-off-emp`} className="atlas-select" value={offUserId} onChange={(e) => setOffUserId(e.target.value)} required>
+              <option value="">Choose departing employee…</option>
+              {employees.map((e) => (
+                <option key={e.id} value={e.id}>{e.name} ({e.title})</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor={`${baseId}-off-date`} className="atlas-label">Last Working Date *</label>
+            <input id={`${baseId}-off-date`} type="date" className="atlas-input" value={offLastDate} onChange={(e) => setOffLastDate(e.target.value)} required />
+          </div>
+          <div>
+            <label htmlFor={`${baseId}-off-reason`} className="atlas-label">Reason for Departure</label>
+            <input id={`${baseId}-off-reason`} type="text" className="atlas-input" value={offReason} onChange={(e) => setOffReason(e.target.value)} placeholder="e.g. Resignation, end of contract, transition." />
+          </div>
+          <div>
+            <label htmlFor={`${baseId}-off-notes`} className="atlas-label">Handover Notes</label>
+            <textarea id={`${baseId}-off-notes`} className="atlas-textarea" value={offNotes} onChange={(e) => setOffNotes(e.target.value)} placeholder="e.g. Handover repo access, transition ongoing sprint tasks." rows={2} />
+          </div>
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 6 }}>
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => setShowNewOffboardingModal(false)} disabled={savingOffboarding}>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn btn-primary btn-sm"
+              disabled={savingOffboarding || !offUserId}
+              style={{ background: 'var(--atlas-danger-strong)', borderColor: 'var(--atlas-danger-strong)', color: '#FFFFFF' }}
+            >
+              {savingOffboarding && <Loader2 size={13} className="animate-spin" />}
+              <span>Start Exit Handover</span>
+            </button>
+          </div>
+        </form>
+      </AtlasDialog>
     </div>
   );
 };

@@ -16,9 +16,13 @@ import {
   RotateCcw
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { accessControlService } from '../services/accessControlService';
+import { CountUp } from '../components/motion';
 import { usersService, UserManagementItem } from '../services/usersService';
 import { auditService } from '../services/auditService';
-import { DepartmentRow, TeamRow, UserRole, AccountStatus, AuditLogRow } from '../types/database';
+import { AtlasDialog } from '../components/AtlasDialog';
+import { UserAvatar } from '../components/UserAvatar';
+import { DepartmentRow, TeamRow, UserRole, AccountStatus, AuditLogRow, ProfileRow } from '../types/database';
 
 interface AdminScreenProps {
   navigate: (path: string) => void;
@@ -203,478 +207,455 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ navigate }) => {
     ? teams.filter(t => t.department_id === assignDept)
     : teams;
 
+  const ROLE_LABEL: Record<string, string> = {
+    super_admin: 'Super Admin', ceo: 'CEO', admin: 'Admin', hr: 'HR', manager: 'Manager',
+    team_lead: 'Team Lead', employee: 'Employee', intern: 'Intern', guest: 'Guest',
+  };
+  const MATRIX_ROLES: UserRole[] = ['super_admin', 'ceo', 'admin', 'hr', 'manager', 'team_lead', 'employee', 'intern', 'guest'];
+  const asProfile = (role: UserRole) => ({ role } as unknown as ProfileRow);
+  const CAPABILITIES: { label: string; group: string; check: (r: UserRole) => boolean }[] = [
+    { group: 'Screens', label: 'Command Centre', check: (r) => accessControlService.canAccessCEOWorkspace(asProfile(r)) },
+    { group: 'Screens', label: 'HR Operations', check: (r) => accessControlService.isHR(asProfile(r)) },
+    { group: 'Screens', label: 'Organisation Insights', check: (r) => accessControlService.canAccessRoute({ role: r }, 'insights') },
+    { group: 'Screens', label: 'Partnerships', check: (r) => accessControlService.canAccessRoute({ role: r }, 'partnerships') },
+    { group: 'Screens', label: 'Admin & access', check: (r) => accessControlService.canAccessRoute({ role: r }, 'admin') },
+    { group: 'Actions', label: 'Create projects', check: (r) => accessControlService.canCreateProject(asProfile(r)) },
+    { group: 'Actions', label: 'Post announcements', check: (r) => accessControlService.canCreateAnnouncement(asProfile(r)) },
+    { group: 'Actions', label: 'Manage decisions', check: (r) => accessControlService.canManageDecisions(asProfile(r)) },
+  ];
+  const statusCounts = {
+    active: usersList.filter((u) => u.account_status === 'active').length,
+    deactivated: usersList.filter((u) => u.account_status === 'deactivated').length,
+    rejected: usersList.filter((u) => u.account_status === 'rejected').length,
+  };
+  const STATUS_BADGE: Record<string, { cls: string; label: string }> = {
+    pending: { cls: 'badge-yellow', label: 'Pending' },
+    active: { cls: 'badge-success', label: 'Active' },
+    deactivated: { cls: 'badge-danger', label: 'Deactivated' },
+    rejected: { cls: 'badge-indigo', label: 'Rejected' },
+  };
+  const humanAction = (a: string) => String(a || '').replace(/_/g, ' ').toLowerCase();
+  const summariseDetails = (d?: Record<string, any> | null) =>
+    d
+      ? Object.entries(d)
+          .filter(([, v]) => v !== null && v !== undefined && typeof v !== 'object')
+          .slice(0, 3)
+          .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`)
+          .join(' · ')
+      : '';
+  const pendingUsers = usersList.filter((u) => u.account_status === 'pending');
+
   return (
-    <div className="page-container">
-      {/* Top Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-        <div>
-          <h1 style={{ fontSize: 24, marginBottom: 4 }}>Administration & Governance</h1>
-          <p style={{ fontSize: 13.5, color: 'var(--atlas-text-secondary)' }}>
-            Live enterprise user management, role-based access control (RBAC), and SOC2 audit telemetry.
-          </p>
+    <div>
+      <section className="hero-band">
+        <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 28 }}>
+          <div style={{ flex: '1 1 360px' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <span className="badge badge-yellow">Admin</span>
+              <span className="badge"><Shield size={11} /> Role-based access</span>
+            </div>
+            <h1 className="hero-title">Admin &amp; <em>access</em></h1>
+            <p className="hero-subtitle">
+              {pendingCount > 0
+                ? `${pendingCount} sign-up${pendingCount === 1 ? ' is' : 's are'} waiting for approval. Approve, assign a role and set reporting lines.`
+                : 'Approve new joiners, set roles and reporting lines, and review every privileged action.'}
+            </p>
+            {pendingCount > 0 && (
+              <div style={{ display: 'flex', gap: 8, marginTop: 18, flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn-primary" onClick={() => { setActiveTab('users'); setStatusFilter('pending'); }}>
+                  <Clock size={15} /> Review {pendingCount} pending
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="hero-stats">
+            <div className="hero-stat">
+              <div className="hero-stat-label"><Users size={12} /> Active accounts</div>
+              <div className="hero-stat-value"><CountUp value={statusCounts.active} /></div>
+              <div className="hero-stat-meta">{usersList.length} total</div>
+            </div>
+            <div className={`hero-stat ${pendingCount ? 'alert' : ''}`}>
+              <div className="hero-stat-label"><Clock size={12} /> Pending</div>
+              <div className="hero-stat-value"><CountUp value={pendingCount} /></div>
+              <div className="hero-stat-meta">awaiting approval</div>
+            </div>
+            <div className="hero-stat">
+              <div className="hero-stat-label"><Ban size={12} /> Deactivated</div>
+              <div className="hero-stat-value"><CountUp value={statusCounts.deactivated} /></div>
+              <div className="hero-stat-meta">{statusCounts.rejected} rejected</div>
+            </div>
+            <div className="hero-stat">
+              <div className="hero-stat-label"><FileText size={12} /> Audit events</div>
+              <div className="hero-stat-value"><CountUp value={auditLogs.length} /></div>
+              <div className="hero-stat-meta">recent privileged actions</div>
+            </div>
+          </div>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
-          <span className="badge badge-navy">SOC2 Type II Protected</span>
+      </section>
+
+      <div className="page-container">
+        {actionSuccess && (
+          <div role="status" className="list-row" style={{ marginBottom: 14, borderColor: 'color-mix(in oklab, var(--status-active) 35%, transparent)' }}>
+            <span className="tone-icon teal"><CheckCircle2 size={15} /></span>
+            <span className="list-row-main"><span className="list-row-title">{actionSuccess}</span></span>
+          </div>
+        )}
+        {actionError && !modalMode && (
+          <div role="alert" className="list-row tone-danger" style={{ marginBottom: 14 }}>
+            <span className="tone-icon danger"><AlertCircle size={15} /></span>
+            <span className="list-row-main"><span className="list-row-title" style={{ whiteSpace: 'normal' }}>{actionError}</span></span>
+          </div>
+        )}
+
+        <div className="seg" role="tablist" aria-label="Administration sections" style={{ marginBottom: '1.1rem' }}>
+          <button type="button" role="tab" aria-selected={activeTab === 'users'} onClick={() => setActiveTab('users')}>
+            <Users size={14} /> People &amp; sign-ups
+            {pendingCount > 0 && <span className="tabular-nums" style={{ fontSize: '0.68rem', padding: '0 6px', borderRadius: 99, background: 'var(--kesar-500)', color: '#fff' }}>{pendingCount}</span>}
+          </button>
+          <button type="button" role="tab" aria-selected={activeTab === 'roles'} onClick={() => setActiveTab('roles')}>
+            <ShieldCheck size={14} /> Roles &amp; permissions
+          </button>
+          <button type="button" role="tab" aria-selected={activeTab === 'audit'} onClick={() => setActiveTab('audit')}>
+            <FileText size={14} /> Audit log
+          </button>
         </div>
-      </div>
 
-      {/* Global Action Notifications */}
-      {actionSuccess && (
-        <div style={{
-          padding: '10px 14px', borderRadius: 6, background: 'rgba(16, 185, 129, 0.1)',
-          border: '1px solid rgba(16, 185, 129, 0.3)', color: 'var(--atlas-success-strong)', fontSize: 13,
-          marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8
-        }}>
-          <CheckCircle2 size={16} />
-          <span>{actionSuccess}</span>
-        </div>
-      )}
+        {/* PEOPLE & SIGN-UPS */}
+        {activeTab === 'users' && (
+          <>
+            {pendingUsers.length > 0 && statusFilter !== 'pending' && (
+              <div className="panel-grid-3" style={{ marginBottom: '1rem' }}>
+                {pendingUsers.slice(0, 3).map((u) => (
+                  <div key={u.id} className="feature-card tone-warn">
+                    <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                      <UserAvatar name={u.name} size={38} />
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontWeight: 600 }}>{u.name}</div>
+                        <div className="card-sub" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{u.email}</div>
+                      </div>
+                      <span className="badge badge-yellow">New</span>
+                    </div>
+                    <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                      Signed up {new Date(u.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}{u.location ? ` · ${u.location}` : ''}
+                    </div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button type="button" className="btn btn-primary btn-sm" onClick={() => openApproveModal(u)} disabled={mutatingId === u.id}><Check size={13} /> Approve</button>
+                      <button type="button" className="btn btn-outline btn-sm" onClick={() => handleReject(u)} disabled={mutatingId === u.id}>
+                        {mutatingId === u.id ? <Loader2 size={12} className="animate-spin" /> : <Ban size={12} />} Reject
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
 
-      {/* Main Tabs */}
-      <div style={{ display: 'flex', gap: 8, borderBottom: '1px solid var(--atlas-grey)', paddingBottom: 12, marginBottom: 20 }}>
-        <button
-          onClick={() => setActiveTab('users')}
-          className={`btn btn-sm ${activeTab === 'users' ? 'btn-primary' : 'btn-outline'}`}
-          style={{ gap: 6 }}
-        >
-          <Users size={14} />
-          <span>Users & Onboarding</span>
-          {pendingCount > 0 && (
-            <span style={{
-              background: 'var(--status-danger)', color: 'var(--on-status-text)', fontSize: 10, fontWeight: 700,
-              padding: '2px 6px', borderRadius: 10, marginLeft: 4
-            }}>
-              {pendingCount} Pending
-            </span>
-          )}
-        </button>
-
-        <button
-          onClick={() => setActiveTab('roles')}
-          className={`btn btn-sm ${activeTab === 'roles' ? 'btn-primary' : 'btn-outline'}`}
-          style={{ gap: 6 }}
-        >
-          <ShieldCheck size={14} />
-          <span>Roles & Permissions Matrix</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('audit')}
-          className={`btn btn-sm ${activeTab === 'audit' ? 'btn-primary' : 'btn-outline'}`}
-          style={{ gap: 6 }}
-        >
-          <FileText size={14} />
-          <span>Audit Logs</span>
-        </button>
-      </div>
-
-      {/* TAB 1: USERS & ONBOARDING */}
-      {activeTab === 'users' && (
-        <div>
-          {/* Filters Bar */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginBottom: 16, alignItems: 'center' }}>
-            <div style={{ position: 'relative', flex: 1, minWidth: 240 }}>
-              <Search size={15} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--atlas-text-muted)' }} />
-              <input
-                type="text"
-                placeholder="Search by name or email..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                style={{
-                  width: '100%', padding: '8px 12px 8px 32px', borderRadius: 6,
-                  border: '1px solid var(--atlas-grey)', fontSize: 13, outline: 'none'
-                }}
-              />
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12, alignItems: 'center' }}>
+              <div style={{ position: 'relative', flex: '1 1 220px', maxWidth: 320 }}>
+                <Search size={15} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                <input type="search" aria-label="Search users by name or email" className="atlas-input" placeholder="Search name or email…" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} style={{ paddingLeft: 32 }} />
+              </div>
+              <div className="seg" role="group" aria-label="Filter users by status">
+                {(['all', 'pending', 'active', 'deactivated', 'rejected'] as const).map((st) => (
+                  <button key={st} type="button" aria-pressed={statusFilter === st} onClick={() => setStatusFilter(st)} style={{ textTransform: 'capitalize' }}>
+                    {st === 'all' ? 'All' : st}
+                  </button>
+                ))}
+              </div>
+              <select aria-label="Filter users by role" className="atlas-select" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} style={{ width: 'auto', minWidth: 140 }}>
+                <option value="all">All roles</option>
+                {MATRIX_ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+              </select>
+              <span style={{ marginLeft: 'auto', fontSize: '0.78rem', color: 'var(--text-muted)' }}>{filteredUsers.length} of {usersList.length}</span>
             </div>
 
-            <select
-              value={statusFilter}
-              onChange={(e: any) => setStatusFilter(e.target.value)}
-              style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, background: 'var(--atlas-white)' }}
-            >
-              <option value="all">All Statuses</option>
-              <option value="pending">Pending Approval ({pendingCount})</option>
-              <option value="active">Active Only</option>
-              <option value="rejected">Rejected</option>
-              <option value="deactivated">Deactivated</option>
-            </select>
+            <div className="atlas-card" style={{ overflow: 'hidden' }}>
+              {loading ? (
+                <div className="card-body stack">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton" style={{ height: 48 }} />)}</div>
+              ) : filteredUsers.length === 0 ? (
+                <div className="card-body"><div className="empty-state">No accounts match these filters.</div></div>
+              ) : (
+                <div className="table-scroll" tabIndex={0} role="region" aria-label="User accounts">
+                  <table className="atlas-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Person</th>
+                        <th scope="col">Role</th>
+                        <th scope="col">Department</th>
+                        <th scope="col">Reports to</th>
+                        <th scope="col">Status</th>
+                        <th scope="col" style={{ textAlign: 'right' }}><span className="visually-hidden">Actions</span></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredUsers.map((u) => {
+                        const isPending = u.account_status === 'pending';
+                        const isDeactivated = u.account_status === 'deactivated';
+                        const isRejected = u.account_status === 'rejected';
+                        const isActive = u.account_status === 'active';
+                        const badge = STATUS_BADGE[u.account_status] || { cls: 'badge-outline', label: u.account_status };
+                        return (
+                          <tr key={u.id}>
+                            <td>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                <UserAvatar name={u.name} size={32} />
+                                <div style={{ minWidth: 0 }}>
+                                  <div style={{ fontWeight: 600 }}>{u.name}{u.id === user?.id && <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}> (you)</span>}</div>
+                                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{u.email}</div>
+                                </div>
+                              </div>
+                            </td>
+                            <td><span className={`badge ${u.role === 'super_admin' ? 'badge-yellow' : u.role === 'admin' || u.role === 'ceo' ? 'badge-navy' : 'badge-outline'}`}>{ROLE_LABEL[u.role] || u.role}</span></td>
+                            <td>
+                              <div>{u.department_name || '—'}</div>
+                              {u.team_name && <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{u.team_name}</div>}
+                            </td>
+                            <td style={{ color: 'var(--text-secondary)' }}>{u.manager_name || '—'}</td>
+                            <td><span className={`badge badge-dot ${badge.cls}`}>{badge.label}</span></td>
+                            <td style={{ textAlign: 'right' }}>
+                              <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                                {isPending && (
+                                  <>
+                                    <button type="button" className="btn btn-primary btn-sm" onClick={() => openApproveModal(u)} disabled={mutatingId === u.id}><Check size={13} /> Approve</button>
+                                    <button type="button" className="btn btn-outline btn-sm" onClick={() => handleReject(u)} disabled={mutatingId === u.id}>
+                                      {mutatingId === u.id ? <Loader2 size={12} className="animate-spin" /> : <Ban size={12} />} Reject
+                                    </button>
+                                  </>
+                                )}
+                                {isRejected && (
+                                  <button type="button" className="btn btn-outline btn-sm" onClick={() => handleReconsider(u)} disabled={mutatingId === u.id}>
+                                    {mutatingId === u.id ? <Loader2 size={12} className="animate-spin" /> : <RotateCcw size={12} />} Reconsider
+                                  </button>
+                                )}
+                                {!isPending && !isRejected && (
+                                  <>
+                                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => openEditModal(u)}>Edit role</button>
+                                    {isDeactivated ? (
+                                      <button type="button" className="btn btn-outline btn-sm" onClick={() => handleReactivate(u)} disabled={mutatingId === u.id}>
+                                        {mutatingId === u.id ? <Loader2 size={12} className="animate-spin" /> : <RotateCcw size={12} />} Reactivate
+                                      </button>
+                                    ) : (
+                                      isActive && u.id !== user?.id && (
+                                        <button type="button" className="icon-btn" aria-label={`Deactivate ${u.name}`} title="Deactivate" onClick={() => handleDeactivate(u)} disabled={mutatingId === u.id}>
+                                          {mutatingId === u.id ? <Loader2 size={13} className="animate-spin" /> : <XCircle size={14} />}
+                                        </button>
+                                      )
+                                    )}
+                                  </>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </>
+        )}
 
-            <select
-              value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value)}
-              style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, background: 'var(--atlas-white)' }}
-            >
-              <option value="all">All Roles</option>
-              <option value="super_admin">Super Admin</option>
-              <option value="admin">Admin</option>
-              <option value="manager">Manager</option>
-              <option value="team_lead">Team Lead</option>
-              <option value="employee">Employee</option>
-              <option value="guest">Guest</option>
-            </select>
-          </div>
-
-          {/* Users Table */}
-          <div className="atlas-card" style={{ padding: 0, overflow: 'hidden' }}>
-            {loading ? (
-              <div style={{ padding: 40, textAlign: 'center', color: 'var(--atlas-text-secondary)' }}>
-                <Loader2 size={24} className="animate-spin" style={{ margin: '0 auto 10px' }} />
-                <span>Loading users from database…</span>
+        {/* ROLES & PERMISSIONS */}
+        {activeTab === 'roles' && (
+          <div className="atlas-card" style={{ overflow: 'hidden' }}>
+            <div className="card-header">
+              <div>
+                <h2>Roles &amp; permissions</h2>
+                <p className="card-sub">Generated from the access rules the app enforces — what you see here is what each role can do.</p>
               </div>
-            ) : filteredUsers.length === 0 ? (
-              <div style={{ padding: 40, textAlign: 'center', color: 'var(--atlas-text-secondary)' }}>
-                No user records match the selected filters.
-              </div>
-            ) : (
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            </div>
+            <div className="table-scroll" tabIndex={0} role="region" aria-label="Role permission matrix">
+              <table className="atlas-table">
                 <thead>
-                  <tr style={{ background: 'var(--atlas-bg)', borderBottom: '1px solid var(--atlas-grey)', textAlign: 'left', color: 'var(--atlas-text-secondary)', fontSize: 11.5, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    <th style={{ padding: '12px 16px' }}>User Details</th>
-                    <th style={{ padding: '12px 16px' }}>Current Role</th>
-                    <th style={{ padding: '12px 16px' }}>Department & Team</th>
-                    <th style={{ padding: '12px 16px' }}>Account Status</th>
-                    <th style={{ padding: '12px 16px', textAlign: 'right' }}>Actions</th>
+                  <tr>
+                    <th scope="col">Capability</th>
+                    {MATRIX_ROLES.map((r) => (
+                      <th key={r} scope="col" style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        {ROLE_LABEL[r]}
+                        <div className="tabular-nums" style={{ fontWeight: 400, fontSize: '0.68rem', color: 'var(--text-muted)' }}>
+                          {usersList.filter((u) => u.role === r && u.account_status === 'active').length} people
+                        </div>
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredUsers.map((u) => {
-                    const isPending = u.account_status === 'pending';
-                    const isDeactivated = u.account_status === 'deactivated';
-                    const isRejected = u.account_status === 'rejected';
-                    const isActive = u.account_status === 'active';
-
-                    return (
-                      <tr key={u.id} style={{ borderBottom: '1px solid var(--atlas-grey-light)' }}>
-                        <td style={{ padding: '12px 16px' }}>
-                          <div style={{ fontWeight: 600, color: 'var(--atlas-navy)' }}>{u.name}</div>
-                          <div style={{ fontSize: 12, color: 'var(--atlas-text-secondary)' }}>{u.email}</div>
-                        </td>
-                        <td style={{ padding: '12px 16px' }}>
-                          <span className={`badge ${u.role === 'super_admin' ? 'badge-yellow' : u.role === 'admin' ? 'badge-navy' : 'badge-outline'}`}>
-                            {u.role.replace('_', ' ')}
-                          </span>
-                        </td>
-                        <td style={{ padding: '12px 16px' }}>
-                          <div style={{ color: 'var(--atlas-navy)', fontWeight: 500 }}>{u.department_name}</div>
-                          <div style={{ fontSize: 11.5, color: 'var(--atlas-text-muted)' }}>{u.team_name}</div>
-                        </td>
-                        <td style={{ padding: '12px 16px' }}>
-                          {isPending ? (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'rgba(252, 163, 17, 0.15)', color: 'var(--atlas-warning-strong)', padding: '3px 8px', borderRadius: 4, fontSize: 11.5, fontWeight: 700 }}>
-                              <Clock size={12} /> Pending Approval
-                            </span>
-                          ) : isDeactivated ? (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'rgba(239, 68, 68, 0.1)', color: 'var(--atlas-danger-strong)', padding: '3px 8px', borderRadius: 4, fontSize: 11.5, fontWeight: 600 }}>
-                              <XCircle size={12} /> Deactivated
-                            </span>
-                          ) : isRejected ? (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'rgba(147, 51, 234, 0.1)', color: '#7C3AED', padding: '3px 8px', borderRadius: 4, fontSize: 11.5, fontWeight: 600 }}>
-                              <Ban size={12} /> Rejected
-                            </span>
-                          ) : isActive ? (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'rgba(16, 185, 129, 0.1)', color: 'var(--atlas-success-strong)', padding: '3px 8px', borderRadius: 4, fontSize: 11.5, fontWeight: 600 }}>
-                              <CheckCircle2 size={12} /> Active
-                            </span>
-                          ) : (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'var(--atlas-grey-light)', color: 'var(--atlas-text-secondary)', padding: '3px 8px', borderRadius: 4, fontSize: 11.5, fontWeight: 500 }}>
-                              <AlertCircle size={12} /> Unknown
-                            </span>
-                          )}
-                        </td>
-                        <td style={{ padding: '12px 16px', textAlign: 'right' }}>
-                          <div style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-                            {/* PENDING → Approve & Assign + Reject */}
-                            {isPending && (
-                              <>
-                                <button
-                                  className="btn btn-primary btn-sm"
-                                  onClick={() => openApproveModal(u)}
-                                  disabled={mutatingId === u.id}
-                                  style={{ gap: 4, padding: '5px 10px', fontSize: 12 }}
-                                >
-                                  <Check size={13} />
-                                  <span>Approve & Assign</span>
-                                </button>
-                                <button
-                                  className="btn btn-outline btn-sm"
-                                  onClick={() => handleReject(u)}
-                                  disabled={mutatingId === u.id}
-                                  style={{ gap: 4, padding: '5px 8px', fontSize: 12, color: 'var(--atlas-danger-strong)', borderColor: 'rgba(239,68,68,0.3)' }}
-                                >
-                                  {mutatingId === u.id ? <Loader2 size={12} className="animate-spin" /> : <Ban size={12} />}
-                                  <span>Reject</span>
-                                </button>
-                              </>
+                  {CAPABILITIES.map((cap, i) => (
+                    <React.Fragment key={cap.label}>
+                      {(i === 0 || CAPABILITIES[i - 1].group !== cap.group) && (
+                        <tr>
+                          <td colSpan={MATRIX_ROLES.length + 1} style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', background: 'var(--surface-subtle)', paddingTop: 8, paddingBottom: 8 }}>
+                            {cap.group}
+                          </td>
+                        </tr>
+                      )}
+                      <tr>
+                        <td style={{ fontWeight: 500 }}>{cap.label}</td>
+                        {MATRIX_ROLES.map((r) => (
+                          <td key={r} style={{ textAlign: 'center' }}>
+                            {cap.check(r) ? (
+                              <span aria-label="Allowed" style={{ display: 'inline-grid', placeItems: 'center', width: 22, height: 22, borderRadius: 7, background: 'color-mix(in oklab, var(--status-active) 14%, transparent)', color: 'var(--atlas-success-strong)' }}>
+                                <Check size={13} />
+                              </span>
+                            ) : (
+                              <span aria-label="Not allowed" style={{ color: 'var(--text-muted)', opacity: 0.5 }}>—</span>
                             )}
-
-                            {/* REJECTED → Reconsider only */}
-                            {isRejected && (
-                              <button
-                                className="btn btn-outline btn-sm"
-                                onClick={() => handleReconsider(u)}
-                                disabled={mutatingId === u.id}
-                                style={{ gap: 4, padding: '5px 10px', fontSize: 12, color: '#7C3AED', borderColor: 'rgba(147,51,234,0.3)' }}
-                              >
-                                {mutatingId === u.id ? <Loader2 size={12} className="animate-spin" /> : <RotateCcw size={12} />}
-                                <span>Reconsider</span>
-                              </button>
-                            )}
-
-                            {/* ACTIVE or DEACTIVATED → Configure Role + Deactivate/Reactivate */}
-                            {!isPending && !isRejected && (
-                              <>
-                                <button
-                                  className="btn btn-outline btn-sm"
-                                  onClick={() => openEditModal(u)}
-                                  style={{ padding: '5px 8px', fontSize: 12 }}
-                                >
-                                  Configure Role
-                                </button>
-                                {isDeactivated ? (
-                                  <button
-                                    className="btn btn-sm"
-                                    onClick={() => handleReactivate(u)}
-                                    disabled={mutatingId === u.id}
-                                    style={{ padding: '5px 8px', fontSize: 12, background: 'var(--status-active)', color: 'var(--on-status-text)' }}
-                                  >
-                                    {mutatingId === u.id ? <Loader2 size={12} className="animate-spin" /> : null}
-                                    Reactivate
-                                  </button>
-                                ) : (
-                                  isActive && (
-                                    <button
-                                      className="btn btn-outline btn-sm"
-                                      onClick={() => handleDeactivate(u)}
-                                      disabled={mutatingId === u.id}
-                                      style={{ padding: '5px 8px', fontSize: 12, color: 'var(--atlas-danger-strong)' }}
-                                    >
-                                      Deactivate
-                                    </button>
-                                  )
-                                )}
-                              </>
-                            )}
-                          </div>
-                        </td>
+                          </td>
+                        ))}
                       </tr>
-                    );
-                  })}
+                    </React.Fragment>
+                  ))}
                 </tbody>
               </table>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 2: ROLES & PERMISSIONS MATRIX */}
-      {activeTab === 'roles' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
-          <div className="atlas-card" style={{ padding: 20 }}>
-            <h3 style={{ fontSize: 15, marginBottom: 14 }}>Projects & Tasks Governance</h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                <span>Create & Archive Projects</span>
-                <span className="badge badge-navy">Team Lead, Manager, Admin</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                <span>Assign Work & Checklists</span>
-                <span className="badge badge-navy">All Active Members</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                <span>Delete Tasks / Milestones</span>
-                <span className="badge badge-yellow">Team Lead & Admin</span>
-              </div>
+            </div>
+            <div className="card-body" style={{ fontSize: '0.76rem', color: 'var(--text-muted)', borderTop: '1px solid var(--border-subtle)' }}>
+              HR Operations is also open to managers, leads and employees in the People Operations department. Anyone whose title says CEO, founder or MD gets the Command Centre.
             </div>
           </div>
+        )}
 
-          <div className="atlas-card" style={{ padding: 20 }}>
-            <h3 style={{ fontSize: 15, marginBottom: 14 }}>Knowledge & Decisions (DEC-XX)</h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                <span>Formalize Architecture Decisions</span>
-                <span className="badge badge-navy">Team Lead & Above</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                <span>Publish Knowledge SOPs</span>
-                <span className="badge badge-navy">All Active Members</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                <span>Manage Knowledge Categories</span>
-                <span className="badge badge-yellow">Admin Only</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="atlas-card" style={{ padding: 20 }}>
-            <h3 style={{ fontSize: 15, marginBottom: 14 }}>Partnerships CRM & Executive Telemetry</h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                <span>View & Edit Strategic CRM</span>
-                <span className="badge badge-navy">Manager & Admin</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                <span>Access Organisation Insights</span>
-                <span className="badge badge-navy">Manager & Admin</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                <span>View SOC2 Security Audit Logs</span>
-                <span className="badge badge-yellow">Admin & Super Admin</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 3: AUDIT LOGS */}
-      {activeTab === 'audit' && (
-        <div className="atlas-card" style={{ padding: 0, overflow: 'hidden' }}>
-          <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--atlas-grey)', background: 'var(--atlas-bg)' }}>
-            <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--atlas-navy)' }}>
-              Live Security & Administrative Events
-            </h3>
-          </div>
-          {auditLogs.length === 0 ? (
-            <div style={{ padding: 30, textAlign: 'center', color: 'var(--atlas-text-secondary)' }}>
-              No audit events logged yet.
-            </div>
-          ) : (
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-              <thead>
-                <tr style={{ borderBottom: '1px solid var(--atlas-grey)', textAlign: 'left', color: 'var(--atlas-text-secondary)', fontSize: 11, textTransform: 'uppercase' }}>
-                  <th style={{ padding: '10px 16px' }}>Action</th>
-                  <th style={{ padding: '10px 16px' }}>Target Entity</th>
-                  <th style={{ padding: '10px 16px' }}>Details</th>
-                  <th style={{ padding: '10px 16px', textAlign: 'right' }}>Timestamp</th>
-                </tr>
-              </thead>
-              <tbody>
-                {auditLogs.map((log) => (
-                  <tr key={log.id} style={{ borderBottom: '1px solid var(--atlas-grey-light)' }}>
-                    <td style={{ padding: '10px 16px', fontWeight: 600, color: 'var(--atlas-navy)' }}>
-                      {log.action}
-                    </td>
-                    <td style={{ padding: '10px 16px', color: 'var(--atlas-text-secondary)' }}>
-                      {log.entity_type} ({log.entity_id})
-                    </td>
-                    <td style={{ padding: '10px 16px', color: 'var(--atlas-text-body-muted)', fontFamily: 'monospace', fontSize: 11 }}>
-                      {log.details ? JSON.stringify(log.details) : '—'}
-                    </td>
-                    <td style={{ padding: '10px 16px', textAlign: 'right', color: 'var(--atlas-text-muted)' }}>
-                      {new Date(log.created_at).toLocaleString()}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      )}
-
-      {/* APPROVAL & ROLE ASSIGNMENT MODAL */}
-      {modalMode && selectedUser && (
-        <div className="glass-overlay" onClick={() => setModalMode(null)}>
-          <div className="glass-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
-            <div style={{ padding: '18px 24px', borderBottom: '1px solid var(--atlas-grey)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        {/* AUDIT LOG */}
+        {activeTab === 'audit' && (
+          <div className="atlas-card">
+            <div className="card-header">
               <div>
-                <h3 style={{ fontSize: 17, color: 'var(--atlas-navy)', fontWeight: 700 }}>
-                  {modalMode === 'approve' ? 'Approve & Assign New User' : 'Configure User Role & Department'}
-                </h3>
-                <span style={{ fontSize: 12.5, color: 'var(--atlas-text-secondary)' }}>{selectedUser.name} ({selectedUser.email})</span>
+                <h2>Audit log</h2>
+                <p className="card-sub">Privileged and administrative actions, newest first</p>
               </div>
-              <button onClick={() => setModalMode(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--atlas-text-muted)' }}>
-                <X size={18} />
-              </button>
             </div>
-
-            <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {actionError && (
-                <div style={{ padding: '10px 12px', background: 'rgba(239, 68, 68, 0.1)', color: 'var(--atlas-danger-strong)', borderRadius: 6, fontSize: 12.5 }}>
-                  {actionError}
+            <div className="card-body">
+              {auditLogs.length === 0 ? (
+                <div className="empty-state">No audit events yet.</div>
+              ) : (
+                <div className="timeline">
+                  {auditLogs.map((log) => {
+                    const actor = usersList.find((u) => u.id === log.actor_id);
+                    const detail = summariseDetails(log.details);
+                    return (
+                      <div key={log.id} className="timeline-item">
+                        <span className="timeline-dot"><ShieldCheck size={13} /></span>
+                        <div className="timeline-body">
+                          <strong>{actor?.name || 'System'}</strong> {humanAction(log.action)}{' '}
+                          <span style={{ color: 'var(--text-muted)' }}>on {log.entity_type.replace(/_/g, ' ')}</span>
+                          {detail && <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: 3 }}>{detail}</div>}
+                          <div className="timeline-time">
+                            {new Date(log.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
+            </div>
+          </div>
+        )}
 
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 6 }}>
-                  Assign Role
-                </label>
-                <select
-                  value={assignRole}
-                  onChange={(e: any) => setAssignRole(e.target.value)}
-                  style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, background: 'var(--atlas-white)' }}
-                >
-                  <option value="employee">Employee (Standard Workspace Access)</option>
-                  <option value="team_lead">Team Lead (Team tasks & DEC decisions)</option>
-                  <option value="manager">Manager (Department insights & CRM)</option>
-                  <option value="admin">Admin (HR & User Management)</option>
-                  <option value="super_admin">Super Admin (Full System Control)</option>
-                  <option value="guest">Guest (Restricted Partner)</option>
-                </select>
+      {/* APPROVAL & ROLE ASSIGNMENT MODAL (Native Top-Layer Dialog) */}
+      <AtlasDialog
+        isOpen={Boolean(modalMode && selectedUser)}
+        onClose={() => { if (!submitting) setModalMode(null); }}
+        title={modalMode === 'approve' ? 'Approve & Assign New User' : 'Configure User Role & Department'}
+        subtitle={selectedUser ? `${selectedUser.name} (${selectedUser.email})` : undefined}
+        maxWidth={480}
+      >
+        {selectedUser && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {actionError && (
+              <div style={{ padding: '10px 12px', background: 'var(--status-danger-bg)', color: 'var(--atlas-danger-strong)', borderRadius: 8, fontSize: 12.5 }}>
+                {actionError}
               </div>
+            )}
 
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 6 }}>
-                  Department
-                </label>
-                <select
-                  value={assignDept}
-                  onChange={(e) => {
-                    setAssignDept(e.target.value);
-                    setAssignTeam('');
-                  }}
-                  style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, background: 'var(--atlas-white)' }}
-                >
-                  <option value="">Unassigned</option>
-                  {departments.map((d) => (
-                    <option key={d.id} value={d.id}>{d.name}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 6 }}>
-                  Team
-                </label>
-                <select
-                  value={assignTeam}
-                  onChange={(e) => setAssignTeam(e.target.value)}
-                  style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, background: 'var(--atlas-white)' }}
-                >
-                  <option value="">Unassigned</option>
-                  {availableTeams.map((t) => (
-                    <option key={t.id} value={t.id}>{t.name}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 6 }}>
-                  Reporting Manager
-                </label>
-                <select
-                  value={assignManager}
-                  onChange={(e) => setAssignManager(e.target.value)}
-                  style={{ width: '100%', padding: '9px 12px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, background: 'var(--atlas-white)' }}
-                >
-                  <option value="">None (Self-reporting)</option>
-                  {usersList.filter(u => u.id !== selectedUser.id && u.account_status === 'active').map((u) => (
-                    <option key={u.id} value={u.id}>{u.name} ({u.role.replace('_', ' ')})</option>
-                  ))}
-                </select>
-              </div>
+            <div>
+              <label htmlFor="admin-assign-role" className="atlas-label">
+                Assign Role
+              </label>
+              <select
+                id="admin-assign-role"
+                className="atlas-select"
+                value={assignRole}
+                onChange={(e: any) => setAssignRole(e.target.value)}
+              >
+                <option value="employee">Employee (Standard Workspace Access)</option>
+                <option value="intern">Intern (Scoped Intern Workspace)</option>
+                <option value="team_lead">Team Lead (Team tasks &amp; DEC decisions)</option>
+                <option value="manager">Manager (Department insights &amp; CRM)</option>
+                <option value="hr">HR Operations (People Ops &amp; Payroll)</option>
+                <option value="admin">Admin (HR &amp; User Management)</option>
+                <option value="ceo">CEO (Executive Command View)</option>
+                <option value="super_admin">Super Admin (Full System Control)</option>
+                <option value="guest">Guest (Restricted Partner)</option>
+              </select>
             </div>
 
-            <div style={{ padding: '14px 24px', background: 'var(--atlas-bg)', borderTop: '1px solid var(--atlas-grey)', display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-              <button className="btn btn-outline btn-sm" onClick={() => setModalMode(null)} disabled={submitting}>
+            <div>
+              <label htmlFor="admin-assign-dept" className="atlas-label">
+                Department
+              </label>
+              <select
+                id="admin-assign-dept"
+                className="atlas-select"
+                value={assignDept}
+                onChange={(e) => {
+                  setAssignDept(e.target.value);
+                  setAssignTeam('');
+                }}
+              >
+                <option value="">Unassigned</option>
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>{d.name}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="admin-assign-team" className="atlas-label">
+                Team
+              </label>
+              <select
+                id="admin-assign-team"
+                className="atlas-select"
+                value={assignTeam}
+                onChange={(e) => setAssignTeam(e.target.value)}
+              >
+                <option value="">Unassigned</option>
+                {availableTeams.map((t) => (
+                  <option key={t.id} value={t.id}>{t.name}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="admin-assign-manager" className="atlas-label">
+                Reporting Manager
+              </label>
+              <select
+                id="admin-assign-manager"
+                className="atlas-select"
+                value={assignManager}
+                onChange={(e) => setAssignManager(e.target.value)}
+              >
+                <option value="">None (Self-reporting)</option>
+                {usersList.filter(u => u.id !== selectedUser.id && u.account_status === 'active').map((u) => (
+                  <option key={u.id} value={u.id}>{u.name} ({u.role.replace('_', ' ')})</option>
+                ))}
+              </select>
+            </div>
+
+            <div style={{ paddingTop: 12, borderTop: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setModalMode(null)} disabled={submitting}>
                 Cancel
               </button>
-              <button className="btn btn-primary btn-sm" onClick={handleConfirmApproval} disabled={submitting} style={{ gap: 6 }}>
+              <button type="button" className="btn btn-primary btn-sm" onClick={handleConfirmApproval} disabled={submitting}>
                 {submitting ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
                 <span>{modalMode === 'approve' ? 'Activate Account' : 'Save Changes'}</span>
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </AtlasDialog>
+      </div>
     </div>
   );
 };

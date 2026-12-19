@@ -91,7 +91,7 @@ export const InternWorkspaceScreen: React.FC<InternWorkspaceScreenProps> = ({
   if (error || !data) {
     return (
       <div className="page-container" style={{ padding: 40 }}>
-        <div className="atlas-card" style={{ padding: 32, textAlign: 'center', border: '1px solid rgba(239,68,68,0.2)' }}>
+        <div className="atlas-card" style={{ padding: 32, textAlign: 'center', border: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)' }}>
           <AlertTriangle size={32} color="var(--atlas-danger-strong)" style={{ margin: '0 auto 12px' }} />
           <h3 style={{ fontSize: 16, color: 'var(--atlas-danger-strong)', marginBottom: 6 }}>Workspace Connection Issue</h3>
           <p style={{ fontSize: 13, color: 'var(--atlas-text-secondary)', marginBottom: 16 }}>{error || 'Unable to retrieve your intern data.'}</p>
@@ -138,24 +138,22 @@ export const InternWorkspaceScreen: React.FC<InternWorkspaceScreenProps> = ({
           <Search size={14} style={{ position: 'absolute', left: 10, top: 9, color: 'var(--atlas-text-muted)' }} />
           <input
             type="text"
+            aria-label="Search my tasks and projects"
+            className="atlas-input"
             placeholder="Search my tasks & projects…"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             style={{
               padding: '6px 12px 6px 30px',
               fontSize: 12.5,
-              border: '1px solid var(--atlas-grey)',
-              borderRadius: 6,
-              background: 'var(--atlas-card-bg)',
-              color: 'var(--atlas-text-primary)',
-              width: 240
+              width: 'min(240px, 100%)'
             }}
           />
         </div>
       </div>
 
       {/* Internal Navigation Tabs */}
-      <div style={{ display: 'flex', borderBottom: '1px solid var(--atlas-grey)', marginBottom: 20, gap: 4, overflowX: 'auto' }}>
+      <div className="atlas-tabs" role="tablist" aria-label="Intern workspace tabs" style={{ marginBottom: 20 }}>
         {[
           { id: 'home', label: 'Intern Home', icon: Home },
           { id: 'tasks', label: `My Tasks (${metrics.totalAssigned - metrics.completed})`, icon: CheckSquare },
@@ -168,25 +166,12 @@ export const InternWorkspaceScreen: React.FC<InternWorkspaceScreenProps> = ({
           const isActive = activeTab === t.id;
           return (
             <button
+              type="button"
+              role="tab"
+              aria-selected={isActive}
               key={t.id}
               onClick={() => setActiveTab(t.id as any)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '8px 14px',
-                fontSize: 13,
-                fontWeight: isActive ? 600 : 500,
-                color: isActive ? 'var(--atlas-navy)' : 'var(--atlas-text-secondary)',
-                borderBottom: isActive ? '2px solid var(--atlas-navy)' : '2px solid transparent',
-                background: 'transparent',
-                borderTop: 'none',
-                borderLeft: 'none',
-                borderRight: 'none',
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                transition: 'all 0.15s ease'
-              }}
+              className={`atlas-tab ${isActive ? 'active' : ''}`}
             >
               <Icon size={14} color={isActive ? 'var(--atlas-navy)' : 'var(--atlas-text-muted)'} />
               <span>{t.label}</span>
@@ -205,7 +190,7 @@ export const InternWorkspaceScreen: React.FC<InternWorkspaceScreenProps> = ({
             <div
               className="atlas-card"
               onClick={() => { setActiveTab('tasks'); setTaskFilter('due_today'); }}
-              style={{ padding: '16px', cursor: 'pointer', borderLeft: metrics.dueToday > 0 ? '4px solid #3B82F6' : '4px solid var(--atlas-grey)' }}
+              style={{ padding: '16px', cursor: 'pointer', borderLeft: metrics.dueToday > 0 ? '4px solid var(--status-info)' : '4px solid var(--atlas-grey)' }}
             >
               <span style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>Due Today</span>
               <div style={{ fontSize: 24, fontWeight: 700, color: metrics.dueToday > 0 ? 'var(--atlas-info-strong)' : 'var(--atlas-navy)', marginTop: 4 }}>
@@ -229,7 +214,7 @@ export const InternWorkspaceScreen: React.FC<InternWorkspaceScreenProps> = ({
             <div
               className="atlas-card"
               onClick={() => { setActiveTab('tasks'); setTaskFilter('in_progress'); }}
-              style={{ padding: '16px', cursor: 'pointer', borderLeft: '4px solid #F59E0B' }}
+              style={{ padding: '16px', cursor: 'pointer', borderLeft: '4px solid var(--status-warning)' }}
             >
               <span style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>In Progress</span>
               <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--atlas-warning-strong)', marginTop: 4 }}>
@@ -241,7 +226,7 @@ export const InternWorkspaceScreen: React.FC<InternWorkspaceScreenProps> = ({
             <div
               className="atlas-card"
               onClick={() => { setActiveTab('tasks'); setTaskFilter('completed'); }}
-              style={{ padding: '16px', cursor: 'pointer', borderLeft: '4px solid #10B981' }}
+              style={{ padding: '16px', cursor: 'pointer', borderLeft: '4px solid var(--status-active)' }}
             >
               <span style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>Completed</span>
               <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--atlas-success-strong)', marginTop: 4 }}>
@@ -286,7 +271,7 @@ export const InternWorkspaceScreen: React.FC<InternWorkspaceScreenProps> = ({
                             padding: '10px 12px',
                             borderRadius: 6,
                             border: '1px solid var(--atlas-grey)',
-                            background: isOver ? 'rgba(239,68,68,0.08)' : isDueT ? 'rgba(59,130,246,0.08)' : 'var(--atlas-surface-muted)',
+                            background: isOver ? 'color-mix(in oklab, var(--status-danger) 8%, transparent)' : isDueT ? 'color-mix(in oklab, var(--status-info) 8%, transparent)' : 'var(--atlas-surface-muted)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'space-between',
@@ -499,7 +484,7 @@ export const InternWorkspaceScreen: React.FC<InternWorkspaceScreenProps> = ({
                         style={{
                           padding: '8px 10px',
                           borderRadius: 6,
-                          background: notif.is_read ? 'transparent' : 'rgba(59,130,246,0.06)',
+                          background: notif.is_read ? 'transparent' : 'color-mix(in oklab, var(--status-info) 6%, transparent)',
                           borderBottom: '1px solid var(--atlas-grey)',
                           fontSize: 12
                         }}
@@ -544,14 +529,15 @@ export const InternWorkspaceScreen: React.FC<InternWorkspaceScreenProps> = ({
 
           {/* Task List */}
           <div className="atlas-card" style={{ padding: 0, overflow: 'hidden' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+            <div className="table-scroll">
+            <table className="atlas-table">
               <thead>
-                <tr style={{ background: 'var(--atlas-bg)', borderBottom: '1px solid var(--atlas-grey)', textAlign: 'left', color: 'var(--atlas-text-secondary)' }}>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Task Title</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Priority</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Due Date</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600 }}>Status</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 600, textAlign: 'right' }}>Actions</th>
+                <tr>
+                  <th>Task Title</th>
+                  <th>Priority</th>
+                  <th>Due Date</th>
+                  <th>Status</th>
+                  <th style={{ textAlign: 'right' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -563,8 +549,8 @@ export const InternWorkspaceScreen: React.FC<InternWorkspaceScreenProps> = ({
                   </tr>
                 ) : (
                   filteredTasks.map((t) => (
-                    <tr key={t.id} style={{ borderBottom: '1px solid var(--atlas-grey)' }}>
-                      <td style={{ padding: '10px 16px' }}>
+                    <tr key={t.id}>
+                      <td>
                         <div style={{ fontWeight: 600, color: 'var(--atlas-navy)' }}>{t.title}</div>
                         {t.description && (
                           <div style={{ fontSize: 11, color: 'var(--atlas-text-secondary)', maxWidth: 350, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -572,19 +558,21 @@ export const InternWorkspaceScreen: React.FC<InternWorkspaceScreenProps> = ({
                           </div>
                         )}
                       </td>
-                      <td style={{ padding: '10px 16px' }}>
+                      <td>
                         <span className={`badge ${t.priority === 'urgent' ? 'badge-danger' : t.priority === 'high' ? 'badge-yellow' : 'badge-navy'}`} style={{ fontSize: 10, textTransform: 'capitalize' }}>
                           {t.priority}
                         </span>
                       </td>
-                      <td style={{ padding: '10px 16px', color: t.due_date && t.due_date < today ? 'var(--atlas-danger-strong)' : 'var(--atlas-text-body)', fontWeight: t.due_date && t.due_date < today ? 600 : 400 }}>
+                      <td className="tabular-nums" style={{ color: t.due_date && t.due_date < today ? 'var(--atlas-danger-strong)' : 'var(--atlas-text-body)', fontWeight: t.due_date && t.due_date < today ? 600 : 400 }}>
                         {t.due_date || '—'}
                       </td>
-                      <td style={{ padding: '10px 16px' }}>
+                      <td>
                         <select
+                          aria-label={`Update status for ${t.title}`}
+                          className="atlas-select"
                           value={t.status}
                           onChange={(e) => handleUpdateTaskStatus(t.id, e.target.value as TaskStatus)}
-                          style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid var(--atlas-grey)', background: 'var(--atlas-card-bg)', color: 'var(--atlas-text-primary)', fontSize: 11.5 }}
+                          style={{ width: 'auto', padding: '4px 8px', fontSize: 11.5 }}
                         >
                           <option value="todo">To Do</option>
                           <option value="in_progress">In Progress</option>
@@ -592,8 +580,9 @@ export const InternWorkspaceScreen: React.FC<InternWorkspaceScreenProps> = ({
                           <option value="completed">Completed</option>
                         </select>
                       </td>
-                      <td style={{ padding: '10px 16px', textAlign: 'right' }}>
+                      <td style={{ textAlign: 'right' }}>
                         <button
+                          type="button"
                           className="btn btn-ghost btn-sm"
                           onClick={() => navigate(`/tasks/${t.id}`)}
                           style={{ padding: '4px 8px', fontSize: 11 }}
@@ -606,6 +595,7 @@ export const InternWorkspaceScreen: React.FC<InternWorkspaceScreenProps> = ({
                 )}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
       )}

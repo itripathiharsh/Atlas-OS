@@ -13,37 +13,61 @@ import {
   BarChart3,
   Bell,
   Settings,
+  Blocks,
   Shield,
   Sparkles,
-  ChevronLeft,
-  ChevronRight,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search,
   LogOut,
   Sun,
   Moon,
   Laptop,
-  Plane
+  Plane,
+  UserCheck,
+  Clock,
+  Wallet,
+  Target,
+  Briefcase,
+  X,
+  ChevronDown,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { AtlasLogo } from './AtlasLogo';
+import { UserAvatar } from './UserAvatar';
 import { tasksService } from '../services/tasksService';
 import { notificationsService } from '../services/notificationsService';
 import { usersService } from '../services/usersService';
 import { accessControlService } from '../services/accessControlService';
-import { UserCheck } from 'lucide-react';
+import { upcomingHolidays } from '../lib/indiaLocale';
 
 interface SidebarProps {
   currentPath: string;
   navigate: (path: string) => void;
   collapsed: boolean;
   setCollapsed: (collapsed: boolean) => void;
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
+  onOpenSearch?: () => void;
+}
+
+interface NavItemDef {
+  label: string;
+  icon: React.ComponentType<{ size?: number; color?: string }>;
+  path: string;
+  badge?: string;
+  exact?: boolean;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
   currentPath,
   navigate,
   collapsed,
-  setCollapsed
+  setCollapsed,
+  mobileOpen = false,
+  onCloseMobile,
+  onOpenSearch,
 }) => {
   const { user, signOut } = useAuth();
   const { theme, setTheme } = useTheme();
@@ -56,7 +80,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     const results = await Promise.allSettled([
       tasksService.getTasks(user.id),
       notificationsService.getUnreadCount(),
-      (['super_admin', 'admin'].includes(user.role) ? usersService.getAllUsers() : Promise.resolve([] as any))
+      ['super_admin', 'admin'].includes(user.role) ? usersService.getAllUsers() : Promise.resolve([] as any),
     ]);
     if (results[0].status === 'fulfilled') {
       const tasks = results[0].value as any[];
@@ -65,7 +89,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
     if (results[1].status === 'fulfilled') {
       setUnreadNotificationCount(results[1].value as number);
     } else {
-      // On error (e.g., not authenticated), keep 0 but don't hide tasks count
       setUnreadNotificationCount(0);
     }
     if (results[2].status === 'fulfilled' && ['super_admin', 'admin'].includes(user.role)) {
@@ -76,18 +99,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   useEffect(() => {
     fetchBadgeCounts();
-
     if (!user?.id) return;
 
-    // Realtime subscriptions for live badge counters
     const unsubNotifications = notificationsService.subscribeToNotifications(user.id, () => {
       fetchBadgeCounts();
     });
-
     const unsubTasks = tasksService.subscribeToTasks(() => {
       fetchBadgeCounts();
     });
-
     const handler = () => fetchBadgeCounts();
     window.addEventListener('atlas:refresh-data', handler);
 
@@ -98,7 +117,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
     };
   }, [user?.id, user?.role, currentPath]);
 
-  const mainNav = [
+  useEffect(() => {
+    if (!mobileOpen || !onCloseMobile) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseMobile();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileOpen, onCloseMobile]);
+
+  const handleNav = (path: string) => {
+    navigate(path);
+    onCloseMobile?.();
+  };
+
+  const overviewNav: NavItemDef[] = [
+    ...(accessControlService.canAccessCEOWorkspace(user)
+      ? [{ label: 'Command Centre', icon: Shield, path: '/executive' }]
+      : []),
     ...(accessControlService.isIntern(user)
       ? [{ label: 'Intern Workspace', icon: Sparkles, path: '/people/intern' }]
       : []),
@@ -106,305 +142,282 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'My Work',
       icon: CheckSquare,
       path: '/my-work',
-      badge: activeTaskCount > 0 ? String(activeTaskCount) : undefined
+      badge: activeTaskCount > 0 ? String(activeTaskCount) : undefined,
     },
-    { label: 'Leave', icon: Plane, path: '/leave' },
-    { label: 'Projects', icon: FolderKanban, path: '/projects' },
-    { label: 'People', icon: Users, path: '/people' },
+  ];
+
+  const hrmsNav: NavItemDef[] = [
+    { label: 'Directory', icon: Users, path: '/people', exact: true },
     ...(accessControlService.isHR(user)
       ? [{ label: 'HR Operations', icon: UserCheck, path: '/people/hr' }]
       : []),
+    { label: 'Attendance', icon: Clock, path: '/attendance' },
+    { label: 'Leave', icon: Plane, path: '/leave' },
+    { label: 'Payroll', icon: Wallet, path: '/payroll' },
+    { label: 'Performance', icon: Target, path: '/performance' },
+    { label: 'Hiring & Assets', icon: Briefcase, path: '/talent' },
+    { label: 'Organisation', icon: Building2, path: '/organisation' },
+  ];
+
+  const workspaceNav: NavItemDef[] = [
+    { label: 'Projects', icon: FolderKanban, path: '/projects' },
     { label: 'Calendar', icon: Calendar, path: '/calendar' },
     { label: 'Meetings', icon: Video, path: '/meetings' },
     { label: 'Knowledge', icon: BookOpen, path: '/knowledge' },
     { label: 'Files', icon: Folder, path: '/files' },
-    { label: 'Communication', icon: Radio, path: '/announcements' },
-    { label: 'Partnerships', icon: Handshake, path: '/partnerships' }
+    { label: 'Announcements', icon: Radio, path: '/announcements' },
+    ...(accessControlService.canAccessRoute(user, 'partnerships')
+      ? [{ label: 'Partnerships', icon: Handshake, path: '/partnerships' }]
+      : []),
   ];
 
-  const executiveNav = [
-    { label: 'CEO Command Center', icon: Shield, path: '/executive' }
-  ];
-
-  const orgNav = [
-    { label: 'Organisation', icon: Building2, path: '/organisation' },
-    { label: 'Insights', icon: BarChart3, path: '/insights' }
-  ];
-
-  const systemNav = [
+  const systemNav: NavItemDef[] = [
+    ...(accessControlService.canAccessRoute(user, 'insights')
+      ? [{ label: 'Insights', icon: BarChart3, path: '/insights' }]
+      : []),
     {
       label: 'Notifications',
       icon: Bell,
       path: '/notifications',
-      badge: unreadNotificationCount > 0 ? String(unreadNotificationCount) : undefined
+      badge: unreadNotificationCount > 0 ? String(unreadNotificationCount) : undefined,
     },
-    {
-      label: 'Settings',
-      icon: Settings,
-      path: '/settings'
-    },
-    ...(['super_admin', 'admin', 'manager'].includes(user?.role || '')
-      ? [{
-          label: 'Administration',
-          icon: Shield,
-          path: '/admin',
-          badge: (['super_admin', 'admin'].includes(user?.role || '') && pendingUserCount > 0) ? String(pendingUserCount) : undefined
-        }]
+    { label: 'Settings', icon: Settings, path: '/settings' },
+    { label: 'Add-ons', icon: Blocks, path: '/add-ons' },
+    ...(accessControlService.canAccessRoute(user, 'admin')
+      ? [
+          {
+            label: 'Administration',
+            icon: Shield,
+            path: '/admin',
+            badge:
+              ['super_admin', 'admin'].includes(user?.role || '') && pendingUserCount > 0
+                ? String(pendingUserCount)
+                : undefined,
+          },
+        ]
       : []),
   ];
 
-  const isActive = (path: string) => {
-    if (path === '/' && currentPath === '/') return true;
-    if (path !== '/' && currentPath.startsWith(path)) return true;
-    return false;
+  const [closedSections, setClosedSections] = useState<string[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('atlas_nav_closed_sections') || '[]');
+      return Array.isArray(saved) ? saved.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  const toggleSection = (title: string) => {
+    setClosedSections((prev) => {
+      const next = prev.includes(title) ? prev.filter((t) => t !== title) : [...prev, title];
+      try {
+        localStorage.setItem('atlas_nav_closed_sections', JSON.stringify(next));
+      } catch {
+        /* storage unavailable — keep in-memory state */
+      }
+      return next;
+    });
+  };
+
+  const isActive = (item: NavItemDef) => {
+    if (item.exact) {
+      return currentPath === item.path || currentPath.startsWith('/person/');
+    }
+    if (item.path === '/my-work' && currentPath === '/') return true;
+    if (item.path === '/announcements' && (currentPath.startsWith('/announcement') || currentPath.startsWith('/discussion'))) {
+      return true;
+    }
+    if (item.path === '/projects' && currentPath.startsWith('/project/')) return true;
+    return currentPath === item.path || currentPath.startsWith(`${item.path}/`);
+  };
+
+  const renderSection = (title: string, items: NavItemDef[]) => {
+    if (items.length === 0) return null;
+    // In the icon-only rail every section stays expanded; dropdowns only make sense with labels.
+    const open = collapsed || !closedSections.includes(title);
+    const hasActive = items.some(isActive);
+    const badgeTotal = items.reduce((sum, i) => sum + (Number(i.badge) || 0), 0);
+    const listId = `nav-section-${title.toLowerCase()}`;
+    return (
+      <div className={`nav-section ${open ? 'open' : ''}`}>
+        {!collapsed && (
+          <button
+            type="button"
+            className="nav-section-toggle"
+            aria-expanded={open}
+            aria-controls={listId}
+            onClick={() => toggleSection(title)}
+          >
+            <span className="nav-section-title">{title}</span>
+            {!open && (hasActive || badgeTotal > 0) && (
+              <span className={badgeTotal > 0 ? 'nav-badge' : 'nav-section-dot'} aria-label={badgeTotal > 0 ? `${badgeTotal} new` : 'Contains current page'}>
+                {badgeTotal > 0 ? badgeTotal : null}
+              </span>
+            )}
+            <ChevronDown size={14} className="nav-section-chevron" aria-hidden="true" />
+          </button>
+        )}
+        <div className="nav-section-body" id={listId} inert={!open ? true : undefined}>
+          <div className="nav-section-items">
+            {items.map((item) => {
+              const Icon = item.icon;
+              const active = isActive(item);
+              return (
+                <button
+                  key={item.path}
+                  type="button"
+                  className={`nav-item ${active ? 'active' : ''}`}
+                  onClick={() => handleNav(item.path)}
+                  aria-current={active ? 'page' : undefined}
+                  title={collapsed ? item.label : undefined}
+                >
+                  <Icon size={17} />
+                  {!collapsed && (
+                    <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.label}</span>
+                  )}
+                  {!collapsed && item.badge && <span className="nav-badge">{item.badge}</span>}
+                  {collapsed && item.badge && <span className="nav-badge-dot" aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
   };
 
   const displayName = user?.name || user?.email?.split('@')[0] || 'Teammate';
   const displayRole = user?.role ? user.role.replace(/_/g, ' ') : 'Employee';
-  const avatarUrl = user?.avatar_url || `https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80`;
+  const nextHoliday = upcomingHolidays(new Date(), 1)[0];
 
   return (
-    <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
-      {/* Brand Lockup */}
-      <div className="sidebar-header">
-        <div onClick={() => navigate('/my-work')} style={{ cursor: 'pointer' }}>
-          <AtlasLogo
-            size="md"
-            theme="dark"
-            showWordmark={!collapsed}
-            showBadge={true}
-          />
-        </div>
-        <button
-          onClick={() => setCollapsed(!collapsed)}
-          style={{
-            background: 'transparent',
-            border: 'none',
-            color: 'rgba(255,255,255,0.6)',
-            cursor: 'pointer',
-            padding: 4,
-            borderRadius: 4,
-            display: 'flex',
-            alignItems: 'center'
-          }}
-          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-        >
-          {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
-        </button>
-      </div>
+    <>
+      <div className={`sidebar-backdrop ${mobileOpen ? 'mobile-open' : ''}`} onClick={onCloseMobile} aria-hidden="true" />
+      <aside
+        className={`sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}
+        aria-label="Workspace sidebar"
+      >
+        <div className="sidebar-header">
+          <AtlasLogo size="sm" theme="auto" showWordmark={!collapsed} showBadge={!collapsed} onClick={() => handleNav('/my-work')} />
 
-      {/* Navigation Sections */}
-      <div className="sidebar-nav">
-        {accessControlService.isCEO(user) && (
-          <>
-            {!collapsed && <div className="nav-section-title">Executive</div>}
-            {executiveNav.map((item) => {
-              const Icon = item.icon;
-              const active = isActive(item.path);
-              return (
-                <div
-                  key={item.path}
-                  className={`nav-item ${active ? 'active' : ''}`}
-                  onClick={() => navigate(item.path)}
-                  title={collapsed ? item.label : undefined}
-                >
-                  <Icon size={18} color={active ? '#FCA311' : 'currentColor'} />
-                  {!collapsed && <span>{item.label}</span>}
-                </div>
-              );
-            })}
-          </>
-        )}
-
-        {!collapsed && <div className="nav-section-title" style={{ marginTop: accessControlService.isCEO(user) ? 8 : 0 }}>Main</div>}
-        {mainNav.map((item) => {
-          const Icon = item.icon;
-          const active = isActive(item.path);
-          return (
-            <div
-              key={item.path}
-              className={`nav-item ${active ? 'active' : ''}`}
-              onClick={() => navigate(item.path)}
-              title={collapsed ? item.label : undefined}
-            >
-              <Icon size={18} color={active ? '#FCA311' : 'currentColor'} />
-              {!collapsed && <span>{item.label}</span>}
-              {!collapsed && item.badge && <span className="nav-badge">{item.badge}</span>}
-            </div>
-          );
-        })}
-
-        {!collapsed && <div className="nav-section-title" style={{ marginTop: 8 }}>Organisation</div>}
-        {orgNav.map((item) => {
-          const Icon = item.icon;
-          const active = isActive(item.path);
-          return (
-            <div
-              key={item.path}
-              className={`nav-item ${active ? 'active' : ''}`}
-              onClick={() => navigate(item.path)}
-              title={collapsed ? item.label : undefined}
-            >
-              <Icon size={18} color={active ? '#FCA311' : 'currentColor'} />
-              {!collapsed && <span>{item.label}</span>}
-            </div>
-          );
-        })}
-
-        {!collapsed && <div className="nav-section-title" style={{ marginTop: 8 }}>System</div>}
-        {systemNav.map((item) => {
-          const Icon = item.icon;
-          const active = isActive(item.path);
-          return (
-            <div
-              key={item.path}
-              className={`nav-item ${active ? 'active' : ''}`}
-              onClick={() => navigate(item.path)}
-              title={collapsed ? item.label : undefined}
-            >
-              <Icon size={18} color={active ? '#FCA311' : 'currentColor'} />
-              {!collapsed && <span>{item.label}</span>}
-              {!collapsed && item.badge && <span className="nav-badge">{item.badge}</span>}
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Current User Profile Bar & Theme Switcher */}
-      <div className="sidebar-footer">
-        {!collapsed && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '6px 8px',
-              marginBottom: 8,
-              background: 'rgba(0, 0, 0, 0.2)',
-              borderRadius: 6
-            }}
+          <button
+            type="button"
+            className="sidebar-collapse-btn"
+            onClick={() => setCollapsed(!collapsed)}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
-            <span style={{ fontSize: 11, color: 'rgba(255, 255, 255, 0.6)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              Theme
-            </span>
-            <div style={{ display: 'flex', gap: 2 }}>
-              <button
-                type="button"
-                onClick={() => setTheme('light')}
-                style={{
-                  background: theme === 'light' ? 'rgba(252, 163, 17, 0.25)' : 'transparent',
-                  color: theme === 'light' ? '#FCA311' : 'rgba(255,255,255,0.6)',
-                  border: 'none',
-                  borderRadius: 4,
-                  padding: '4px 6px',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center'
-                }}
-                title="Light Theme"
-              >
-                <Sun size={13} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setTheme('dark')}
-                style={{
-                  background: theme === 'dark' ? 'rgba(252, 163, 17, 0.25)' : 'transparent',
-                  color: theme === 'dark' ? '#FCA311' : 'rgba(255,255,255,0.6)',
-                  border: 'none',
-                  borderRadius: 4,
-                  padding: '4px 6px',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center'
-                }}
-                title="Dark Theme"
-              >
-                <Moon size={13} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setTheme('system')}
-                style={{
-                  background: theme === 'system' ? 'rgba(252, 163, 17, 0.25)' : 'transparent',
-                  color: theme === 'system' ? '#FCA311' : 'rgba(255,255,255,0.6)',
-                  border: 'none',
-                  borderRadius: 4,
-                  padding: '4px 6px',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center'
-                }}
-                title="System Theme"
-              >
-                <Laptop size={13} />
-              </button>
-            </div>
-          </div>
-        )}
+            {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+          </button>
 
-        <div
-          className="user-profile-bar"
-          style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px' }}
-        >
-          <div
-            onClick={() => navigate(user?.id ? `/person/${user.id}` : '/people')}
-            style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1, cursor: 'pointer' }}
-            title="View profile & availability"
-          >
-            <div className="avatar-wrapper">
-              <img
-                src={avatarUrl}
-                alt={displayName}
-                className="avatar-img"
-              />
-              <div className="status-dot" />
-            </div>
-            {!collapsed && (
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: '#FFF', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {displayName}
-                </div>
-                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)', textTransform: 'capitalize', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {displayRole}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {!collapsed && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                signOut();
-              }}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: 'rgba(255,255,255,0.5)',
-                cursor: 'pointer',
-                padding: '6px',
-                borderRadius: '4px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                transition: 'color 0.15s, background 0.15s'
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.color = '#FCA311';
-                e.currentTarget.style.background = 'rgba(255,255,255,0.1)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.color = 'rgba(255,255,255,0.5)';
-                e.currentTarget.style.background = 'transparent';
-              }}
-              title="Sign Out"
-            >
-              <LogOut size={15} />
+          {mobileOpen && onCloseMobile && (
+            <button type="button" className="icon-btn" onClick={onCloseMobile} aria-label="Close navigation menu">
+              <X size={18} />
             </button>
           )}
         </div>
-      </div>
-    </aside>
+
+        {!collapsed && onOpenSearch && (
+          <button type="button" className="sidebar-search" onClick={onOpenSearch} aria-label="Search Atlas (Ctrl+K)">
+            <Search size={15} />
+            <span>Search people, tasks…</span>
+            <span className="kbd-badge">⌘K</span>
+          </button>
+        )}
+
+        <nav className="sidebar-nav" aria-label="Primary">
+          {renderSection('Workspace', overviewNav)}
+          {renderSection('People', hrmsNav)}
+          {renderSection('Operations', workspaceNav)}
+          {renderSection('System', systemNav)}
+        </nav>
+
+        <div className="sidebar-footer">
+          {!collapsed && nextHoliday && (
+            <button type="button" className="sidebar-promo" onClick={() => handleNav('/calendar')} style={{ border: 'none', textAlign: 'left', cursor: 'pointer' }}>
+              <span style={{ display: 'block', fontSize: '0.7rem', color: 'rgba(255,255,255,0.6)', marginBottom: 4 }}>
+                Next holiday · {nextHoliday.daysAway === 0 ? 'Today' : `in ${nextHoliday.daysAway} day${nextHoliday.daysAway === 1 ? '' : 's'}`}
+              </span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.92rem', fontWeight: 600, letterSpacing: '-0.02em' }}>
+                <span aria-hidden="true" style={{ fontSize: '1.1rem' }}>{nextHoliday.emoji}</span>
+                {nextHoliday.name}
+              </span>
+              <span style={{ display: 'block', fontSize: '0.72rem', color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>
+                {new Date(nextHoliday.date).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}
+              </span>
+            </button>
+          )}
+
+          {!collapsed && (
+            <div className="sidebar-theme-row" role="group" aria-label="Colour theme">
+              {([
+                { key: 'light', label: 'Light', Icon: Sun },
+                { key: 'dark', label: 'Dark', Icon: Moon },
+                { key: 'system', label: 'Auto', Icon: Laptop },
+              ] as const).map(({ key, label, Icon }) => (
+                <button
+                  key={key}
+                  type="button"
+                  className="sidebar-theme-btn"
+                  aria-pressed={theme === key}
+                  aria-label={`${label} theme`}
+                  onClick={() => setTheme(key)}
+                >
+                  <Icon size={13} />
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="user-profile-bar">
+            <button
+              type="button"
+              className="user-profile-trigger"
+              onClick={() => handleNav(user?.id ? `/person/${user.id}` : '/people')}
+              title="View profile"
+            >
+              <UserAvatar name={displayName} src={user?.avatar_url} size={32} status={user?.status || 'available'} showStatus />
+              {!collapsed && (
+                <span style={{ minWidth: 0, flex: 1 }}>
+                  <span
+                    style={{
+                      display: 'block',
+                      fontSize: '0.82rem',
+                      fontWeight: 600,
+                      color: 'var(--text-primary)',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      letterSpacing: '-0.01em',
+                    }}
+                  >
+                    {displayName}
+                  </span>
+                  <span
+                    style={{
+                      display: 'block',
+                      fontSize: '0.72rem',
+                      color: 'var(--text-muted)',
+                      textTransform: 'capitalize',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {displayRole}
+                  </span>
+                </span>
+              )}
+            </button>
+
+            {!collapsed && (
+              <button type="button" className="icon-btn" onClick={signOut} aria-label="Sign out" title="Sign out">
+                <LogOut size={15} />
+              </button>
+            )}
+          </div>
+        </div>
+      </aside>
+    </>
   );
 };

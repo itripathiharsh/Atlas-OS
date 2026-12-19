@@ -3,6 +3,7 @@ import { Users, AlertTriangle, Clock, CheckCircle, CheckSquare, ShieldCheck } fr
 import { Task } from '../../data/atlasData';
 import { calculateTeamWorkload, TeamMemberWorkload } from '../../lib/projectHealth';
 import { getLocalDateString } from '../../lib/dateUtils';
+import { UserAvatar } from '../../components/UserAvatar';
 
 interface ProjectWorkloadTabProps {
   projectTasks: Task[];
@@ -44,7 +45,7 @@ export const ProjectWorkloadTab: React.FC<ProjectWorkloadTabProps> = ({
           <p style={{ fontSize: 13, color: 'var(--atlas-text-muted)' }}>Assign project members in the Members tab to view workload distribution.</p>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+        <div className="bento-grid">
           {workloads.map((wl) => (
             <div
               key={wl.memberId}
@@ -55,17 +56,13 @@ export const ProjectWorkloadTab: React.FC<ProjectWorkloadTabProps> = ({
                 flexDirection: 'column',
                 justifyContent: 'space-between',
                 gap: 14,
-                border: wl.overdueTasks > 0 ? '1px solid rgba(239, 68, 68, 0.3)' : undefined
+                border: wl.overdueTasks > 0 ? '1px solid color-mix(in oklab, var(--status-danger) 30%, transparent)' : undefined
               }}
             >
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <img
-                      src={wl.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
-                      alt=""
-                      style={{ width: 36, height: 36, borderRadius: '50%', border: '2px solid var(--atlas-grey)' }}
-                    />
+                    <UserAvatar name={wl.name} src={wl.avatar} size={36} />
                     <div>
                       <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--atlas-navy)' }}>{wl.name}</div>
                       <div style={{ fontSize: 11, color: 'var(--atlas-text-secondary)', textTransform: 'capitalize' }}>{wl.role}</div>
@@ -90,15 +87,15 @@ export const ProjectWorkloadTab: React.FC<ProjectWorkloadTabProps> = ({
                     <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--atlas-navy)' }}>{wl.openTasks}</div>
                     <div style={{ fontSize: 10, color: 'var(--atlas-text-secondary)', fontWeight: 600 }}>Open</div>
                   </div>
-                  <div style={{ background: 'rgba(252, 163, 17, 0.08)', padding: '8px 4px', borderRadius: 6 }}>
-                    <div style={{ fontSize: 16, fontWeight: 800, color: '#D97706' }}>{wl.dueSoonTasks}</div>
-                    <div style={{ fontSize: 10, color: '#D97706', fontWeight: 600 }}>Due Soon</div>
+                  <div style={{ background: 'color-mix(in oklab, var(--accent-gold-bright) 8%, transparent)', padding: '8px 4px', borderRadius: 6 }}>
+                    <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--accent-gold-hover)' }}>{wl.dueSoonTasks}</div>
+                    <div style={{ fontSize: 10, color: 'var(--accent-gold-hover)', fontWeight: 600 }}>Due Soon</div>
                   </div>
-                  <div style={{ background: wl.overdueTasks > 0 ? 'rgba(239, 68, 68, 0.08)' : 'var(--atlas-bg)', padding: '8px 4px', borderRadius: 6 }}>
+                  <div style={{ background: wl.overdueTasks > 0 ? 'color-mix(in oklab, var(--status-danger) 8%, transparent)' : 'var(--atlas-bg)', padding: '8px 4px', borderRadius: 6 }}>
                     <div style={{ fontSize: 16, fontWeight: 800, color: wl.overdueTasks > 0 ? 'var(--atlas-danger-strong)' : 'var(--atlas-text-secondary)' }}>{wl.overdueTasks}</div>
                     <div style={{ fontSize: 10, color: wl.overdueTasks > 0 ? 'var(--atlas-danger-strong)' : 'var(--atlas-text-secondary)', fontWeight: 600 }}>Overdue</div>
                   </div>
-                  <div style={{ background: 'rgba(16, 185, 129, 0.08)', padding: '8px 4px', borderRadius: 6 }}>
+                  <div style={{ background: 'color-mix(in oklab, var(--status-active) 8%, transparent)', padding: '8px 4px', borderRadius: 6 }}>
                     <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--atlas-success-strong)' }}>{wl.completedTasks}</div>
                     <div style={{ fontSize: 10, color: 'var(--atlas-success-strong)', fontWeight: 600 }}>Done</div>
                   </div>

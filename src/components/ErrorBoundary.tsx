@@ -44,7 +44,7 @@ export class ErrorBoundary extends Component<Props, State> {
             maxWidth: 600,
             margin: '40px auto',
             background: 'var(--atlas-white)',
-            border: '1px solid rgba(239, 68, 68, 0.3)',
+            border: '1px solid color-mix(in oklab, var(--status-danger) 30%, transparent)',
             borderRadius: 12,
             boxShadow: 'var(--shadow-md)',
             textAlign: 'center'
@@ -55,7 +55,7 @@ export class ErrorBoundary extends Component<Props, State> {
               width: 52,
               height: 52,
               borderRadius: '50%',
-              background: 'rgba(239, 68, 68, 0.1)',
+              background: 'color-mix(in oklab, var(--status-danger) 10%, transparent)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',

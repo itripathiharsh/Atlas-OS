@@ -204,7 +204,7 @@ export const ProjectMilestonesTab: React.FC<ProjectMilestonesTabProps> = ({
       </div>
 
       {error && (
-        <div style={{ padding: '12px 16px', background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.2)', borderRadius: 8, color: 'var(--atlas-danger-strong)', fontSize: 13, display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ padding: '12px 16px', background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', border: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)', borderRadius: 8, color: 'var(--atlas-danger-strong)', fontSize: 13, display: 'flex', alignItems: 'center', gap: 8 }}>
           <AlertCircle size={16} />
           <span>{error}</span>
         </div>
@@ -212,7 +212,7 @@ export const ProjectMilestonesTab: React.FC<ProjectMilestonesTabProps> = ({
 
       {/* Creation Modal / Form */}
       {showCreateModal && (
-        <div className="atlas-card" style={{ padding: 20, border: '1px solid var(--atlas-yellow)', background: 'rgba(252, 163, 17, 0.04)' }}>
+        <div className="atlas-card" style={{ padding: 20, border: '1px solid var(--atlas-yellow)', background: 'color-mix(in oklab, var(--accent-gold-bright) 4%, transparent)' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
             <h4 style={{ fontSize: 15, fontWeight: 700, color: 'var(--atlas-navy)' }}>Create Project Milestone</h4>
             <button className="btn btn-ghost btn-sm" onClick={() => setShowCreateModal(false)}><X size={14} /></button>
@@ -303,14 +303,14 @@ export const ProjectMilestonesTab: React.FC<ProjectMilestonesTabProps> = ({
                 style={{
                   padding: 16,
                   border: isOverdue
-                    ? '1px solid rgba(239, 68, 68, 0.4)'
+                    ? '1px solid color-mix(in oklab, var(--status-danger) 40%, transparent)'
                     : isDone
-                    ? '1px solid rgba(16, 185, 129, 0.3)'
+                    ? '1px solid color-mix(in oklab, var(--status-active) 30%, transparent)'
                     : '1px solid var(--atlas-grey)',
                   background: isOverdue
-                    ? 'rgba(239, 68, 68, 0.03)'
+                    ? 'color-mix(in oklab, var(--status-danger) 3%, transparent)'
                     : isDone
-                    ? 'rgba(16, 185, 129, 0.02)'
+                    ? 'color-mix(in oklab, var(--status-active) 2%, transparent)'
                     : 'var(--atlas-white)'
                 }}
               >

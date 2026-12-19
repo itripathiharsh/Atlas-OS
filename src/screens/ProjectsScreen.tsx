@@ -1,33 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import {
-  FolderKanban,
-  CheckCircle2,
   Clock,
   Plus,
-  ArrowRight,
-  Filter,
   Users,
-  BookOpen,
-  Sparkles,
   ArrowLeft,
   ChevronRight,
   AlertCircle,
   AlertTriangle,
-  FileText,
   Inbox,
-  Loader2,
   MessageCircleQuestion,
   Gavel,
   Target,
-  Search,
-  Send,
-  CircleDot,
   CheckSquare,
   ShieldAlert,
   History,
   Activity
 } from 'lucide-react';
-import { Project, Decision, KnowledgeDoc, Task, ProjectDoubt, ProjectMilestone } from '../data/atlasData';
+import { Project, Decision, KnowledgeDoc, Task, ProjectDoubt } from '../data/atlasData';
 import { projectsService } from '../services/projectsService';
 import { meetingsService } from '../services/meetingsService';
 import { knowledgeService } from '../services/knowledgeService';
@@ -43,8 +32,10 @@ import { ProjectMembersTab } from './projects/ProjectMembersTab';
 import { ProjectActivityTab } from './projects/ProjectActivityTab';
 import { ProjectWorkloadTab } from './projects/ProjectWorkloadTab';
 import { ProjectBlockersTab } from './projects/ProjectBlockersTab';
-import { calculateProjectHealth, ProjectHealthResult } from '../lib/projectHealth';
+import { healthForProjectTasks, ProjectHealthResult, taskBasedProgress } from '../lib/projectHealth';
 import { getLocalDateString, isTaskOverdue } from '../lib/dateUtils';
+import { UserAvatar } from '../components/UserAvatar';
+import { CountUp, ProgressRing } from '../components/motion';
 
 interface ProjectsScreenProps {
   projectId?: string;
@@ -144,157 +135,180 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
     ? projectsList.find((p) => p.id === projectId) || null
     : null;
 
-  const filteredProjects = projectsList.filter(
-    (p) => activeCategory === 'all' || p.category.toLowerCase().includes(activeCategory.toLowerCase())
-  );
+  // Categories come from the data itself, so the filter never offers an option that matches nothing.
+  const categories = ['all', ...Array.from(new Set(projectsList.map((p) => p.category).filter(Boolean))).sort()];
+  const filteredProjects = projectsList.filter((p) => activeCategory === 'all' || p.category === activeCategory);
 
   // Helper to compute health for any project
-  const getHealthForProject = (proj: Project): ProjectHealthResult => {
-    const projTasks = tasks.filter(t => t.projectId === proj.id);
-    const completedCount = projTasks.filter(t => t.status === 'completed').length;
-    const overdueCount = projTasks.filter(t => isTaskOverdue(t.dueDate, t.status, todayStr)).length;
-    const projDoubts = doubts.filter(d => d.projectId === proj.id && d.status === 'open').length;
-
-    return calculateProjectHealth({
-      progress: projTasks.length > 0 ? Math.round((completedCount / projTasks.length) * 100) : proj.progress,
-      totalTasks: projTasks.length,
-      completedTasks: completedCount,
-      overdueTasksCount: overdueCount,
-      blockersCount: proj.blockersCount || 0,
-      deadline: proj.deadline,
-      openDoubtsCount: projDoubts,
-      todayStr
+  const getHealthForProject = (proj: Project): ProjectHealthResult =>
+    healthForProjectTasks(proj, tasks, {
+      todayStr,
+      openDoubtsCount: doubts.filter((d) => d.projectId === proj.id && d.status === 'open').length,
     });
+
+  const healthTone = (h: ProjectHealthResult) => (h.status === 'at_risk' ? 'danger' : h.status === 'needs_attention' ? 'warn' : 'ok');
+  const fmtDeadline = (d?: string) => {
+    if (!d || d === 'No deadline') return 'No deadline';
+    const parsed = new Date(/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d}T00:00:00` : d);
+    return Number.isNaN(parsed.getTime()) ? d : parsed.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
   };
 
   // =========================================================================
   // VIEW 1: PROJECTS DIRECTORY VIEW
   // =========================================================================
-  if (!currentProject) {
+  if (projectId && !currentProject && loading) {
     return (
       <div className="page-container">
-        {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, flexWrap: 'wrap', gap: 16 }}>
-          <div>
-            <h1 style={{ fontSize: 24, marginBottom: 4 }}>Active Strategic Projects</h1>
-            <p style={{ fontSize: 13.5, color: 'var(--atlas-text-secondary)' }}>
-              Multi-quarter initiatives, cross-functional milestone roadmaps, live health telemetry, and team workloads.
-            </p>
+        <div className="skeleton" style={{ height: 220, borderRadius: 'var(--radius-xl)', marginBottom: 16 }} />
+        <div className="skeleton" style={{ height: 320, borderRadius: 'var(--radius-xl)' }} />
+      </div>
+    );
+  }
+
+  if (projectId && !currentProject && !loading && !error) {
+    return (
+      <div className="page-container" style={{ paddingTop: 40 }}>
+        <div className="empty-state" style={{ maxWidth: 480, margin: '0 auto' }}>
+          <Inbox size={28} />
+          <h3 style={{ fontSize: '1rem', margin: '10px 0 4px' }}>Project not found</h3>
+          <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: 14 }}>It may have been archived, or you may not be a member.</p>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate('/projects')}><ArrowLeft size={14} /> All projects</button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!currentProject) {
+    const healthList = projectsList.map((p) => getHealthForProject(p));
+    const atRisk = healthList.filter((h) => h.status === 'at_risk').length;
+    const needsAttention = healthList.filter((h) => h.status === 'needs_attention').length;
+    const openTasks = tasks.filter((t) => t.projectId && t.status !== 'completed').length;
+    const overdueAll = tasks.filter((t) => t.projectId && isTaskOverdue(t.dueDate, t.status, todayStr)).length;
+    const avgProgress = healthList.length ? Math.round(healthList.reduce((s, h) => s + h.metrics.progress, 0) / healthList.length) : 0;
+
+    return (
+      <div>
+        <section className="hero-band">
+          <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 28 }}>
+            <div style={{ flex: '1 1 360px' }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <span className="badge badge-yellow">Projects</span>
+                <span className="badge">{projectsList.length} active</span>
+              </div>
+              <h1 className="hero-title">Projects in <em>motion</em></h1>
+              <p className="hero-subtitle">
+                {atRisk + needsAttention > 0
+                  ? `${atRisk + needsAttention} project${atRisk + needsAttention === 1 ? ' needs' : 's need'} attention. Health is worked out from tasks, blockers, doubts and deadlines.`
+                  : 'Every project is on track. Health is worked out from tasks, blockers, doubts and deadlines.'}
+              </p>
+              {canCreateProject && (
+                <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
+                  <button type="button" className="btn btn-primary" onClick={openCreate}><Plus size={15} /> New project</button>
+                </div>
+              )}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
+              <ProgressRing value={avgProgress} size={128} stroke={9} track="rgba(255,255,255,0.1)">
+                <span className="tabular-nums" style={{ display: 'block', fontSize: '1.8rem', fontWeight: 600, letterSpacing: '-0.04em' }}><CountUp value={avgProgress} />%</span>
+                <span style={{ display: 'block', fontSize: '0.7rem', color: 'rgba(255,255,255,0.55)' }}>avg. progress</span>
+              </ProgressRing>
+              <div className="hero-stats">
+                <div className={`hero-stat ${atRisk ? 'alert' : ''}`}>
+                  <div className="hero-stat-label"><AlertTriangle size={12} /> At risk</div>
+                  <div className="hero-stat-value"><CountUp value={atRisk} /></div>
+                  <div className="hero-stat-meta">{needsAttention} need attention</div>
+                </div>
+                <div className={`hero-stat ${overdueAll ? 'alert' : ''}`}>
+                  <div className="hero-stat-label"><CheckSquare size={12} /> Open tasks</div>
+                  <div className="hero-stat-value"><CountUp value={openTasks} /></div>
+                  <div className="hero-stat-meta">{overdueAll} overdue</div>
+                </div>
+              </div>
+            </div>
           </div>
-          {canCreateProject && (
-            <button className="btn btn-primary btn-sm" onClick={openCreate} style={{ gap: 6 }}>
-              <Plus size={14} />
-              <span>New Project</span>
-            </button>
+        </section>
+
+        <div className="page-container">
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 14 }}>
+            <div className="seg" role="group" aria-label="Filter projects by category">
+              {categories.map((cat) => (
+                <button key={cat} type="button" aria-pressed={activeCategory === cat} onClick={() => setActiveCategory(cat)} style={{ textTransform: 'capitalize' }}>
+                  {cat === 'all' ? 'All' : cat}
+                </button>
+              ))}
+            </div>
+            <span style={{ marginLeft: 'auto', fontSize: '0.78rem', color: 'var(--text-muted)' }}>{filteredProjects.length} project{filteredProjects.length === 1 ? '' : 's'}</span>
+          </div>
+
+          {error && (
+            <div role="alert" className="list-row tone-danger" style={{ marginBottom: 14 }}>
+              <span className="tone-icon danger"><AlertCircle size={15} /></span>
+              <span className="list-row-main"><span className="list-row-title">{error}</span></span>
+              <button type="button" className="btn btn-outline btn-sm" onClick={loadData}>Retry</button>
+            </div>
+          )}
+
+          {loading ? (
+            <div className="panel-grid-3">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 230, borderRadius: 'var(--radius-xl)' }} />)}</div>
+          ) : filteredProjects.length === 0 ? (
+            <div className="empty-state">
+              <Inbox size={28} />
+              <h3 style={{ fontSize: '1rem', margin: '10px 0 4px' }}>No projects yet</h3>
+              <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: 14 }}>
+                {canCreateProject ? 'Start your team’s first initiative.' : 'Projects you’re part of will show up here.'}
+              </p>
+              {canCreateProject && <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}><Plus size={14} /> New project</button>}
+            </div>
+          ) : (
+            <div className="panel-grid-3">
+              {filteredProjects.map((p) => {
+                const health = getHealthForProject(p);
+                const tone = healthTone(health);
+                const pTasks = tasks.filter((t) => t.projectId === p.id);
+                const done = pTasks.filter((t) => t.status === 'completed').length;
+                const overdueCount = pTasks.filter((t) => isTaskOverdue(t.dueDate, t.status, todayStr)).length;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`feature-card tone-${tone}`}
+                    onClick={() => navigate(`/project/${p.id}`)}
+                    style={{ textAlign: 'left', font: 'inherit', color: 'inherit', cursor: 'pointer', minHeight: 230 }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
+                      <span className="badge badge-outline">{p.category}</span>
+                      <span className={`health-pill ${tone}`}>{health.label}</span>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '1.05rem', fontWeight: 600, letterSpacing: '-0.015em' }}>{p.name}</div>
+                      <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.5, marginTop: 4, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                        {p.description}
+                      </p>
+                    </div>
+                    <div style={{ marginTop: 'auto' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.74rem', color: 'var(--text-muted)', marginBottom: 6 }}>
+                        <span className="tabular-nums">{done}/{pTasks.length} tasks done</span>
+                        <span className="tabular-nums" style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{health.metrics.progress}%</span>
+                      </div>
+                      <div className={`meter ${tone === 'ok' ? '' : tone}`}><span style={{ width: `${health.metrics.progress}%` }} /></div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 10, borderTop: '1px solid var(--border-subtle)', fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                        <UserAvatar name={p.ownerName} size={22} />
+                        <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.ownerName}</span>
+                      </span>
+                      {overdueCount > 0 ? (
+                        <span style={{ color: 'var(--atlas-danger-strong)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}><AlertTriangle size={12} /> {overdueCount} overdue</span>
+                      ) : (
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Clock size={12} /> {fmtDeadline(p.deadline)}</span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
-
-        {/* Category Filters */}
-        <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
-          {['all', 'engineering', 'protocol', 'developer', 'intelligence'].map((cat) => (
-            <button
-              key={cat}
-              onClick={() => setActiveCategory(cat)}
-              className={`btn btn-sm ${activeCategory === cat ? 'btn-secondary' : 'btn-outline'}`}
-              style={{ textTransform: 'capitalize', fontSize: 12 }}
-            >
-              {cat === 'all' ? 'All Initiatives' : cat}
-            </button>
-          ))}
-        </div>
-
-        {error && (
-          <div style={{ padding: '12px 16px', background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.2)', borderRadius: 8, color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><AlertCircle size={16} />{error}</span>
-            <button className="btn btn-outline btn-sm" onClick={loadData} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'rgba(239,68,68,0.3)' }}>Retry</button>
-          </div>
-        )}
-
-        {/* Project Cards Grid */}
-        {loading ? (
-          <div style={{ textAlign: 'center', padding: 40 }}>
-            <Loader2 size={24} className="animate-spin" style={{ margin: '0 auto 8px', color: 'var(--atlas-navy)' }} />
-            <p style={{ color: 'var(--atlas-text-secondary)', fontSize: 13 }}>Loading active projects…</p>
-          </div>
-        ) : filteredProjects.length === 0 ? (
-          <div className="atlas-card" style={{ padding: 48, textAlign: 'center', color: 'var(--atlas-text-secondary)' }}>
-            <Inbox size={32} style={{ margin: '0 auto 12px', color: 'var(--atlas-text-muted)' }} />
-            <h3 style={{ fontSize: 16, color: 'var(--atlas-navy)', marginBottom: 4 }}>No Projects Found</h3>
-            <p style={{ fontSize: 13, color: 'var(--atlas-text-muted)', maxWidth: 420, margin: '0 auto 16px' }}>
-              {canCreateProject
-                ? "Create your team's first strategic initiative."
-                : 'Projects created across your organization will appear here.'}
-            </p>
-            {canCreateProject && (
-              <button className="btn btn-primary btn-sm" onClick={openCreate} style={{ gap: 6, margin: '0 auto' }}>
-                <Plus size={14} />
-                <span>Create Project</span>
-              </button>
-            )}
-          </div>
-        ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
-            {filteredProjects.map((p) => {
-              const health = getHealthForProject(p);
-              const pTasks = tasks.filter(t => t.projectId === p.id);
-              const overdueCount = pTasks.filter(t => isTaskOverdue(t.dueDate, t.status, todayStr)).length;
-
-              return (
-                <div
-                  key={p.id}
-                  onClick={() => navigate(`/project/${p.id}`)}
-                  className="atlas-card"
-                  style={{
-                    padding: 20,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                    gap: 14,
-                    transition: 'all 0.15s'
-                  }}
-                  onMouseEnter={(e) => (e.currentTarget.style.borderColor = 'var(--atlas-navy)')}
-                  onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'var(--atlas-grey)')}
-                >
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, flexWrap: 'wrap', gap: 6 }}>
-                      <span className="badge badge-navy">{p.category}</span>
-                      {/* Real Project Health Badge (§Feature 1) */}
-                      <span className={`badge ${health.badgeClass}`} style={{ fontSize: 11, fontWeight: 700 }}>
-                        {health.label} ({health.score}%)
-                      </span>
-                    </div>
-
-                    <h3 style={{ fontSize: 16, marginBottom: 8, color: 'var(--atlas-navy)', fontWeight: 700 }}>
-                      {p.name}
-                    </h3>
-                    <p style={{ fontSize: 13, color: 'var(--atlas-text-body-muted)', lineHeight: 1.5, marginBottom: 14 }}>
-                      {p.description}
-                    </p>
-                  </div>
-
-                  <div>
-                    {/* Alerts / Indicators (§Feature 4 & 6) */}
-                    {overdueCount > 0 && (
-                      <div style={{ fontSize: 11, color: 'var(--atlas-danger-strong)', fontWeight: 600, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <AlertTriangle size={12} /> {overdueCount} overdue task{overdueCount === 1 ? '' : 's'}
-                      </div>
-                    )}
-
-                    <div className="progress-bar-container" style={{ marginBottom: 10 }}>
-                      <div className="progress-fill" style={{ width: `${health.metrics.progress}%`, background: health.colorHex }} />
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11.5, color: 'var(--atlas-text-secondary)', paddingTop: 8, borderTop: '1px solid var(--atlas-grey-light)' }}>
-                      <span>Lead: <strong>{p.ownerName}</strong></span>
-                      <span>Target: {p.deadline}</span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
       </div>
     );
   }
@@ -305,146 +319,89 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
   const projectTasks = tasks.filter(t => t.projectId === currentProject.id);
   const projectDecisions = decisions.filter(d => d.projectId === currentProject.id);
   const completedTasks = projectTasks.filter(t => t.status === 'completed');
-  const dynamicProgress = projectTasks.length > 0 ? Math.round((completedTasks.length / projectTasks.length) * 100) : currentProject.progress;
+  const dynamicProgress = taskBasedProgress(projectTasks, currentProject.progress);
   const isProjectOwner = currentProject.ownerId === user?.id;
 
   const projectOverdueTasks = projectTasks.filter(t => isTaskOverdue(t.dueDate, t.status, todayStr));
   const healthResult = getHealthForProject(currentProject);
+  const detailTone = healthTone(healthResult);
+  const openDoubts = doubts.filter((d) => d.status === 'open').length;
+
+  const SUB_TABS: { id: typeof activeSubTab; label: string; icon: React.ComponentType<{ size?: number }>; count?: number }[] = [
+    { id: 'milestones', label: 'Milestones', icon: Target },
+    { id: 'tasks', label: 'Tasks', icon: CheckSquare, count: projectTasks.length },
+    { id: 'blockers', label: 'Blockers', icon: ShieldAlert },
+    { id: 'workload', label: 'Workload', icon: Users },
+    { id: 'decisions', label: 'Decisions', icon: Gavel, count: projectDecisions.length },
+    { id: 'doubts', label: 'Doubts', icon: MessageCircleQuestion, count: openDoubts },
+    { id: 'members', label: 'Members', icon: Users, count: members.length },
+    { id: 'activity', label: 'Activity', icon: History },
+  ];
 
   return (
-    <div className="page-container">
-      <button
-        className="btn btn-ghost btn-sm"
-        onClick={() => navigate('/projects')}
-        style={{ marginBottom: 16, gap: 6 }}
-      >
-        <ArrowLeft size={14} />
-        <span>Back to Projects</span>
-      </button>
-
-      {/* Project Overview & Health Header Card (§Feature 1) */}
-      <div className="atlas-card" style={{ padding: 24, marginBottom: 24 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <span className="badge badge-navy">{currentProject.category}</span>
-            {/* Real Project Health Indicator */}
-            <span className={`badge ${healthResult.badgeClass}`} style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px' }}>
-              Project Health: {healthResult.label} ({healthResult.score}/100)
-            </span>
-            <span style={{ fontSize: 12, color: 'var(--atlas-text-secondary)' }}>Target Deadline: {currentProject.deadline}</span>
-          </div>
-          <div style={{ fontSize: 13, color: 'var(--atlas-text-secondary)' }}>
-            Lead: <strong>{currentProject.ownerName}</strong>
-          </div>
-        </div>
-
-        <h1 style={{ fontSize: 24, marginBottom: 8, color: 'var(--atlas-navy)' }}>
-          {currentProject.name}
-        </h1>
-        <p style={{ fontSize: 14, color: 'var(--atlas-text-body)', lineHeight: 1.6, marginBottom: 16 }}>
-          {currentProject.description}
-        </p>
-
-        {/* Health Reasons Breakdown Banner (§Feature 1) */}
-        <div
-          style={{
-            padding: '12px 16px',
-            borderRadius: 6,
-            background: 'var(--atlas-bg)',
-            border: `1px solid ${healthResult.colorHex}40`,
-            marginBottom: 16
-          }}
-        >
-          <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: healthResult.colorHex, marginBottom: 4 }}>
-            Health Assessment & Telemetry:
-          </div>
-          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--atlas-text-body-muted)', lineHeight: 1.5 }}>
-            {healthResult.reasons.map((r: string, i: number) => (
-              <li key={i}>{r}</li>
-            ))}
-          </ul>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <div style={{ flex: 1 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
-              <span>Progress ({completedTasks.length}/{projectTasks.length} tasks completed)</span>
-              <span>{dynamicProgress}%</span>
+    <div>
+      <section className="hero-band">
+        <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 28 }}>
+          <div style={{ flex: '1 1 420px', minWidth: 0 }}>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate('/projects')} style={{ marginLeft: -8, marginBottom: 8, color: 'rgba(255,255,255,0.7)' }}>
+              <ArrowLeft size={14} /> All projects
+            </button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <span className="badge badge-yellow">{currentProject.category}</span>
+              <span className={`health-pill ${detailTone}`} style={{ background: 'rgba(255,255,255,0.08)' }}>{healthResult.label} · {healthResult.score}/100</span>
             </div>
-            <div className="progress-bar-container">
-              <div className="progress-fill" style={{ width: `${dynamicProgress}%`, background: healthResult.colorHex, transition: 'width 0.4s ease' }} />
+            <h1 className="hero-title">{currentProject.name}</h1>
+            <p className="hero-subtitle">{currentProject.description}</p>
+            <div style={{ display: 'flex', gap: 18, marginTop: 14, flexWrap: 'wrap', fontSize: '0.82rem', color: 'rgba(255,255,255,0.7)' }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><UserAvatar name={currentProject.ownerName} size={22} /> {currentProject.ownerName}</span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Clock size={13} /> Due {fmtDeadline(currentProject.deadline)}</span>
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
+            <ProgressRing value={dynamicProgress} size={132} stroke={10} track="rgba(255,255,255,0.1)">
+              <span className="tabular-nums" style={{ display: 'block', fontSize: '1.8rem', fontWeight: 600, letterSpacing: '-0.04em' }}><CountUp value={dynamicProgress} />%</span>
+              <span style={{ display: 'block', fontSize: '0.7rem', color: 'rgba(255,255,255,0.55)' }}>{completedTasks.length}/{projectTasks.length} tasks</span>
+            </ProgressRing>
+            <div className="hero-stats">
+              <div className={`hero-stat ${projectOverdueTasks.length ? 'alert' : ''}`}>
+                <div className="hero-stat-label"><AlertTriangle size={12} /> Overdue</div>
+                <div className="hero-stat-value"><CountUp value={projectOverdueTasks.length} /></div>
+                <div className="hero-stat-meta">tasks past due</div>
+              </div>
+              <div className="hero-stat">
+                <div className="hero-stat-label"><MessageCircleQuestion size={12} /> Open doubts</div>
+                <div className="hero-stat-value"><CountUp value={openDoubts} /></div>
+                <div className="hero-stat-meta">{projectDecisions.length} decisions logged</div>
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* Project Overdue Alert Banner if any (§Feature 6) */}
-      {projectOverdueTasks.length > 0 && (
-        <div
-          className="atlas-card"
-          style={{
-            padding: '12px 16px',
-            marginBottom: 20,
-            background: 'rgba(239, 68, 68, 0.05)',
-            border: '1px solid rgba(239, 68, 68, 0.3)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 10
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <AlertTriangle size={18} color="var(--status-danger)" />
-            <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--atlas-danger-strong)' }}>
-              {projectOverdueTasks.length} task{projectOverdueTasks.length === 1 ? ' is' : 's are'} past deadline in this project.
-            </span>
-          </div>
-          <button
-            className="btn btn-outline btn-sm"
-            onClick={() => setActiveSubTab('tasks')}
-            style={{ fontSize: 12, color: 'var(--atlas-danger-strong)', borderColor: 'rgba(239,68,68,0.4)' }}
-          >
-            View in Tasks Tab →
-          </button>
+      <div className="page-container">
+      {healthResult.reasons.length > 0 && (
+        <div className={`list-row ${detailTone === 'danger' ? 'tone-danger' : detailTone === 'warn' ? 'tone-warn' : ''}`} style={{ marginBottom: 14, alignItems: 'flex-start' }}>
+          <span className={`tone-icon ${detailTone === 'danger' ? 'danger' : detailTone === 'warn' ? 'warn' : 'teal'}`}><Activity size={15} /></span>
+          <span className="list-row-main">
+            <span className="list-row-title" style={{ display: 'block' }}>Why it’s {healthResult.label.toLowerCase()}</span>
+            <span style={{ display: 'block', fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: 2, lineHeight: 1.55 }}>{healthResult.reasons.join(' · ')}</span>
+          </span>
+          {projectOverdueTasks.length > 0 && (
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => setActiveSubTab('tasks')}>See overdue <ChevronRight size={13} /></button>
+          )}
         </div>
       )}
 
-      {/* Sub-tabs (§8 Comprehensive Tabs) */}
-      <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--atlas-grey)', marginBottom: 20, overflowX: 'auto', paddingBottom: 2 }}>
-        {[
-          { id: 'milestones', label: 'Milestones', icon: Target },
-          { id: 'tasks', label: `Tasks (${projectTasks.length})`, icon: CheckSquare },
-          { id: 'blockers', label: 'Blockers', icon: ShieldAlert },
-          { id: 'workload', label: 'Team Workload', icon: Users },
-          { id: 'decisions', label: `Decisions (${projectDecisions.length})`, icon: Gavel },
-          { id: 'doubts', label: `Doubts (${doubts.filter(d => d.status === 'open').length})`, icon: MessageCircleQuestion },
-          { id: 'members', label: `Members (${members.length})`, icon: Users },
-          { id: 'activity', label: 'Activity Log', icon: History }
-        ].map((tab) => {
+      <div className="seg" role="tablist" aria-label="Project sections" style={{ marginBottom: '1.1rem', flexWrap: 'wrap' }}>
+        {SUB_TABS.map((tab) => {
           const Icon = tab.icon;
-          const isActive = activeSubTab === tab.id;
           return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveSubTab(tab.id as any)}
-              style={{
-                padding: '8px 14px',
-                border: 'none',
-                background: 'transparent',
-                fontSize: 13,
-                fontWeight: 700,
-                color: isActive ? 'var(--atlas-navy)' : 'var(--atlas-text-secondary)',
-                borderBottom: isActive ? '3px solid var(--atlas-yellow)' : '3px solid transparent',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                whiteSpace: 'nowrap'
-              }}
-            >
+            <button key={tab.id} type="button" role="tab" aria-selected={activeSubTab === tab.id} onClick={() => setActiveSubTab(tab.id)}>
               <Icon size={14} />
               {tab.label}
+              {tab.count !== undefined && tab.count > 0 && (
+                <span className="tabular-nums" style={{ fontSize: '0.68rem', padding: '0 6px', borderRadius: 99, background: 'var(--surface-sunken)', color: 'var(--text-muted)' }}>{tab.count}</span>
+              )}
             </button>
           );
         })}
@@ -540,6 +497,7 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
           projectId={currentProject.id}
         />
       )}
+      </div>
     </div>
   );
 };

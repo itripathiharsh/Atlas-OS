@@ -285,17 +285,17 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({ fileId, navigate }) =>
       </div>
 
       {error && (
-        <div style={{ padding: '12px 16px', background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.2)', borderRadius: 8, color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ padding: '12px 16px', background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', border: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)', borderRadius: 8, color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><AlertCircle size={16} />{error}</span>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn btn-outline btn-sm" onClick={() => setError(null)} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'rgba(239,68,68,0.3)' }}>Dismiss</button>
-            <button className="btn btn-outline btn-sm" onClick={loadFiles} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'rgba(239,68,68,0.3)' }}>Retry</button>
+            <button className="btn btn-outline btn-sm" onClick={() => setError(null)} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'color-mix(in oklab, var(--status-danger) 30%, transparent)' }}>Dismiss</button>
+            <button className="btn btn-outline btn-sm" onClick={loadFiles} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'color-mix(in oklab, var(--status-danger) 30%, transparent)' }}>Retry</button>
           </div>
         </div>
       )}
 
       {uploadMsg && (
-        <div style={{ padding: '10px 14px', borderRadius: 6, background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.3)', color: 'var(--atlas-success-strong)', fontSize: 13, marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ padding: '10px 14px', borderRadius: 6, background: 'color-mix(in oklab, var(--status-active) 10%, transparent)', border: '1px solid color-mix(in oklab, var(--status-active) 30%, transparent)', color: 'var(--atlas-success-strong)', fontSize: 13, marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
           <CheckCircle2 size={16} />
           <span>{uploadMsg}</span>
         </div>
@@ -338,6 +338,7 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({ fileId, navigate }) =>
             )}
           </div>
         ) : (
+          <div className="table-scroll">
           <table className="atlas-table">
             <thead>
               <tr>
@@ -425,6 +426,7 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({ fileId, navigate }) =>
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 

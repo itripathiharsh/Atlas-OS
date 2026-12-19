@@ -9,6 +9,9 @@ import {
   PartnerContactItem
 } from '../services/partnershipsService';
 import { PartnershipFormModal } from '../components/PartnershipFormModal';
+import { LeadwisePanel } from '../components/extensions/LeadwisePanel';
+import { useAuth } from '../context/AuthContext';
+import { CountUp } from '../components/motion';
 
 interface PartnershipsScreenProps {
   partnerId?: string;
@@ -36,6 +39,8 @@ export const PartnershipsScreen: React.FC<PartnershipsScreenProps> = ({
   navigate,
   openCreate
 }) => {
+  const { user } = useAuth();
+  const canManageAddOns = user?.role === 'super_admin' || user?.role === 'admin';
   const [partnersList, setPartnersList] = useState<Partner[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -128,7 +133,7 @@ export const PartnershipsScreen: React.FC<PartnershipsScreenProps> = ({
         {loading ? (
           <div style={{ textAlign: 'center', padding: 60 }}><Loader2 size={28} className="animate-spin" style={{ margin: '0 auto 12px', color: 'var(--atlas-navy)' }} /><p style={{ color: 'var(--atlas-text-secondary)' }}>Loading partner…</p></div>
         ) : error || !detailPartner ? (
-          <div className="atlas-card" style={{ padding: 40, textAlign: 'center', border: error ? '1px solid rgba(239,68,68,0.2)' : undefined }}>
+          <div className="atlas-card" style={{ padding: 40, textAlign: 'center', border: error ? '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)' : undefined }}>
             <AlertCircle size={32} style={{ margin: '0 auto 12px', color: error ? 'var(--atlas-danger-strong)' : 'var(--atlas-text-muted)' }} />
             <h3 style={{ fontSize: 16, color: error ? 'var(--atlas-danger-strong)' : 'var(--atlas-navy)', marginBottom: 4 }}>{error || 'Partner Not Found'}</h3>
             <p style={{ fontSize: 13, color: 'var(--atlas-text-secondary)', marginBottom: 16 }}>{error ? '' : 'This partner does not exist or you do not have access.'}</p>
@@ -150,7 +155,7 @@ export const PartnershipsScreen: React.FC<PartnershipsScreenProps> = ({
                 <div><span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', display: 'block' }}>Domain</span>{detailPartner.domain || '—'}</div>
                 {detailPartner.website && (
                   <div><span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', display: 'block' }}>Website</span>
-                    <a href={detailPartner.website} target="_blank" rel="noopener noreferrer" style={{ color: '#3B82F6', textDecoration: 'underline', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <a href={detailPartner.website} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--status-info)', textDecoration: 'underline', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                       {detailPartner.website.replace(/^https?:\/\//i, '')}<ExternalLink size={11} />
                     </a>
                   </div>
@@ -160,7 +165,7 @@ export const PartnershipsScreen: React.FC<PartnershipsScreenProps> = ({
                 )}
                 {detailPartner.connectedProjectId && (
                   <div><span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', display: 'block' }}>Linked Project</span>
-                    <a href={`/project/${detailPartner.connectedProjectId}`} style={{ color: '#3B82F6', textDecoration: 'underline', cursor: 'pointer' }}>View Project →</a>
+                    <a href={`/project/${detailPartner.connectedProjectId}`} style={{ color: 'var(--status-info)', textDecoration: 'underline', cursor: 'pointer' }}>View Project →</a>
                   </div>
                 )}
               </div>
@@ -176,7 +181,7 @@ export const PartnershipsScreen: React.FC<PartnershipsScreenProps> = ({
               </div>
 
               {contactsError && (
-                <div style={{ padding: '8px 12px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12.5, marginBottom: 12 }}>{contactsError}</div>
+                <div style={{ padding: '8px 12px', background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', border: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12.5, marginBottom: 12 }}>{contactsError}</div>
               )}
 
               {/* Add Contact Form */}
@@ -195,6 +200,7 @@ export const PartnershipsScreen: React.FC<PartnershipsScreenProps> = ({
               ) : contacts.length === 0 ? (
                 <div style={{ padding: 20, textAlign: 'center', color: 'var(--atlas-text-muted)', fontSize: 13 }}>No contacts added yet.</div>
               ) : (
+                <div className="table-scroll">
                 <table className="atlas-table">
                   <thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Phone</th><th></th></tr></thead>
                   <tbody>
@@ -202,15 +208,16 @@ export const PartnershipsScreen: React.FC<PartnershipsScreenProps> = ({
                       <tr key={c.id}>
                         <td style={{ fontWeight: 600 }}>{c.name}</td>
                         <td>{c.role}</td>
-                        <td><a href={`mailto:${c.email}`} style={{ color: '#3B82F6' }}>{c.email}</a></td>
+                        <td><a href={`mailto:${c.email}`} style={{ color: 'var(--accent-indigo)' }}>{c.email}</a></td>
                         <td>{c.phone || '—'}</td>
                         <td style={{ textAlign: 'right' }}>
-                          <button onClick={() => handleRemoveContact(c.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--status-danger)' }}><Trash2 size={14} /></button>
+                          <button type="button" aria-label={`Remove contact ${c.name}`} onClick={() => handleRemoveContact(c.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--status-danger)' }}><Trash2 size={14} /></button>
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
+                </div>
               )}
             </div>
           </>
@@ -234,37 +241,45 @@ export const PartnershipsScreen: React.FC<PartnershipsScreenProps> = ({
   });
 
   return (
-    <div className="page-container">
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
-        <div>
-          <h1 style={{ fontSize: 24, marginBottom: 4 }}>Strategic Partnerships & Integrations CRM</h1>
-          <p style={{ fontSize: 13.5, color: 'var(--atlas-text-secondary)' }}>Enterprise co-development pipelines, joint specs, and commercial alliance tracking.</p>
-        </div>
-        <button className="btn btn-primary btn-sm" onClick={() => setFormOpen(true)} style={{ gap: 6 }}><Plus size={14} /><span>New Partner</span></button>
-      </div>
-
-      {error && (
-        <div style={{ padding: '12px 16px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 8, color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><AlertCircle size={16} />{error}</span>
-          <button className="btn btn-outline btn-sm" onClick={loadPartners} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'rgba(239,68,68,0.3)' }}>Retry</button>
-        </div>
-      )}
-
-      {/* KPI Cards — dynamic from live data (hidden when pipeline is empty) */}
-      {totalPartners > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 16, marginBottom: 24 }}>
-          {[
-            { label: 'Total Partners', value: totalPartners, color: 'var(--atlas-navy)' },
-            { label: 'Active Alliances', value: activeCount, color: 'var(--status-active)' },
-            { label: 'In Negotiation', value: proposalCount, color: '#FCA311' },
-          ].map(kpi => (
-            <div key={kpi.label} className="atlas-card" style={{ padding: 16 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 4 }}>{kpi.label}</div>
-              <div style={{ fontSize: 28, fontWeight: 800, color: kpi.color }}>{kpi.value}</div>
+    <div>
+      <section className="hero-band">
+        <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 28 }}>
+          <div style={{ flex: '1 1 380px' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <span className="badge badge-yellow">Partnerships</span>
+              <span className="badge">{totalPartners} partners</span>
             </div>
-          ))}
+            <h1 className="hero-title">Partner <em>pipeline</em></h1>
+            <p className="hero-subtitle">Vendors, CA firms and channel partners: deal value, owners and next steps.</p>
+            <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
+              <button type="button" className="btn btn-primary" onClick={() => setFormOpen(true)}><Plus size={15} /> New partner</button>
+            </div>
+          </div>
+          <div className="hero-stats">
+            <div className="hero-stat">
+              <div className="hero-stat-label"><Users size={12} /> Active alliances</div>
+              <div className="hero-stat-value"><CountUp value={activeCount} /></div>
+              <div className="hero-stat-meta">of {totalPartners} partners</div>
+            </div>
+            <div className="hero-stat">
+              <div className="hero-stat-label"><Globe size={12} /> In negotiation</div>
+              <div className="hero-stat-value"><CountUp value={proposalCount} /></div>
+              <div className="hero-stat-meta">proposal or negotiation</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="page-container">
+      {error && (
+        <div role="alert" className="list-row tone-danger" style={{ marginBottom: 14 }}>
+          <span className="tone-icon danger"><AlertCircle size={15} /></span>
+          <span className="list-row-main"><span className="list-row-title">{error}</span></span>
+          <button type="button" className="btn btn-outline btn-sm" onClick={loadPartners}>Retry</button>
         </div>
       )}
+
+      <LeadwisePanel navigate={navigate} canManage={canManageAddOns} />
 
       {/* Search */}
       <div style={{ position: 'relative', maxWidth: 400, marginBottom: 20 }}>
@@ -334,6 +349,7 @@ export const PartnershipsScreen: React.FC<PartnershipsScreenProps> = ({
       )}
 
       <PartnershipFormModal isOpen={formOpen} onClose={() => setFormOpen(false)} onCreated={async () => { setFormOpen(false); await loadPartners(); }} />
+      </div>
     </div>
   );
 };

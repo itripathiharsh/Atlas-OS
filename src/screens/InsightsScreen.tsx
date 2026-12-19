@@ -10,15 +10,17 @@ import {
   BookOpen,
   Plane,
   FileText,
-  Loader2,
   AlertCircle,
   RefreshCw,
   Download,
   FileSpreadsheet,
+  MapPin,
   Printer
 } from 'lucide-react';
+import { CountUp } from '../components/motion';
 import { projectsService } from '../services/projectsService';
 import { tasksService } from '../services/tasksService';
+import { healthForProjectTasks, taskBasedProgress } from '../lib/projectHealth';
 import { meetingsService } from '../services/meetingsService';
 import { usersService } from '../services/usersService';
 import { partnershipsService } from '../services/partnershipsService';
@@ -119,8 +121,14 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
 
   // ---- Derived metrics (all computed from live service data) ----
   const activeProjectsCount = projects.length;
-  const onTrackProjects = projects.filter(p => p.status === 'on_track').length;
+  // Health is worked out from tasks, blockers and deadlines — the same rule as the Projects screen.
+  const healthById = new Map(projects.map((p) => [p.id, healthForProjectTasks(p, tasks)]));
+  const onTrackProjects = projects.filter((p) => healthById.get(p.id)?.status === 'healthy').length;
   const projectsOnTrackPct = activeProjectsCount > 0 ? Math.round((onTrackProjects / activeProjectsCount) * 100) : 0;
+
+  // Same task-based progress as the Command Centre and Projects screens.
+  const progressFor = (projectId: string, stored?: number | null) =>
+    taskBasedProgress(tasks.filter((t) => t.projectId === projectId), stored);
 
   const totalTasks = tasks.length;
   const completedTasks = tasks.filter(t => t.status === 'completed').length;
@@ -151,7 +159,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
       const rows: string[] = [];
 
       // Header
-      rows.push(`"ATLAS EXECUTIVE TELEMETRY & INSIGHTS REPORT"`);
+      rows.push(`"ATLAS ORGANISATION INSIGHTS"`);
       rows.push(`"Generated Date","${nowStr}"`);
       rows.push('');
 
@@ -177,7 +185,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
         rows.push(`"No active projects","N/A","N/A","0","N/A"`);
       } else {
         projects.forEach(p => {
-          rows.push(`"${(p.name || '').replace(/"/g, '""')}","${(p.category || '').replace(/"/g, '""')}","${p.status}","${p.progress}%","${p.deadline || 'No deadline'}"`);
+          rows.push(`"${(p.name || '').replace(/"/g, '""')}","${(p.category || '').replace(/"/g, '""')}","${healthById.get(p.id)?.label ?? p.status}","${progressFor(p.id, p.progress)}%","${p.deadline || 'No deadline'}"`);
         });
       }
       rows.push('');
@@ -201,7 +209,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
 
-      setExportNotice('CSV Report downloaded successfully!');
+      setExportNotice('Insights report downloaded as CSV.');
       setTimeout(() => setExportNotice(null), 4000);
     } catch (e: any) {
       setError(`CSV Export failed: ${e?.message || 'Unknown error'}`);
@@ -213,181 +221,257 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
     window.print();
   };
 
+  const STATUS_COLORS: Record<string, string> = {
+    backlog: 'var(--surface-sunken-strong, color-mix(in oklab, var(--text-muted) 35%, transparent))',
+    todo: 'color-mix(in oklab, var(--accent-indigo) 55%, transparent)',
+    'in progress': 'var(--kesar-500)',
+    blocked: 'var(--status-danger)',
+    review: 'var(--accent-indigo)',
+    completed: 'var(--status-active)',
+  };
+
+  const cityCounts = Object.entries(
+    people.reduce<Record<string, number>>((acc, p) => {
+      const city = (p.location || 'Remote').split(',')[0].trim() || 'Remote';
+      acc[city] = (acc[city] || 0) + 1;
+      return acc;
+    }, {})
+  ).sort((a, b) => b[1] - a[1]);
+  const maxCity = Math.max(1, ...cityCounts.map(([, n]) => n));
+
+  const deptRows = departments
+    .map((d) => ({ id: d.id, name: d.name, count: people.filter((p) => p.department === d.name).length }))
+    .sort((a, b) => b.count - a.count);
+  const maxDept = Math.max(1, ...deptRows.map((d) => d.count));
+
   return (
-    <div className="page-container insights-export-container">
-      {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 24, flexWrap: 'wrap', gap: 12 }} className="no-print">
-        <div>
-          <h1 style={{ fontSize: 24, marginBottom: 4 }}>Organisation Insights & Executive Velocity</h1>
-          <p style={{ fontSize: 13.5, color: 'var(--atlas-text-secondary)' }}>
-            Live aggregated operational telemetry across Engineering, Product, Research, and Operations.
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <button className="btn btn-outline btn-sm" onClick={handleExportCSV} style={{ gap: 6 }}>
-            <FileSpreadsheet size={14} color="var(--status-active)" />
-            <span>Export CSV</span>
-          </button>
-          <button className="btn btn-outline btn-sm" onClick={handleExportPDF} style={{ gap: 6 }}>
-            <Printer size={14} color="var(--atlas-navy)" />
-            <span>Export PDF / Print</span>
-          </button>
-          <button className="btn btn-outline btn-sm" onClick={loadData} disabled={loading} style={{ gap: 6 }}>
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-            <span>Refresh</span>
-          </button>
-        </div>
-      </div>
-
-      {exportNotice && (
-        <div style={{ padding: '10px 16px', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.25)', borderRadius: 8, color: 'var(--atlas-success-strong)', fontSize: 13, marginBottom: 20 }} className="no-print">
-          {exportNotice}
-        </div>
-      )}
-
-      {/* Error Banner */}
-      {error && (
-        <div style={{ padding: '12px 16px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 8, color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><AlertCircle size={16} />{error}</span>
-          <button className="btn btn-outline btn-sm" onClick={loadData} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'rgba(239,68,68,0.3)' }}>Retry</button>
-        </div>
-      )}
-
-      {/* Loading */}
-      {loading && (
-        <div style={{ textAlign: 'center', padding: 60 }}>
-          <Loader2 size={28} className="animate-spin" style={{ margin: '0 auto 12px', color: 'var(--atlas-navy)' }} />
-          <p style={{ color: 'var(--atlas-text-secondary)', fontSize: 13 }}>Aggregating organisation telemetry…</p>
-        </div>
-      )}
-
-      {!loading && !error && (
-        <>
-          {/* KPI Cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 28 }}>
-            {[
-              { icon: FolderKanban, label: 'Active Projects', value: String(activeProjectsCount), sub: `${projectsOnTrackPct}% on track`, color: 'var(--atlas-navy)' },
-              { icon: CheckCircle2, label: 'Task Completion', value: `${completionPct}%`, sub: `${completedTasks} of ${totalTasks} tasks`, color: '#FCA311' },
-              { icon: BarChart3, label: 'Decisions Formalized', value: String(decisionsFormalized), sub: 'Architecture Registry', color: 'var(--atlas-navy)' },
-              { icon: Clock, label: 'Meeting Hours', value: `${totalHours}h`, sub: `${meetings.length} sessions (${upcomingMeetings} upcoming)`, color: 'var(--atlas-navy)' },
-              { icon: Users, label: 'Active Teammates', value: String(people.length), sub: `${departments.length} departments`, color: 'var(--status-active)' },
-              { icon: Handshake, label: 'Partnerships', value: String(partnerCount), sub: `${activePartnerCount} active`, color: '#8B5CF6' },
-              { icon: BookOpen, label: 'Knowledge Docs', value: String(docCount), sub: 'Published SOPs & specs', color: 'var(--atlas-navy)' },
-              { icon: FileText, label: 'Files Stored', value: String(fileCount), sub: `${fileSizeMB} MB total`, color: '#F59E0B' },
-            ].map((kpi) => {
-              const Icon = kpi.icon;
-              return (
-                <div key={kpi.label} className="atlas-card" style={{ padding: 18 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-                    <Icon size={15} color={kpi.color} />
-                    <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)' }}>{kpi.label}</span>
-                  </div>
-                  <div style={{ fontSize: 30, fontWeight: 800, fontFamily: 'var(--font-ui)', color: kpi.color }}>{kpi.value}</div>
-                  <div style={{ fontSize: 12, color: 'var(--atlas-text-secondary)', marginTop: 4 }}>{kpi.sub}</div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Task Status Distribution */}
-          <div className="atlas-card" style={{ marginBottom: 24 }}>
-            <div className="card-header">
-              <h3 style={{ fontSize: 15 }}>Task Status Distribution</h3>
-              <span className="badge badge-navy">{overdueTasks} overdue</span>
+    <div>
+      <section className="hero-band no-print">
+        <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 28 }}>
+          <div style={{ flex: '1 1 360px' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <span className="badge badge-yellow">Insights</span>
+              <span className="badge">{new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
             </div>
-            <div className="card-body">
-              {totalTasks === 0 ? (
-                <div style={{ padding: 20, textAlign: 'center', color: 'var(--atlas-text-muted)', fontSize: 13 }}>No tasks created yet.</div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {statusCounts.map(s => (
-                    <div key={s.label}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 600, marginBottom: 3 }}>
-                        <span style={{ textTransform: 'capitalize' }}>{s.label}</span>
-                        <span>{s.count} ({totalTasks > 0 ? Math.round((s.count / totalTasks) * 100) : 0}%)</span>
+            <h1 className="hero-title">Organisation <em>insights</em></h1>
+            <p className="hero-subtitle">Headcount, delivery and team health across every department and city.</p>
+            <div style={{ display: 'flex', gap: 8, marginTop: 18, flexWrap: 'wrap' }}>
+              <button type="button" className="btn btn-primary" onClick={handleExportCSV} disabled={loading}>
+                <FileSpreadsheet size={15} /> Export CSV
+              </button>
+              <button type="button" className="btn btn-outline" onClick={handleExportPDF}>
+                <Printer size={15} /> Print
+              </button>
+              <button type="button" className="btn btn-outline" onClick={loadData} disabled={loading} aria-label="Refresh insights">
+                <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+              </button>
+            </div>
+          </div>
+          <div className="hero-stats">
+            <div className="hero-stat">
+              <div className="hero-stat-label"><Users size={12} /> Headcount</div>
+              <div className="hero-stat-value"><CountUp value={people.length} /></div>
+              <div className="hero-stat-meta">{departments.length} departments · {cityCounts.length} cities</div>
+            </div>
+            <div className="hero-stat">
+              <div className="hero-stat-label"><CheckCircle2 size={12} /> Tasks done</div>
+              <div className="hero-stat-value"><CountUp value={completionPct} />%</div>
+              <div className="hero-stat-meta">{completedTasks} of {totalTasks}</div>
+            </div>
+            <div className="hero-stat">
+              <div className="hero-stat-label"><FolderKanban size={12} /> On track</div>
+              <div className="hero-stat-value"><CountUp value={projectsOnTrackPct} />%</div>
+              <div className="hero-stat-meta">{onTrackProjects} of {activeProjectsCount} projects</div>
+            </div>
+            <div className={`hero-stat ${pendingLeave ? 'alert' : ''}`}>
+              <div className="hero-stat-label"><Plane size={12} /> Leave pending</div>
+              <div className="hero-stat-value"><CountUp value={pendingLeave} /></div>
+              <div className="hero-stat-meta">awaiting approval</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="page-container insights-export-container">
+        {exportNotice && (
+          <div className="list-row no-print" role="status" style={{ marginBottom: 16, borderColor: 'color-mix(in oklab, var(--status-active) 30%, transparent)' }}>
+            <span className="tone-icon teal"><Download size={15} /></span>
+            <span className="list-row-main"><span className="list-row-title">{exportNotice}</span></span>
+          </div>
+        )}
+
+        {error && (
+          <div className="list-row tone-danger" role="alert" style={{ marginBottom: 16 }}>
+            <span className="tone-icon danger"><AlertCircle size={15} /></span>
+            <span className="list-row-main"><span className="list-row-title">{error}</span></span>
+            <button type="button" className="btn btn-outline btn-sm" onClick={loadData}>Retry</button>
+          </div>
+        )}
+
+        {loading ? (
+          <>
+            <div className="kpi-grid">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton" style={{ height: 112, borderRadius: 'var(--radius-lg)' }} />)}</div>
+            <div className="panel-grid">{[0, 1].map((i) => <div key={i} className="skeleton" style={{ height: 260, borderRadius: 'var(--radius-xl)' }} />)}</div>
+          </>
+        ) : (
+          !error && (
+            <>
+              <div className="kpi-grid">
+                {[
+                  { icon: Clock, label: 'Overdue tasks', value: overdueTasks, sub: `${inProgressTasks} in progress`, danger: overdueTasks > 0 },
+                  { icon: BarChart3, label: 'Decisions logged', value: decisionsFormalized, sub: 'In the decision register' },
+                  { icon: Calendar, label: 'Meeting hours', value: Number(totalHours), decimals: 1, suffix: 'h', sub: `${completedMeetings} held · ${upcomingMeetings} upcoming` },
+                  { icon: Handshake, label: 'Partners', value: partnerCount, sub: `${activePartnerCount} active` },
+                ].map((kpi) => {
+                  const Icon = kpi.icon;
+                  return (
+                    <div key={kpi.label} className="kpi-card">
+                      <div className="kpi-label"><span>{kpi.label}</span><Icon size={15} /></div>
+                      <div className="kpi-value" style={{ color: kpi.danger ? 'var(--atlas-danger-strong)' : undefined }}>
+                        <CountUp value={kpi.value} decimals={kpi.decimals || 0} />{kpi.suffix || ''}
                       </div>
-                      <div style={{ height: 8, background: 'var(--atlas-grey-light)', borderRadius: 4, overflow: 'hidden' }}>
-                        <div style={{
-                          height: '100%',
-                          width: `${Math.round((s.count / maxStatusCount) * 100)}%`,
-                          background: s.label === 'completed' ? 'var(--status-active)' : s.label === 'blocked' ? 'var(--status-danger)' : s.label === 'in progress' ? '#FCA311' : 'var(--atlas-navy)',
-                          borderRadius: 4,
-                          transition: 'width 0.3s'
-                        }} />
-                      </div>
+                      <div className="kpi-meta">{kpi.sub}</div>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+                  );
+                })}
+              </div>
 
-          {/* Projects Table */}
-          <div className="atlas-card" style={{ marginBottom: 24 }}>
-            <div className="card-header">
-              <h3 style={{ fontSize: 15 }}>Strategic Projects & Milestone Delivery</h3>
-              <button className="btn btn-ghost btn-sm" onClick={() => navigate('/projects')}>View All →</button>
-            </div>
-            <div className="card-body">
-              {projects.length === 0 ? (
-                <div style={{ padding: 36, textAlign: 'center', color: 'var(--atlas-text-muted)' }}>
-                  <FolderKanban size={28} style={{ margin: '0 auto 8px' }} />
-                  <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--atlas-navy)', marginTop: 8 }}>No Projects Created Yet</div>
-                </div>
-              ) : (
-                <table className="atlas-table">
-                  <thead><tr><th>Project</th><th>Category</th><th>Status</th><th>Progress</th><th>Owner</th></tr></thead>
-                  <tbody>
-                    {projects.map(p => (
-                      <tr key={p.id} onClick={() => navigate(`/project/${p.id}`)} style={{ cursor: 'pointer' }}>
-                        <td style={{ fontWeight: 600, color: 'var(--atlas-navy)' }}>{p.name}</td>
-                        <td><span className="badge badge-navy">{p.category}</span></td>
-                        <td><span className={`badge ${p.status === 'on_track' ? 'badge-success' : p.status === 'at_risk' ? 'badge-danger' : 'badge-yellow'}`}>{p.status.replace('_', ' ')}</span></td>
-                        <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <div style={{ width: 60, height: 6, background: 'var(--atlas-grey-light)', borderRadius: 3, overflow: 'hidden' }}>
-                              <div style={{ width: `${p.progress}%`, height: '100%', background: 'var(--atlas-yellow)', borderRadius: 3 }} />
+              <div className="panel-grid">
+                {/* Task flow */}
+                <div className="atlas-card">
+                  <div className="card-header">
+                    <div>
+                      <h2>Work in flight</h2>
+                      <p className="card-sub">{totalTasks} tasks by status</p>
+                    </div>
+                    {overdueTasks > 0 && <span className="badge badge-danger">{overdueTasks} overdue</span>}
+                  </div>
+                  <div className="card-body">
+                    {totalTasks === 0 ? (
+                      <div className="empty-state">No tasks yet.</div>
+                    ) : (
+                      <>
+                        <div style={{ display: 'flex', height: 14, borderRadius: 99, overflow: 'hidden', gap: 2, marginBottom: 18 }}>
+                          {statusCounts.filter((x) => x.count > 0).map((x, i) => (
+                            <span
+                              key={x.label}
+                              title={`${x.label}: ${x.count}`}
+                              style={{ flex: x.count, background: STATUS_COLORS[x.label], transformOrigin: 'left', animation: `growX 700ms var(--ease-out) ${i * 80}ms both` }}
+                            />
+                          ))}
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 10 }}>
+                          {statusCounts.map((x) => (
+                            <div key={x.label} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <span style={{ width: 10, height: 10, borderRadius: 3, background: STATUS_COLORS[x.label], flexShrink: 0 }} />
+                              <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', textTransform: 'capitalize', flex: 1 }}>{x.label}</span>
+                              <span className="tabular-nums" style={{ fontSize: '0.84rem', fontWeight: 600 }}>{x.count}</span>
                             </div>
-                            <span style={{ fontSize: 11, fontWeight: 700 }}>{p.progress}%</span>
-                          </div>
-                        </td>
-                        <td>{p.ownerName}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          </div>
-
-          {/* Department Distribution */}
-          <div className="atlas-card">
-            <div className="card-header"><h3 style={{ fontSize: 15 }}>Department Distribution & Active Headcount</h3></div>
-            <div className="card-body">
-              {departments.length === 0 ? (
-                <div style={{ padding: 20, textAlign: 'center', color: 'var(--atlas-text-muted)', fontSize: 13 }}>No departments initialized.</div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {departments.map(dept => {
-                    const memberCount = people.filter(p => p.department === dept.name).length;
-                    const pct = people.length > 0 ? Math.round((memberCount / people.length) * 100) : 0;
-                    return (
-                      <div key={dept.id}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
-                          <span>{dept.name}</span><span>{memberCount} ({pct}%)</span>
+                          ))}
                         </div>
-                        <div style={{ height: 8, background: 'var(--atlas-grey-light)', borderRadius: 4, overflow: 'hidden' }}>
-                          <div style={{ width: `${pct}%`, height: '100%', background: 'var(--atlas-navy)', borderRadius: 4, transition: 'width 0.3s' }} />
+                        <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--border-subtle)', display: 'flex', gap: 18, flexWrap: 'wrap', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                          <span><BookOpen size={13} style={{ verticalAlign: -2 }} /> <strong className="tabular-nums">{docCount}</strong> policies &amp; docs</span>
+                          <span><FileText size={13} style={{ verticalAlign: -2 }} /> <strong className="tabular-nums">{fileCount}</strong> files · {fileSizeMB} MB</span>
                         </div>
-                      </div>
-                    );
-                  })}
+                      </>
+                    )}
+                  </div>
                 </div>
-              )}
-            </div>
-          </div>
-        </>
-      )}
+
+                {/* Where the team is */}
+                <div className="atlas-card">
+                  <div className="card-header">
+                    <div>
+                      <h2>Where the team is</h2>
+                      <p className="card-sub">Headcount by city</p>
+                    </div>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate('/people')}>Directory</button>
+                  </div>
+                  <div className="card-body stack" style={{ gap: 12 }}>
+                    {cityCounts.length === 0 ? (
+                      <div className="empty-state">No people yet.</div>
+                    ) : (
+                      cityCounts.map(([city, n]) => (
+                        <div key={city} style={{ display: 'grid', gridTemplateColumns: '110px 1fr 28px', alignItems: 'center', gap: 10 }}>
+                          <span style={{ fontSize: '0.82rem', fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6 }}><MapPin size={12} color="var(--text-muted)" />{city}</span>
+                          <div className="meter" style={{ height: 8 }}><span style={{ width: `${(n / maxCity) * 100}%` }} /></div>
+                          <span className="tabular-nums" style={{ fontSize: '0.82rem', fontWeight: 600, textAlign: 'right' }}>{n}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="panel-grid">
+                {/* Departments */}
+                <div className="atlas-card">
+                  <div className="card-header">
+                    <div>
+                      <h2>Departments</h2>
+                      <p className="card-sub">Share of headcount</p>
+                    </div>
+                  </div>
+                  <div className="card-body stack" style={{ gap: 12 }}>
+                    {deptRows.length === 0 ? (
+                      <div className="empty-state">No departments set up.</div>
+                    ) : (
+                      deptRows.map((d) => (
+                        <div key={d.id}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', marginBottom: 5 }}>
+                            <span style={{ fontWeight: 500 }}>{d.name}</span>
+                            <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                              <strong style={{ color: 'var(--text-primary)' }}>{d.count}</strong> · {people.length ? Math.round((d.count / people.length) * 100) : 0}%
+                            </span>
+                          </div>
+                          <div className="meter ok"><span style={{ width: `${(d.count / maxDept) * 100}%` }} /></div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                {/* Projects */}
+                <div className="atlas-card">
+                  <div className="card-header">
+                    <div>
+                      <h2>Projects</h2>
+                      <p className="card-sub">Progress and status</p>
+                    </div>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate('/projects')}>All projects</button>
+                  </div>
+                  <div className="card-body stack">
+                    {projects.length === 0 ? (
+                      <div className="empty-state">No projects yet.</div>
+                    ) : (
+                      projects.map((p) => {
+                        const health = healthById.get(p.id);
+                        const tone = health?.status === 'healthy' ? 'ok' : health?.status === 'at_risk' ? 'danger' : 'warn';
+                        const progress = progressFor(p.id, p.progress);
+                        return (
+                          <button key={p.id} type="button" className="list-row" onClick={() => navigate(`/project/${p.id}`)}>
+                            <span className="list-row-main">
+                              <span className="list-row-title" style={{ display: 'block' }}>{p.name}</span>
+                              <span className="list-row-meta" style={{ display: 'block' }}>{p.ownerName} · {p.category}</span>
+                            </span>
+                            <div style={{ width: 110 }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                                <span className={`health-pill ${tone}`} style={{ padding: 0, background: 'none' }}>{health?.label ?? p.status.replace('_', ' ')}</span>
+                                <span className="tabular-nums" style={{ fontSize: '0.76rem', fontWeight: 600 }}>{progress}%</span>
+                              </div>
+                              <div className={`meter ${tone === 'ok' ? '' : tone}`}><span style={{ width: `${progress}%` }} /></div>
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              </div>
+            </>
+          )
+        )}
+      </div>
     </div>
   );
 };

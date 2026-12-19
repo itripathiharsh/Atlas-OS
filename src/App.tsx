@@ -1,4 +1,5 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
+import { flushSync } from 'react-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -13,77 +14,143 @@ import { AtlasLogo } from './components/AtlasLogo';
 import { AuthScreens } from './screens/AuthScreens';
 import { SystemScreens } from './screens/SystemScreens';
 import { accessControlService } from './services/accessControlService';
+import { ALL_ROUTES } from './data/routeDirectory';
 
-// Code-split Lazy Screens (§Phase 4 Code Splitting)
-const MyWorkScreen = lazy(() => import('./screens/MyWorkScreen').then(m => ({ default: m.MyWorkScreen })));
-const TaskDetailScreen = lazy(() => import('./screens/TaskDetailScreen').then(m => ({ default: m.TaskDetailScreen })));
-const ProjectsScreen = lazy(() => import('./screens/ProjectsScreen').then(m => ({ default: m.ProjectsScreen })));
-const PeopleScreen = lazy(() => import('./screens/PeopleScreen').then(m => ({ default: m.PeopleScreen })));
-const HROperationsScreen = lazy(() => import('./screens/HROperationsScreen').then(m => ({ default: m.HROperationsScreen })));
-const InternWorkspaceScreen = lazy(() => import('./screens/InternWorkspaceScreen').then(m => ({ default: m.InternWorkspaceScreen })));
-const CEOCommandCenterScreen = lazy(() => import('./screens/CEOCommandCenterScreen').then(m => ({ default: m.CEOCommandCenterScreen })));
-const CalendarScreen = lazy(() => import('./screens/CalendarScreen').then(m => ({ default: m.CalendarScreen })));
-const MeetingsScreen = lazy(() => import('./screens/MeetingsScreen').then(m => ({ default: m.MeetingsScreen })));
-const KnowledgeScreen = lazy(() => import('./screens/KnowledgeScreen').then(m => ({ default: m.KnowledgeScreen })));
-const FilesScreen = lazy(() => import('./screens/FilesScreen').then(m => ({ default: m.FilesScreen })));
-const CommunicationScreen = lazy(() => import('./screens/CommunicationScreen').then(m => ({ default: m.CommunicationScreen })));
-const PartnershipsScreen = lazy(() => import('./screens/PartnershipsScreen').then(m => ({ default: m.PartnershipsScreen })));
-const AvailabilityScreen = lazy(() => import('./screens/AvailabilityScreen').then(m => ({ default: m.AvailabilityScreen })));
-const LeaveScreen = lazy(() => import('./screens/LeaveScreen').then(m => ({ default: m.LeaveScreen })));
-const NotificationsScreen = lazy(() => import('./screens/NotificationsScreen').then(m => ({ default: m.NotificationsScreen })));
-const InsightsScreen = lazy(() => import('./screens/InsightsScreen').then(m => ({ default: m.InsightsScreen })));
-const AdminScreen = lazy(() => import('./screens/AdminScreen').then(m => ({ default: m.AdminScreen })));
-const SearchScreen = lazy(() => import('./screens/SearchScreen').then(m => ({ default: m.SearchScreen })));
+// Code-split Lazy Screens
+const MyWorkScreen = lazy(() => import('./screens/MyWorkScreen').then((m) => ({ default: m.MyWorkScreen })));
+const TaskDetailScreen = lazy(() => import('./screens/TaskDetailScreen').then((m) => ({ default: m.TaskDetailScreen })));
+const ProjectsScreen = lazy(() => import('./screens/ProjectsScreen').then((m) => ({ default: m.ProjectsScreen })));
+const PeopleScreen = lazy(() => import('./screens/PeopleScreen').then((m) => ({ default: m.PeopleScreen })));
+const HROperationsScreen = lazy(() => import('./screens/HROperationsScreen').then((m) => ({ default: m.HROperationsScreen })));
+const AttendanceScreen = lazy(() => import('./screens/AttendanceScreen').then((m) => ({ default: m.AttendanceScreen })));
+const PayrollScreen = lazy(() => import('./screens/PayrollScreen').then((m) => ({ default: m.PayrollScreen })));
+const PerformanceScreen = lazy(() => import('./screens/PerformanceScreen').then((m) => ({ default: m.PerformanceScreen })));
+const TalentAssetsScreen = lazy(() => import('./screens/TalentAssetsScreen').then((m) => ({ default: m.TalentAssetsScreen })));
+const InternWorkspaceScreen = lazy(() => import('./screens/InternWorkspaceScreen').then((m) => ({ default: m.InternWorkspaceScreen })));
+const CEOCommandCenterScreen = lazy(() => import('./screens/CEOCommandCenterScreen').then((m) => ({ default: m.CEOCommandCenterScreen })));
+const CalendarScreen = lazy(() => import('./screens/CalendarScreen').then((m) => ({ default: m.CalendarScreen })));
+const MeetingsScreen = lazy(() => import('./screens/MeetingsScreen').then((m) => ({ default: m.MeetingsScreen })));
+const KnowledgeScreen = lazy(() => import('./screens/KnowledgeScreen').then((m) => ({ default: m.KnowledgeScreen })));
+const FilesScreen = lazy(() => import('./screens/FilesScreen').then((m) => ({ default: m.FilesScreen })));
+const CommunicationScreen = lazy(() => import('./screens/CommunicationScreen').then((m) => ({ default: m.CommunicationScreen })));
+const PartnershipsScreen = lazy(() => import('./screens/PartnershipsScreen').then((m) => ({ default: m.PartnershipsScreen })));
+const AvailabilityScreen = lazy(() => import('./screens/AvailabilityScreen').then((m) => ({ default: m.AvailabilityScreen })));
+const LeaveScreen = lazy(() => import('./screens/LeaveScreen').then((m) => ({ default: m.LeaveScreen })));
+const ExtensionsScreen = lazy(() => import('./screens/ExtensionsScreen').then((m) => ({ default: m.ExtensionsScreen })));
+const LandingScreen = lazy(() => import('./screens/LandingScreen'));
+const NotificationsScreen = lazy(() => import('./screens/NotificationsScreen').then((m) => ({ default: m.NotificationsScreen })));
+const InsightsScreen = lazy(() => import('./screens/InsightsScreen').then((m) => ({ default: m.InsightsScreen })));
+const AdminScreen = lazy(() => import('./screens/AdminScreen').then((m) => ({ default: m.AdminScreen })));
+const SearchScreen = lazy(() => import('./screens/SearchScreen').then((m) => ({ default: m.SearchScreen })));
 
-// TanStack Query Client Configuration (§Phase 7)
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30 * 1000,
       gcTime: 5 * 60 * 1000,
       refetchOnWindowFocus: false,
-      retry: 1
-    }
-  }
+      retry: 1,
+    },
+  },
 });
 
-const AUTH_PATHS = ['/login', '/forgot', '/reset', '/setup', '/invite'];
+const AUTH_PATHS = ['/login', '/signup', '/forgot', '/reset', '/setup', '/invite'];
+
+const SINGULAR_REDIRECTS: Record<string, string> = {
+  '/task': '/my-work',
+  '/project': '/projects',
+  '/person': '/people',
+  '/department': '/organisation',
+  '/team': '/organisation',
+  '/document': '/knowledge',
+  '/file': '/files',
+  '/announcement': '/announcements',
+  '/discussion': '/discussions',
+  '/partner': '/partnerships',
+  '/contact': '/partnerships',
+  '/meeting': '/meetings',
+};
 
 const ScreenLoadingFallback: React.FC = () => (
-  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '50vh', gap: 12 }}>
-    <div style={{ width: 28, height: 28, border: '3px solid rgba(252, 163, 17, 0.2)', borderTopColor: 'var(--atlas-yellow)', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
-    <span style={{ fontSize: 13, color: 'var(--atlas-text-secondary)' }}>Loading view…</span>
+  <div aria-busy="true" aria-label="Loading" style={{ padding: '1rem 1.25rem 2rem' }}>
+    <div className="skeleton" style={{ height: 176, borderRadius: 'var(--radius-xl)', marginBottom: '1.25rem' }} />
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem', marginBottom: '1.25rem' }}>
+      {[0, 1, 2, 3].map((i) => (
+        <div key={i} className="skeleton" style={{ height: 104, borderRadius: 'var(--radius-lg)' }} />
+      ))}
+    </div>
+    <div className="skeleton" style={{ height: 320, borderRadius: 'var(--radius-lg)' }} />
   </div>
 );
 
+/** Runs a DOM update inside a View Transition when the browser supports it. */
+function withViewTransition(update: () => void) {
+  type VT = { ready: Promise<void>; finished: Promise<void>; updateCallbackDone: Promise<void> };
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => VT };
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (doc.startViewTransition && !reduce && document.visibilityState === 'visible') {
+    const t = doc.startViewTransition(() => flushSync(update));
+    // A transition can be skipped (hidden tab, rapid navigation); the DOM update still runs, so swallow the rejection.
+    const ignore = () => {};
+    t.ready.catch(ignore);
+    t.finished.catch(ignore);
+    t.updateCallbackDone.catch(ignore);
+  } else {
+    update();
+  }
+}
+
 function AppContent() {
   const { user, loading, authNotice } = useAuth();
-  const [currentPath, setCurrentPath] = useState<string>(
-    window.location.pathname === '/' ? '/' : window.location.pathname
-  );
+  const [currentPath, setCurrentPath] = useState<string>(window.location.pathname === '/' ? '/' : window.location.pathname);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [aiOpen, setAiOpen] = useState<boolean>(false);
   const [createOpen, setCreateOpen] = useState<boolean>(false);
   const [initialCreateType, setInitialCreateType] = useState<'task' | 'project' | 'meeting' | 'doc' | 'announcement'>('task');
 
-  // Sync state with browser navigation
   const navigate = (path: string) => {
+    if (path === window.location.pathname) return;
     window.history.pushState({}, '', path);
-    setCurrentPath(path);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    withViewTransition(() => {
+      setCurrentPath(path);
+      setMobileNavOpen(false);
+    });
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  useEffect(() => {
+    const match = ALL_ROUTES.find((r) => r.path === currentPath);
+    document.title = match ? `${match.title} · Atlas` : 'Atlas — People OS for Indian teams';
+  }, [currentPath]);
 
   const openCreate = (typeOverride?: 'task' | 'project' | 'meeting' | 'doc' | 'announcement') => {
     if (typeOverride) {
       setInitialCreateType(typeOverride);
+    } else if (currentPath.startsWith('/my-work') || currentPath.startsWith('/task')) {
+      setInitialCreateType('task');
+    } else if (currentPath.startsWith('/meetings') || currentPath.startsWith('/calendar') || currentPath.startsWith('/meeting')) {
+      setInitialCreateType('meeting');
+    } else if (currentPath.startsWith('/projects') || currentPath.startsWith('/project')) {
+      setInitialCreateType('project');
+    } else if (currentPath.startsWith('/knowledge') || currentPath.startsWith('/document')) {
+      setInitialCreateType('doc');
+    } else if (currentPath.startsWith('/announcements')) {
+      setInitialCreateType('announcement');
     } else {
-      if (currentPath.startsWith('/my-work') || currentPath.startsWith('/task')) setInitialCreateType('task');
-      else if (currentPath.startsWith('/meetings') || currentPath.startsWith('/calendar') || currentPath.startsWith('/meeting')) setInitialCreateType('meeting');
-      else if (currentPath.startsWith('/projects') || currentPath.startsWith('/project')) setInitialCreateType('project');
-      else if (currentPath.startsWith('/knowledge') || currentPath.startsWith('/document')) setInitialCreateType('doc');
-      else if (currentPath.startsWith('/announcements')) setInitialCreateType('announcement');
-      else setInitialCreateType('task');
+      setInitialCreateType('task');
     }
     setCreateOpen(true);
   };
@@ -98,46 +165,63 @@ function AppContent() {
 
   const accessGranted = !!user && user.account_status === 'active';
   useEffect(() => {
-    if (accessGranted && AUTH_PATHS.includes(currentPath)) {
-      navigate('/my-work');
+    const target = accessGranted && AUTH_PATHS.includes(currentPath) ? '/my-work' : SINGULAR_REDIRECTS[currentPath];
+    if (target) {
+      window.history.replaceState({}, '', target);
+      setCurrentPath(target);
     }
   }, [accessGranted, currentPath]);
 
-  // Show loading spinner during auth initialization
   if (loading) {
     return (
-      <div style={{
-        minHeight: '100vh',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'var(--atlas-navy)',
-        color: 'var(--atlas-white)',
-        gap: 16
-      }}>
-        <AtlasLogo size="xl" theme="dark" showBadge={true} />
-        <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.6)', letterSpacing: '0.04em' }}>Initializing workspace…</span>
+      <div
+        style={{
+          minHeight: '100dvh',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: 'var(--surface-canvas)',
+          gap: 22,
+        }}
+      >
+        <div className="animate-float">
+          <AtlasLogo size="xl" theme="auto" showBadge={true} />
+        </div>
+        <div className="progress-bar-container" style={{ width: 160, height: 3 }}>
+          <div className="progress-fill" style={{ width: '100%', animationDuration: '1.6s' }} />
+        </div>
+        <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Preparing your workspace…</span>
       </div>
     );
   }
 
-  // AUTHENTICATION GATE
-  if (!user) {
-    const authType =
-      currentPath === '/forgot' ? 'forgot'
-        : currentPath === '/reset' ? 'reset'
-        : currentPath === '/setup' ? 'setup'
-        : currentPath === '/invite' ? 'invite'
-        : 'login';
-
-    return <AuthScreens screenType={authType} navigate={navigate} notice={authNotice} />;
+  if (currentPath === '/welcome' || (!user && currentPath === '/')) {
+    return (
+      <Suspense fallback={<div style={{ minHeight: '100dvh', background: '#08070A' }} />}>
+        <LandingScreen navigate={navigate} signedIn={accessGranted} />
+      </Suspense>
+    );
   }
 
-  // ACCOUNT STATUS GATE
+  if (!user) {
+    const authType =
+      currentPath === '/forgot'
+        ? 'forgot'
+        : currentPath === '/reset'
+        ? 'reset'
+        : currentPath === '/setup'
+        ? 'setup'
+        : currentPath === '/invite'
+        ? 'invite'
+        : 'login';
+
+    return <AuthScreens key={currentPath} screenType={authType} initialMode={currentPath === '/signup' ? 'signup' : 'login'} navigate={navigate} notice={authNotice} />;
+  }
+
   if (user.account_status === 'pending') {
     return (
-      <div style={{ minHeight: '100vh', background: 'var(--atlas-bg)' }}>
+      <div style={{ minHeight: '100dvh', background: 'var(--surface-canvas)' }}>
         <SystemScreens type="pending" navigate={navigate} />
       </div>
     );
@@ -145,15 +229,13 @@ function AppContent() {
 
   if (user.account_status !== 'active') {
     return (
-      <div style={{ minHeight: '100vh', background: 'var(--atlas-bg)' }}>
+      <div style={{ minHeight: '100dvh', background: 'var(--surface-canvas)' }}>
         <SystemScreens type="denied" navigate={navigate} />
       </div>
     );
   }
 
-  // Render main screen component based on path
   const renderScreen = () => {
-    // 6. My Work — primary landing page (also serves '/' so legacy links land here)
     if (
       currentPath === '/' ||
       AUTH_PATHS.includes(currentPath) ||
@@ -164,46 +246,28 @@ function AppContent() {
       return <MyWorkScreen navigate={navigate} openCreate={() => openCreate('task')} openAI={() => setAiOpen(true)} />;
     }
 
-    // Singular routes without an ID → redirect to their list equivalents
-    const SINGULAR_REDIRECTS: Record<string, string> = {
-      '/task': '/my-work',
-      '/project': '/projects',
-      '/person': '/people',
-      '/department': '/organisation',
-      '/team': '/organisation',
-      '/document': '/knowledge',
-      '/file': '/files',
-      '/announcement': '/announcements',
-      '/discussion': '/discussions',
-      '/partner': '/partnerships',
-      '/contact': '/partnerships',
-      '/meeting': '/meetings',
-    };
     if (SINGULAR_REDIRECTS[currentPath]) {
-      navigate(SINGULAR_REDIRECTS[currentPath]);
-      return null;
+      return null; // redirected in an effect — never set state during render
     }
 
-    // 9. Task Detail (/task/:id)
     if (currentPath.startsWith('/task/')) {
-      const taskId = currentPath.split('/')[2];
-      return <TaskDetailScreen taskId={taskId} navigate={navigate} />;
+      return <TaskDetailScreen taskId={currentPath.split('/')[2]} navigate={navigate} />;
     }
-
-    // 11. Projects Overview
     if (currentPath === '/projects') {
       return <ProjectsScreen navigate={navigate} openCreate={() => openCreate('project')} />;
     }
-
-    // 12-19. Project Detail
     if (currentPath.startsWith('/project/')) {
       const parts = currentPath.split('/');
-      const projId = parts[2];
-      const subTab = (parts[3] as any) || 'overview';
-      return <ProjectsScreen projectId={projId} subTab={subTab} navigate={navigate} openCreate={() => openCreate('project')} />;
+      return (
+        <ProjectsScreen
+          projectId={parts[2]}
+          subTab={(parts[3] as any) || 'overview'}
+          navigate={navigate}
+          openCreate={() => openCreate('project')}
+        />
+      );
     }
 
-    // 20-21. Executive, People Directory, HR & Intern Workspaces
     if (currentPath === '/executive' || currentPath.startsWith('/executive/') || currentPath === '/people/ceo') {
       if (!accessControlService.canAccessCEOWorkspace(user)) {
         return <SystemScreens type="denied" navigate={navigate} />;
@@ -222,135 +286,149 @@ function AppContent() {
       }
       return <HROperationsScreen navigate={navigate} />;
     }
+
+    // 2026 HRMS Core Modules
+    if (currentPath === '/attendance' || currentPath.startsWith('/attendance/')) {
+      return <AttendanceScreen navigate={navigate} />;
+    }
+    if (currentPath === '/payroll' || currentPath.startsWith('/payroll/')) {
+      return <PayrollScreen navigate={navigate} />;
+    }
+    if (currentPath === '/performance' || currentPath.startsWith('/performance/')) {
+      return <PerformanceScreen navigate={navigate} />;
+    }
+    if (currentPath === '/talent' || currentPath.startsWith('/talent/')) {
+      return <TalentAssetsScreen navigate={navigate} />;
+    }
+
     if (currentPath === '/people') {
       return <PeopleScreen viewMode="directory" navigate={navigate} />;
     }
     if (currentPath.startsWith('/person/')) {
-      const personId = currentPath.split('/')[2];
-      return <PeopleScreen personId={personId} viewMode="profile" navigate={navigate} />;
+      return <PeopleScreen personId={currentPath.split('/')[2]} viewMode="profile" navigate={navigate} />;
     }
-
-    // 22-24. Organisation Structure
     if (currentPath === '/organisation' || currentPath.startsWith('/department/') || currentPath.startsWith('/team/')) {
       return <PeopleScreen viewMode="org_chart" navigate={navigate} />;
     }
-
-    // 25. Calendar
     if (currentPath === '/calendar') {
       return <CalendarScreen navigate={navigate} openCreate={() => openCreate('meeting')} />;
     }
-
-    // 26-30. Meetings & Decisions
     if (currentPath === '/meetings') {
       return <MeetingsScreen navigate={navigate} openCreate={() => openCreate('meeting')} />;
     }
     if (currentPath.startsWith('/meeting/')) {
       const parts = currentPath.split('/');
-      const mId = parts[2];
-      const sub = (parts[3] as any) || 'decisions';
-      return <MeetingsScreen meetingId={mId} subTab={sub} navigate={navigate} openCreate={() => openCreate('meeting')} />;
+      return (
+        <MeetingsScreen
+          meetingId={parts[2]}
+          subTab={(parts[3] as any) || 'decisions'}
+          navigate={navigate}
+          openCreate={() => openCreate('meeting')}
+        />
+      );
     }
-
-    // 31. Knowledge Base
     if (currentPath === '/knowledge' || currentPath.startsWith('/knowledge/')) {
       return <KnowledgeScreen subView="hub" navigate={navigate} openCreate={() => openCreate('doc')} />;
     }
     if (currentPath.startsWith('/document/')) {
       const parts = currentPath.split('/');
-      const docId = parts[2];
       const sub = parts[3] === 'edit' ? 'edit' : parts[3] === 'history' ? 'history' : 'doc';
-      return <KnowledgeScreen docId={docId} subView={sub as any} navigate={navigate} openCreate={() => openCreate('doc')} />;
+      return <KnowledgeScreen docId={parts[2]} subView={sub as any} navigate={navigate} openCreate={() => openCreate('doc')} />;
     }
-
-    // 32. Files
     if (currentPath === '/files' || currentPath.startsWith('/files/') || currentPath.startsWith('/file/')) {
       const fileId = currentPath.startsWith('/file/') ? currentPath.split('/')[2] : undefined;
       return <FilesScreen fileId={fileId} navigate={navigate} />;
     }
-
-    // 33. Communication
-    if (currentPath === '/announcements' || currentPath.startsWith('/announcement/') || currentPath === '/discussions' || currentPath.startsWith('/discussion/')) {
+    if (
+      currentPath === '/announcements' ||
+      currentPath.startsWith('/announcement/') ||
+      currentPath === '/discussions' ||
+      currentPath.startsWith('/discussion/')
+    ) {
       const annId = currentPath.startsWith('/announcement/') ? currentPath.split('/')[2] : undefined;
       const sub = currentPath.includes('discussion') ? 'discussions' : 'announcements';
-      return <CommunicationScreen announcementId={annId} subView={sub as any} navigate={navigate} openCreate={() => openCreate('announcement')} />;
+      return (
+        <CommunicationScreen
+          announcementId={annId}
+          subView={sub as any}
+          navigate={navigate}
+          openCreate={() => openCreate('announcement')}
+        />
+      );
     }
-
-    // 46-50. Partnerships CRM (Restricted to Manager, Admin, Super Admin, Guest)
-    if (currentPath === '/partnerships' || currentPath.startsWith('/partnerships/') || currentPath.startsWith('/partner/') || currentPath.startsWith('/contact/')) {
-      const allowedRoles = ['super_admin', 'admin', 'manager', 'guest'];
-      if (user && !allowedRoles.includes(user.role)) {
+    if (
+      currentPath === '/partnerships' ||
+      currentPath.startsWith('/partnerships/') ||
+      currentPath.startsWith('/partner/') ||
+      currentPath.startsWith('/contact/')
+    ) {
+      if (user && !accessControlService.canAccessRoute(user, 'partnerships')) {
         return <SystemScreens type="denied" navigate={navigate} />;
       }
       const partnerId = currentPath.startsWith('/partner/') ? currentPath.split('/')[2] : undefined;
       return <PartnershipsScreen partnerId={partnerId} navigate={navigate} openCreate={() => setCreateOpen(true)} />;
     }
-
-    // 51-54. Availability (org/team hub) & personal Leave
     if (currentPath === '/availability' || currentPath.startsWith('/availability/')) {
       return <AvailabilityScreen navigate={navigate} openCreate={() => setCreateOpen(true)} />;
     }
     if (currentPath === '/leave' || currentPath.startsWith('/leave/')) {
       return <LeaveScreen navigate={navigate} />;
     }
-
-    // 55-56. Notifications
+    if (currentPath === '/add-ons') {
+      return <ExtensionsScreen navigate={navigate} />;
+    }
     if (currentPath === '/notifications' || currentPath.startsWith('/notifications/')) {
       return <NotificationsScreen navigate={navigate} />;
     }
-
-    // 57-59. Insights Dashboard (Restricted to Manager, Admin, Super Admin)
     if (currentPath === '/insights' || currentPath.startsWith('/insights/')) {
-      const allowedRoles = ['super_admin', 'admin', 'manager'];
-      if (user && !allowedRoles.includes(user.role)) {
+      if (user && !accessControlService.canAccessRoute(user, 'insights')) {
         return <SystemScreens type="denied" navigate={navigate} />;
       }
       return <InsightsScreen navigate={navigate} />;
     }
-
-    // 60-68. Administration (RBAC Protected: Admin & Super Admin)
     if (currentPath === '/admin' || currentPath.startsWith('/admin/')) {
-      const allowedRoles = ['super_admin', 'admin'];
-      if (user && !allowedRoles.includes(user.role)) {
+      if (user && !accessControlService.canAccessRoute(user, 'admin')) {
         return <SystemScreens type="denied" navigate={navigate} />;
       }
       return <AdminScreen navigate={navigate} />;
     }
-
-    // 69-72. Search & AI Assistant
-    if (currentPath === '/search' || currentPath.startsWith('/search/') || currentPath === '/assistant' || currentPath.startsWith('/assistant/')) {
+    if (
+      currentPath === '/search' ||
+      currentPath.startsWith('/search/') ||
+      currentPath === '/assistant' ||
+      currentPath.startsWith('/assistant/')
+    ) {
       return <SearchScreen navigate={navigate} openAI={() => setAiOpen(true)} />;
     }
-
-    // 73. Settings
     if (currentPath === '/settings') {
       return <SystemScreens type="settings" navigate={navigate} />;
     }
-
-    // 74. Permission Denied
     if (currentPath === '/denied') {
       return <SystemScreens type="denied" navigate={navigate} />;
     }
-
-    // 75. Error State
     if (currentPath === '/error') {
       return <SystemScreens type="error" navigate={navigate} />;
     }
 
-    // 75. 404 Fallback
     return <SystemScreens type="404" navigate={navigate} />;
   };
 
   return (
     <div className="app-container">
-      {/* Left Deep Navy Navigation Sidebar */}
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
+
       <Sidebar
         currentPath={currentPath}
         navigate={navigate}
         collapsed={sidebarCollapsed}
         setCollapsed={setSidebarCollapsed}
+        mobileOpen={mobileNavOpen}
+        onCloseMobile={() => setMobileNavOpen(false)}
+        onOpenSearch={() => setSearchOpen(true)}
       />
 
-      {/* Main Content Workspace */}
       <div className="main-wrapper">
         <TopBar
           currentPath={currentPath}
@@ -358,30 +436,19 @@ function AppContent() {
           openSearch={() => setSearchOpen(true)}
           openAI={() => setAiOpen(true)}
           openCreate={() => setCreateOpen(true)}
+          mobileNavOpen={mobileNavOpen}
+          onToggleMobileNav={() => setMobileNavOpen((prev) => !prev)}
         />
 
-        <main style={{ flex: 1, minHeight: 'calc(100vh - 60px)' }}>
+        <main id="main-content" tabIndex={-1} style={{ flex: 1, outline: 'none' }}>
           <ErrorBoundary>
-            <Suspense fallback={<ScreenLoadingFallback />}>
-              {renderScreen()}
-            </Suspense>
+            <Suspense fallback={<ScreenLoadingFallback />}>{renderScreen()}</Suspense>
           </ErrorBoundary>
         </main>
       </div>
 
-      {/* Overlays */}
-      <CommandPaletteModal
-        isOpen={searchOpen}
-        onClose={() => setSearchOpen(false)}
-        navigate={navigate}
-      />
-
-      <AtlasAIAssistantDrawer
-        isOpen={aiOpen}
-        onClose={() => setAiOpen(false)}
-        navigate={navigate}
-      />
-
+      <CommandPaletteModal isOpen={searchOpen} onClose={() => setSearchOpen(false)} navigate={navigate} />
+      <AtlasAIAssistantDrawer isOpen={aiOpen} onClose={() => setAiOpen(false)} navigate={navigate} />
       <QuickCreateModal
         key={`${initialCreateType}-${createOpen}`}
         isOpen={createOpen}

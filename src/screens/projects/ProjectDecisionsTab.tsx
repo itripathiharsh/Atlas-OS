@@ -60,16 +60,16 @@ export const ProjectDecisionsTab: React.FC<ProjectDecisionsTabProps> = ({
       {showForm && (
         <div style={{
           padding: 16, borderRadius: 8, border: '1px solid var(--atlas-yellow)',
-          background: 'rgba(252, 163, 17, 0.04)', marginBottom: 16
+          background: 'color-mix(in oklab, var(--accent-gold-bright) 4%, transparent)', marginBottom: 16
         }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-navy)', marginBottom: 12 }}>New Decision Record</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <input
               type="text"
+              className="atlas-input"
               placeholder="Decision title — e.g. Migrate to PostgreSQL 16"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, outline: 'none' }}
               autoFocus
             />
             <textarea

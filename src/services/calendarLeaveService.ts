@@ -391,12 +391,15 @@ export const leaveService = {
 
     const comment = reviewComment?.trim() || null;
 
+    const now = new Date().toISOString();
     const { error } = await supabase
       .from('leave_requests')
       .update({
         status: decision,
         review_comment: comment,
-        updated_at: new Date().toISOString()
+        reviewed_by: reviewerId,
+        reviewed_at: now,
+        updated_at: now
       })
       .eq('id', id);
 
@@ -451,5 +454,28 @@ export const holidaysService = {
 
     if (error) throw error;
     return data || [];
+  },
+
+  async createHoliday(input: { name: string; holiday_date: string; region?: string }): Promise<HolidayRow> {
+    ensureSupabase();
+    await requireUser();
+    const { data, error } = await supabase
+      .from('holidays')
+      .insert({
+        name: input.name.trim(),
+        holiday_date: input.holiday_date,
+        region: input.region?.trim() || 'Global',
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    return data as HolidayRow;
+  },
+
+  async deleteHoliday(id: string): Promise<void> {
+    ensureSupabase();
+    await requireUser();
+    const { error } = await supabase.from('holidays').delete().eq('id', id);
+    if (error) throw error;
   }
 };

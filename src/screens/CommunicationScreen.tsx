@@ -21,6 +21,7 @@ import { accessControlService } from '../services/accessControlService';
 import { notificationsService } from '../services/notificationsService';
 import { usersService } from '../services/usersService';
 import { MentionInput, extractMentions, MentionText } from '../components/MentionInput';
+import { UserAvatar } from '../components/UserAvatar';
 
 interface CommunicationScreenProps {
   announcementId?: string;
@@ -268,7 +269,7 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
               onClick={() => setView('announcements')}
               style={{ gap: 6, fontWeight: view === 'announcements' ? 700 : 500 }}
             >
-              <Radio size={13} color={view === 'announcements' ? '#FCA311' : 'currentColor'} />
+              <Radio size={13} color={view === 'announcements' ? 'var(--accent-gold-bright)' : 'currentColor'} />
               <span>Announcements</span>
             </button>
             <button
@@ -276,7 +277,7 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
               onClick={() => setView('discussions')}
               style={{ gap: 6, fontWeight: view === 'discussions' ? 700 : 500 }}
             >
-              <MessageSquare size={13} color={view === 'discussions' ? '#FCA311' : 'currentColor'} />
+              <MessageSquare size={13} color={view === 'discussions' ? 'var(--accent-gold-bright)' : 'currentColor'} />
               <span>Discussions</span>
             </button>
           </div>
@@ -299,11 +300,11 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
               <p style={{ color: 'var(--atlas-text-secondary)', fontSize: 13 }}>Loading announcements…</p>
             </div>
           ) : announcementsError ? (
-            <div className="atlas-card" style={{ padding: 32, textAlign: 'center', border: '1px solid rgba(239,68,68,0.2)', background: 'rgba(239,68,68,0.04)' }}>
+            <div className="atlas-card" style={{ padding: 32, textAlign: 'center', border: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)', background: 'color-mix(in oklab, var(--status-danger) 4%, transparent)' }}>
               <AlertTriangle size={32} style={{ margin: '0 auto 12px', color: 'var(--atlas-danger-strong)' }} />
               <h3 style={{ fontSize: 16, color: 'var(--atlas-danger-strong)', marginBottom: 4 }}>Failed to load announcements</h3>
               <p style={{ fontSize: 13, color: 'var(--atlas-text-secondary)', marginBottom: 16 }}>{announcementsError}</p>
-              <button className="btn btn-outline btn-sm" onClick={loadAnnouncements} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'rgba(239,68,68,0.3)' }}>Retry</button>
+              <button className="btn btn-outline btn-sm" onClick={loadAnnouncements} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'color-mix(in oklab, var(--status-danger) 30%, transparent)' }}>Retry</button>
             </div>
           ) : announcementsList.length === 0 ? (
             <div className="atlas-card" style={{ padding: 48, textAlign: 'center', color: 'var(--atlas-text-secondary)' }}>
@@ -355,22 +356,15 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
             </div>
 
             <div style={{ position: 'relative', marginBottom: 12 }}>
-              <Search size={14} style={{ position: 'absolute', left: 10, top: 9, color: 'var(--atlas-text-muted)' }} />
+              <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--atlas-text-muted)' }} />
               <input
                 type="text"
+                aria-label="Filter channels"
+                className="atlas-input"
                 placeholder="Filter channels..."
                 value={channelSearch}
                 onChange={(e) => setChannelSearch(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '7px 10px 7px 30px',
-                  borderRadius: 6,
-                  border: '1px solid var(--atlas-border)',
-                  fontSize: 12,
-                  outline: 'none',
-                  background: 'var(--atlas-bg)',
-                  color: 'var(--atlas-text-primary)'
-                }}
+                style={{ paddingLeft: 30, fontSize: 12 }}
               />
             </div>
 
@@ -389,7 +383,7 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
                   <button
                     className="btn btn-outline btn-sm"
                     onClick={loadChannels}
-                    style={{ width: '100%', color: 'var(--atlas-danger-strong)', borderColor: 'rgba(239,68,68,0.3)' }}
+                    style={{ width: '100%', color: 'var(--atlas-danger-strong)', borderColor: 'color-mix(in oklab, var(--status-danger) 30%, transparent)' }}
                   >
                     Retry
                   </button>
@@ -402,13 +396,17 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
                 filteredChannels.map((c) => {
                   const isSelected = c.id === selectedChannelId;
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={c.id}
                       onClick={() => setSelectedChannelId(c.id)}
                       style={{
+                        width: '100%',
+                        textAlign: 'left',
+                        border: 'none',
                         padding: '10px 12px',
                         borderRadius: 8,
-                        background: isSelected ? 'var(--atlas-navy)' : 'transparent',
+                        background: isSelected ? 'var(--accent-indigo)' : 'transparent',
                         color: isSelected ? '#FFFFFF' : 'var(--atlas-navy)',
                         cursor: 'pointer',
                         display: 'flex',
@@ -416,16 +414,10 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
                         gap: 8,
                         transition: 'all 0.15s'
                       }}
-                      onMouseEnter={(e) => {
-                        if (!isSelected) (e.currentTarget as HTMLElement).style.background = 'var(--atlas-surface-muted)';
-                      }}
-                      onMouseLeave={(e) => {
-                        if (!isSelected) (e.currentTarget as HTMLElement).style.background = 'transparent';
-                      }}
                     >
-                      <Hash size={15} color={isSelected ? '#FCA311' : 'var(--atlas-text-secondary)'} />
+                      <Hash size={15} color={isSelected ? 'var(--accent-gold-bright)' : 'var(--atlas-text-secondary)'} />
                       <span style={{ fontSize: 13, fontWeight: isSelected ? 700 : 500 }}>{c.name}</span>
-                    </div>
+                    </button>
                   );
                 })
               )}
@@ -438,7 +430,7 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
             <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--atlas-border)', background: 'var(--atlas-surface-muted)' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Hash size={18} color="#FCA311" />
+                  <Hash size={18} color="var(--accent-gold-bright)" />
                   <h3 style={{ fontSize: 16, color: 'var(--atlas-navy)', fontWeight: 700, margin: 0 }}>
                     #{currentChannel?.name || 'select-a-channel'}
                   </h3>
@@ -472,7 +464,7 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
                   <button
                     className="btn btn-outline btn-sm"
                     onClick={() => loadMessages(selectedChannelId)}
-                    style={{ color: 'var(--atlas-danger-strong)', borderColor: 'rgba(239,68,68,0.3)' }}
+                    style={{ color: 'var(--atlas-danger-strong)', borderColor: 'color-mix(in oklab, var(--status-danger) 30%, transparent)' }}
                   >
                     Retry
                   </button>
@@ -492,17 +484,7 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
 
                   return (
                     <div key={msg.id} style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }} className="message-row">
-                      <img
-                        src={msg.authorAvatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
-                        alt={msg.authorName}
-                        style={{
-                          width: 36,
-                          height: 36,
-                          borderRadius: '50%',
-                          flexShrink: 0,
-                          border: isCurrentUser ? '2px solid var(--atlas-yellow)' : '1px solid var(--atlas-border)'
-                        }}
-                      />
+                      <UserAvatar name={msg.authorName} src={msg.authorAvatar} size={36} />
                       <div style={{ flex: 1 }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -567,18 +549,9 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
                             <input
                               type="text"
+                              className="atlas-input"
                               value={editingContent}
                               onChange={(e) => setEditingContent(e.target.value)}
-                              style={{
-                                width: '100%',
-                                padding: '8px 12px',
-                                borderRadius: 6,
-                                border: '1px solid var(--atlas-navy)',
-                                background: 'var(--atlas-bg)',
-                                color: 'var(--atlas-text-primary)',
-                                fontSize: 13.5,
-                                outline: 'none'
-                              }}
                               autoFocus
                             />
                             <div style={{ display: 'flex', gap: 6 }}>
@@ -608,7 +581,7 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
                               fontSize: 13.5,
                               color: 'var(--atlas-text-body)',
                               lineHeight: 1.5,
-                              background: isCurrentUser ? 'rgba(252, 163, 17, 0.08)' : 'var(--atlas-bg)',
+                              background: isCurrentUser ? 'color-mix(in oklab, var(--accent-gold-bright) 8%, transparent)' : 'var(--atlas-bg)',
                               padding: '10px 14px',
                               borderRadius: 8,
                               border: '1px solid var(--atlas-border)',
@@ -628,7 +601,7 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
 
             {/* Action / Send Error Banner */}
             {(sendError || actionError) && (
-              <div style={{ padding: '8px 20px', background: 'rgba(239,68,68,0.08)', borderTop: '1px solid rgba(239,68,68,0.2)', color: 'var(--atlas-danger-strong)', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ padding: '8px 20px', background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', borderTop: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)', color: 'var(--atlas-danger-strong)', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <AlertTriangle size={13} />
                 <span>{sendError || actionError}</span>
               </div>

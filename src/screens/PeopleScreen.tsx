@@ -31,8 +31,10 @@ import {
   Maximize2,
   Info,
   ExternalLink,
-  UserCheck
+  UserCheck,
+  AlertCircle
 } from 'lucide-react';
+import { UserAvatar } from '../components/UserAvatar';
 import { Person, Project, KnowledgeDoc } from '../data/atlasData';
 import { usersService } from '../services/usersService';
 import { projectsService } from '../services/projectsService';
@@ -108,7 +110,7 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({
         localTime: 'Active Now',
         status: user.status || 'available',
         statusText: user.status_text || 'Available',
-        avatar: user.avatar_url || `https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80`,
+        avatar: user.avatar_url || '',
         bio: user.bio || '',
         skills: user.skills || [],
         activeProjects: [] as string[],
@@ -161,45 +163,25 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({
                 gap: 6,
                 background: 'var(--atlas-navy)',
                 color: 'var(--atlas-white)',
-                border: '1px solid rgba(252, 163, 17, 0.4)'
+                border: '1px solid color-mix(in oklab, var(--accent-gold-bright) 40%, transparent)'
               }}
             >
-              <Settings size={14} color="#FCA311" />
+              <Settings size={14} color="var(--accent-gold-bright)" />
               <span>Edit My Profile</span>
             </button>
           )}
 
           <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-            <div style={{ position: 'relative' }}>
-              <img
-                src={currentPerson.avatar}
-                alt={currentPerson.name}
-                style={{
-                  width: 96,
-                  height: 96,
-                  borderRadius: '50%',
-                  objectFit: 'cover',
-                  border: '3px solid var(--atlas-navy)',
-                  boxShadow: '0 4px 12px rgba(0,0,0,0.08)'
-                }}
-              />
-              <div
-                style={{
-                  position: 'absolute',
-                  bottom: 4,
-                  right: 4,
-                  width: 16,
-                  height: 16,
-                  borderRadius: '50%',
-                  background: currentPerson.status === 'available' ? 'var(--status-active)' : 'var(--atlas-yellow)',
-                  border: '2px solid #FFFFFF'
-                }}
-                title={currentPerson.statusText}
-              />
-            </div>
+            <UserAvatar
+              name={currentPerson.name}
+              src={currentPerson.avatar}
+              size={92}
+              status={currentPerson.status}
+              showStatus
+            />
 
             <div style={{ flex: 1, minWidth: 260 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4, flexWrap: 'wrap' }}>
                 <h1 style={{ fontSize: 24, margin: 0, color: 'var(--atlas-navy)' }}>{currentPerson.name}</h1>
                 <span className="badge badge-navy" style={{ textTransform: 'capitalize' }}>
                   {currentPerson.role.replace('_', ' ')}
@@ -210,7 +192,7 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({
               </div>
 
               <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--atlas-navy)', marginBottom: 8 }}>
-                {currentPerson.title || 'Software Engineer'}
+                {currentPerson.title || 'Team Member'}
               </div>
 
               <div style={{ fontSize: 13, color: 'var(--atlas-text-secondary)', display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 12 }}>
@@ -242,7 +224,7 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({
               )}
 
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', background: 'var(--atlas-surface-muted)', borderRadius: 6, fontSize: 12 }}>
-                <Clock size={13} color="#FCA311" />
+                <Clock size={13} color="var(--accent-gold-bright)" />
                 <span>{currentPerson.statusText}</span>
               </div>
             </div>
@@ -269,7 +251,7 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
           <div className="atlas-card" style={{ padding: 20 }}>
             <h3 style={{ fontSize: 16, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <FolderKanban size={16} color="#FCA311" />
+              <FolderKanban size={16} color="var(--accent-gold-bright)" />
               <span>Assigned Initiatives ({personProjects.length})</span>
             </h3>
             {personProjects.length === 0 ? (
@@ -306,7 +288,7 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({
 
           <div className="atlas-card" style={{ padding: 20 }}>
             <h3 style={{ fontSize: 16, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <BookOpen size={16} color="#FCA311" />
+              <BookOpen size={16} color="var(--accent-gold-bright)" />
               <span>Authored Architecture Specs ({personDocs.length})</span>
             </h3>
             {personDocs.length === 0 ? (
@@ -341,52 +323,69 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({
 
   // Directory & Graph View
   return (
-    <div className="page-container">
-      {/* Top Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20, flexWrap: 'wrap', gap: 16 }}>
-        <div>
-          <h1 style={{ fontSize: 24, marginBottom: 4 }}>Organisation Hierarchy Tree</h1>
-          <p style={{ fontSize: 13.5, color: 'var(--atlas-text-secondary)' }}>
-            Interactive reporting structure: Owner (Parent) ➔ Department Managers ➔ Team Leads ➔ Employees ➔ Interns.
-          </p>
+    <div>
+      <section className="hero-band">
+        <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
+          <div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
+              <span className="badge badge-yellow">PEOPLE &amp; ORG STRUCTURE</span>
+              <span className="badge badge-indigo">{people.length} MEMBERS</span>
+            </div>
+            <h1 className="hero-title">Your <em>people</em></h1>
+            <p className="hero-subtitle">
+              Find anyone across teams and cities, see who they report to and how to reach them.
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${activeTab === 'directory' ? 'btn-primary' : 'btn-outline'}`}
+              onClick={() => setActiveTab('directory')}
+              style={activeTab !== 'directory' ? { background: 'rgba(255,255,255,0.08)', color: '#FFFFFF', borderColor: 'rgba(255,255,255,0.22)' } : undefined}
+            >
+              <Users size={14} />
+              <span>Directory</span>
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${activeTab === 'org' ? 'btn-primary' : 'btn-outline'}`}
+              onClick={() => setActiveTab('org')}
+              style={activeTab !== 'org' ? { background: 'rgba(255,255,255,0.08)', color: '#FFFFFF', borderColor: 'rgba(255,255,255,0.22)' } : undefined}
+            >
+              <Network size={14} />
+              <span>Organisation Graph</span>
+            </button>
+          </div>
         </div>
+      </section>
 
-        <div style={{ display: 'flex', background: 'var(--atlas-surface-muted)', borderRadius: 6, padding: 3, border: '1px solid var(--atlas-grey)' }}>
-          <button
-            className={`btn btn-sm ${activeTab === 'directory' ? 'btn-secondary' : 'btn-ghost'}`}
-            onClick={() => setActiveTab('directory')}
-            style={{ gap: 6 }}
-          >
-            <Users size={14} />
-            <span>Directory</span>
-          </button>
-          <button
-            className={`btn btn-sm ${activeTab === 'org' ? 'btn-secondary' : 'btn-ghost'}`}
-            onClick={() => setActiveTab('org')}
-            style={{ gap: 6 }}
-          >
-            <Network size={14} />
-            <span>Organisation Graph</span>
-          </button>
+      <div className="page-container">
+      {error && (
+        <div style={{ padding: '12px 16px', background: 'var(--status-danger-bg)', border: '1px solid color-mix(in oklab, var(--status-danger) 25%, transparent)', borderRadius: 8, color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 18, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <AlertCircle size={16} />
+          <span>{error}</span>
         </div>
-      </div>
+      )}
 
       {activeTab === 'directory' ? (
         <>
           {/* Search & Dept Filters */}
-          <div style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
-            <div style={{ flex: 1, minWidth: 260, position: 'relative' }}>
-              <Search size={16} style={{ position: 'absolute', left: 12, top: 11, color: 'var(--atlas-text-secondary)' }} />
+          <div style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ flex: 1, minWidth: 'min(100%, 260px)', position: 'relative' }}>
+              <Search size={16} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--atlas-text-secondary)' }} />
               <input
                 type="text"
+                aria-label="Search directory"
+                className="atlas-input"
                 placeholder="Search by name, role, title, or department..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                style={{ width: '100%', padding: '8px 12px 8px 36px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, outline: 'none' }}
+                style={{ paddingLeft: 36 }}
               />
             </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <button
+                type="button"
                 onClick={() => setDeptFilter('all')}
                 className={`btn btn-sm ${deptFilter === 'all' ? 'btn-secondary' : 'btn-outline'}`}
                 style={{ fontSize: 11.5 }}
@@ -395,6 +394,7 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({
               </button>
               {uniqueDepts.map((d) => (
                 <button
+                  type="button"
                   key={d}
                   onClick={() => setDeptFilter(d)}
                   className={`btn btn-sm ${deptFilter === d ? 'btn-secondary' : 'btn-outline'}`}
@@ -419,25 +419,22 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({
               <p style={{ fontSize: 13, color: 'var(--atlas-text-muted)' }}>No active team members match the selected filter.</p>
             </div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 20 }}>
+            <div className="bento-grid">
               {filteredPeople.map((person) => (
-                <div
+                <button
+                  type="button"
                   key={person.id}
                   onClick={() => navigate(`/person/${person.id}`)}
-                  className="atlas-card"
-                  style={{ padding: 20, cursor: 'pointer', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
+                  className="atlas-card interactive-card-btn"
+                  style={{ padding: 20, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
                 >
-                  <div>
+                  <div style={{ width: '100%' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 12 }}>
-                      <img
-                        src={person.avatar}
-                        alt={person.name}
-                        style={{ width: 48, height: 48, borderRadius: '50%', objectFit: 'cover' }}
-                      />
+                      <UserAvatar name={person.name} src={person.avatar} size={48} status={person.status} showStatus />
                       <div>
                         <h3 style={{ fontSize: 16, color: 'var(--atlas-navy)', margin: '0 0 2px' }}>{person.name}</h3>
                         <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--atlas-navy)' }}>
-                          {person.title || 'Software Engineer'}
+                          {person.title || 'Team Member'}
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--atlas-text-secondary)', textTransform: 'capitalize' }}>
                           {person.role.replace('_', ' ')}
@@ -452,11 +449,11 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11, color: 'var(--atlas-text-secondary)', paddingTop: 8, borderTop: '1px solid var(--atlas-grey-light)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', fontSize: 11, color: 'var(--atlas-text-secondary)', paddingTop: 8, borderTop: '1px solid var(--atlas-grey-light)' }}>
                     <span>Status: <strong>{person.statusText}</strong></span>
                     <span>View Profile →</span>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           )}
@@ -486,7 +483,7 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({
               {/* Legend */}
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 11.5, color: 'var(--atlas-text-body-muted)', flexWrap: 'wrap' }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#FCA311' }} />
+                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: 'var(--accent-gold-bright)' }} />
                   <span>Owner / CEO</span>
                 </span>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
@@ -502,7 +499,7 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({
                   <span>Engineers</span>
                 </span>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#D97706' }} />
+                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: 'var(--accent-gold-hover)' }} />
                   <span>Interns</span>
                 </span>
               </div>
@@ -556,6 +553,7 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({
           )}
         </div>
       )}
+      </div>
     </div>
   );
 };
@@ -628,14 +626,14 @@ const VisualOrgTreeCanvas: React.FC<{
     );
   }
 
-  // Pure dynamic tiers from real members only
-  const tier1Members = people.filter(p => p.role === 'super_admin' || p.role === 'admin');
-  const tier2Members = people.filter(p => p.role === 'manager');
+  // Pure dynamic tiers from all 9 roles
+  const tier1Members = people.filter(p => p.role === 'super_admin' || p.role === 'ceo' || p.role === 'admin');
+  const tier2Members = people.filter(p => p.role === 'manager' || p.role === 'hr');
   const tier3Members = people.filter(p => p.role === 'team_lead');
   const tier4Members = people.filter(p => p.role === 'employee');
-  const tier5Members = people.filter(p => p.role === 'guest');
+  const tier5Members = people.filter(p => p.role === 'intern' || p.role === 'guest');
 
-  // If all people have default role without super_admin, put first member in top tier
+  // If all people have default role without top-tier leadership, put first member in top tier
   const effectiveTier1 = tier1Members.length > 0 ? tier1Members : (people.length > 0 ? [people[0]] : []);
   const effectiveTier4 = tier1Members.length === 0 && people.length > 0 ? tier4Members.filter(p => p.id !== people[0].id) : tier4Members;
 
@@ -647,8 +645,8 @@ const VisualOrgTreeCanvas: React.FC<{
       level: 1,
       members: effectiveTier1,
       title: 'Owner / CEO',
-      badgeBg: 'rgba(252, 163, 17, 0.1)',
-      badgeBorder: '#FCA311',
+      badgeBg: 'var(--accent-gold-soft)',
+      badgeBorder: 'var(--accent-gold)',
       badgeColor: 'var(--atlas-warning-strong)'
     });
   }
@@ -656,9 +654,9 @@ const VisualOrgTreeCanvas: React.FC<{
     activeTiers.push({
       level: 2,
       members: tier2Members,
-      title: 'Management',
+      title: 'Management / HR',
       badgeBg: 'var(--status-info-bg)',
-      badgeBorder: '#93C5FD',
+      badgeBorder: 'var(--status-info)',
       badgeColor: 'var(--atlas-info-strong)'
     });
   }
@@ -667,9 +665,9 @@ const VisualOrgTreeCanvas: React.FC<{
       level: 3,
       members: tier3Members,
       title: 'Team Lead',
-      badgeBg: '#F0FDF4',
-      badgeBorder: '#86EFAC',
-      badgeColor: '#15803D'
+      badgeBg: 'var(--status-active-bg)',
+      badgeBorder: 'var(--status-active)',
+      badgeColor: 'var(--atlas-success-strong)'
     });
   }
   if (effectiveTier4.length > 0) {
@@ -677,18 +675,18 @@ const VisualOrgTreeCanvas: React.FC<{
       level: 4,
       members: effectiveTier4,
       title: 'Employee',
-      badgeBg: '#F5F3FF',
-      badgeBorder: '#C4B5FD',
-      badgeColor: '#6D28D9'
+      badgeBg: 'var(--accent-indigo-soft)',
+      badgeBorder: 'var(--accent-indigo)',
+      badgeColor: 'var(--accent-indigo)'
     });
   }
   if (tier5Members.length > 0) {
     activeTiers.push({
       level: 5,
       members: tier5Members,
-      title: 'Guest / Intern',
-      badgeBg: '#FEF3C7',
-      badgeBorder: '#FCD34D',
+      title: 'Intern / Guest',
+      badgeBg: 'var(--status-warning-bg)',
+      badgeBorder: 'var(--status-warning)',
       badgeColor: 'var(--atlas-warning-strong)'
     });
   }
@@ -801,7 +799,7 @@ const VisualOrgTreeCanvas: React.FC<{
                   y1={start.y}
                   x2={end.x}
                   y2={end.y}
-                  stroke={isHighlighted ? '#FCA311' : '#CBD5E1'}
+                  stroke={isHighlighted ? 'var(--accent-gold-bright)' : '#CBD5E1'}
                   strokeWidth={isHighlighted ? 3 : 2}
                   strokeLinecap="round"
                   style={{ transition: 'stroke 0.2s ease, stroke-width 0.2s ease' }}
@@ -810,7 +808,7 @@ const VisualOrgTreeCanvas: React.FC<{
                   cx={(start.x + end.x) / 2}
                   cy={(start.y + end.y) / 2}
                   r={isHighlighted ? 3.5 : 2.5}
-                  fill={isHighlighted ? '#FCA311' : 'var(--atlas-text-muted)'}
+                  fill={isHighlighted ? 'var(--accent-gold-bright)' : 'var(--atlas-text-muted)'}
                 />
               </g>
             );
@@ -822,8 +820,8 @@ const VisualOrgTreeCanvas: React.FC<{
           const isHovered = hoveredKey === node.key;
           const statusColor =
             node.person.status === 'available' ? 'var(--status-active)' :
-            node.person.status === 'focus' ? '#8B5CF6' :
-            node.person.status === 'meeting' ? '#FCA311' : 'var(--atlas-text-muted)';
+            node.person.status === 'focus' ? 'var(--accent-indigo)' :
+            node.person.status === 'meeting' ? 'var(--accent-gold-bright)' : 'var(--atlas-text-muted)';
 
           return (
             <div
@@ -851,36 +849,31 @@ const VisualOrgTreeCanvas: React.FC<{
                   width: 68,
                   height: 68,
                   marginBottom: -8,
-                  zIndex: 12
+                  zIndex: 12,
+                  borderRadius: '50%',
+                  border: node.tierLevel === 1 ? '3.5px solid var(--accent-gold)' : node.tierLevel === 2 ? '3px solid var(--accent-indigo)' : '3px solid var(--accent-teal)',
+                  boxShadow: isHovered ? '0 8px 24px rgba(0,0,0,0.2)' : '0 4px 12px rgba(0,0,0,0.12)',
+                  transition: 'all 0.18s ease',
+                  transform: isHovered ? 'scale(1.08)' : 'scale(1)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  background: 'var(--atlas-white)',
                 }}
               >
-                <img
-                  src={node.person.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
-                  alt={node.person.name}
-                  style={{
-                    width: 68,
-                    height: 68,
-                    borderRadius: '50%',
-                    objectFit: 'cover',
-                    border: node.tierLevel === 1 ? '3.5px solid #FCA311' : node.tierLevel === 2 ? '3px solid #1E3A8A' : '3px solid #0284C7',
-                    boxShadow: isHovered ? '0 8px 24px rgba(0,0,0,0.2)' : '0 4px 12px rgba(0,0,0,0.12)',
-                    background: 'var(--atlas-white)',
-                    transition: 'all 0.18s ease',
-                    transform: isHovered ? 'scale(1.08)' : 'scale(1)'
-                  }}
-                />
+                <UserAvatar name={node.person.name} src={node.person.avatar} size={61} />
 
                 {/* Status Dot */}
                 <div
                   style={{
                     position: 'absolute',
-                    bottom: 2,
-                    right: 2,
+                    bottom: 0,
+                    right: 0,
                     width: 13,
                     height: 13,
                     borderRadius: '50%',
                     background: statusColor,
-                    border: '2.5px solid #FFFFFF',
+                    border: '2.5px solid var(--surface-card)',
                     boxShadow: '0 1px 3px rgba(0,0,0,0.2)'
                   }}
                   title={`Status: ${node.person.status}`}
@@ -891,17 +884,18 @@ const VisualOrgTreeCanvas: React.FC<{
                   <div
                     style={{
                       position: 'absolute',
-                      top: -10,
+                      top: -12,
                       left: '50%',
                       transform: 'translateX(-50%)',
-                      background: 'var(--atlas-navy)',
+                      background: '#0A101E',
                       borderRadius: '50%',
                       padding: 4,
-                      border: '1.5px solid #FCA311',
-                      boxShadow: '0 2px 6px rgba(0,0,0,0.2)'
+                      border: '1.5px solid var(--accent-gold)',
+                      boxShadow: '0 2px 6px rgba(0,0,0,0.25)',
+                      display: 'flex'
                     }}
                   >
-                    <Crown size={12} color="#FCA311" />
+                    <Crown size={12} color="var(--accent-gold-bright)" />
                   </div>
                 )}
               </div>
@@ -913,7 +907,7 @@ const VisualOrgTreeCanvas: React.FC<{
                   background: 'var(--atlas-white)',
                   borderRadius: 10,
                   padding: '12px 10px 8px',
-                  border: isHovered ? '1.5px solid #FCA311' : '1px solid var(--atlas-grey)',
+                  border: isHovered ? '1.5px solid var(--accent-gold-bright)' : '1px solid var(--atlas-grey)',
                   boxShadow: isHovered ? '0 8px 24px rgba(0,0,0,0.12)' : '0 3px 10px rgba(0,0,0,0.06)',
                   textAlign: 'center',
                   zIndex: 11,

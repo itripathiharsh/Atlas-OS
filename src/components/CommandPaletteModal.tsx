@@ -1,14 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Search,
   CheckSquare,
   FolderKanban,
-  Users,
   BookOpen,
-  Video,
   ArrowRight,
   X,
-  Loader2
+  Loader2,
 } from 'lucide-react';
 import { ALL_ROUTES } from '../data/routeDirectory';
 import { projectsService } from '../services/projectsService';
@@ -16,6 +14,7 @@ import { tasksService } from '../services/tasksService';
 import { knowledgeService } from '../services/knowledgeService';
 import { usersService } from '../services/usersService';
 import { Project, Task, KnowledgeDoc, Person } from '../data/atlasData';
+import { UserAvatar } from './UserAvatar';
 
 interface CommandPaletteProps {
   isOpen: boolean;
@@ -26,7 +25,7 @@ interface CommandPaletteProps {
 export const CommandPaletteModal: React.FC<CommandPaletteProps> = ({
   isOpen,
   onClose,
-  navigate
+  navigate,
 }) => {
   const [query, setQuery] = useState('');
   const [projects, setProjects] = useState<Project[]>([]);
@@ -35,50 +34,48 @@ export const CommandPaletteModal: React.FC<CommandPaletteProps> = ({
   const [people, setPeople] = useState<Person[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
 
   useEffect(() => {
+    const el = dialogRef.current;
+    if (!el) return;
     if (isOpen) {
+      if (!el.open && typeof el.showModal === 'function') el.showModal();
       setLoading(true);
       setError(null);
       Promise.all([
         projectsService.getActiveProjects(),
         tasksService.getTasks(),
         knowledgeService.getDocs(),
-        usersService.getPeopleDirectory()
-      ]).then(([pList, tList, dList, uList]) => {
-        setProjects(pList || []);
-        setTasks(tList || []);
-        setDocs(dList || []);
-        setPeople(uList || []);
-        setLoading(false);
-      }).catch((e: any) => {
-        setError(e?.message || 'Failed to load search index');
-        setLoading(false);
-      });
+        usersService.getPeopleDirectory(),
+      ])
+        .then(([pList, tList, dList, uList]) => {
+          setProjects(pList || []);
+          setTasks(tList || []);
+          setDocs(dList || []);
+          setPeople(uList || []);
+          setLoading(false);
+        })
+        .catch((e: any) => {
+          setError(e?.message || 'Failed to load search index');
+          setLoading(false);
+        });
+    } else if (el.open) {
+      el.close();
     }
   }, [isOpen]);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-        e.preventDefault();
-        if (isOpen) onClose();
-      }
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
   const q = query.toLowerCase();
 
+  // Signed-in users never need the auth screens, and dynamic ':id' routes aren't navigable directly.
   const matchedRoutes = ALL_ROUTES.filter(
-    (r) => r.title.toLowerCase().includes(q) || r.path.toLowerCase().includes(q)
-  ).slice(0, 5);
+    (r) =>
+      r.category !== 'Authentication' &&
+      !r.path.includes(':') &&
+      (r.title.toLowerCase().includes(q) || r.path.toLowerCase().includes(q) || r.category.toLowerCase().includes(q))
+  ).slice(0, 7);
 
   const matchedProjects = projects.filter(
     (p) => p.name.toLowerCase().includes(q) || (p.description && p.description.toLowerCase().includes(q))
@@ -93,146 +90,227 @@ export const CommandPaletteModal: React.FC<CommandPaletteProps> = ({
   );
 
   const matchedPeople = people.filter(
-    (p) => p.name.toLowerCase().includes(q) || p.role.toLowerCase().includes(q)
+    (p) => p.name.toLowerCase().includes(q) || p.role.toLowerCase().includes(q) || (p.title && p.title.toLowerCase().includes(q))
   );
 
-  const hasResults = matchedRoutes.length > 0 || matchedProjects.length > 0 || matchedTasks.length > 0 || matchedDocs.length > 0 || matchedPeople.length > 0;
+  const hasResults =
+    matchedRoutes.length > 0 ||
+    matchedProjects.length > 0 ||
+    matchedTasks.length > 0 ||
+    matchedDocs.length > 0 ||
+    matchedPeople.length > 0;
 
   const handleSelect = (path: string) => {
     navigate(path);
     onClose();
   };
 
+  const rowButtonStyle: React.CSSProperties = {
+    width: '100%',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: '0.55rem 0.75rem',
+    borderRadius: 8,
+    border: 'none',
+    background: 'transparent',
+    color: 'var(--text-primary)',
+    cursor: 'pointer',
+    textAlign: 'left',
+  };
+
   return (
-    <div className="glass-overlay" onClick={onClose}>
-      <div className="glass-modal" onClick={(e) => e.stopPropagation()} style={{ animation: 'fadeIn 120ms ease-out', maxWidth: 640 }}>
-        {/* Search Header */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '16px 20px', borderBottom: '1px solid var(--atlas-grey)' }}>
-          {loading ? <Loader2 size={20} className="animate-spin" color="var(--atlas-navy)" /> : <Search size={20} color="var(--atlas-navy)" />}
-          <input
-            type="text"
-            placeholder="Search live tasks, projects, SOPs, teammates, or screens..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            style={{ width: '100%', border: 'none', outline: 'none', fontSize: 16, background: 'transparent', fontFamily: 'var(--font-ui)' }}
-            autoFocus
-          />
-          <button onClick={onClose} style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 4 }}>
-            <X size={18} color="var(--atlas-text-secondary)" />
-          </button>
-        </div>
-
-        {/* Results List */}
-        <div style={{ maxHeight: 420, overflowY: 'auto', padding: '12px 14px' }}>
-          {/* Error State */}
-          {error && (
-            <div style={{ textAlign: 'center', padding: 24 }}>
-              <p style={{ fontSize: 13, color: 'var(--atlas-danger-strong)' }}>{error}</p>
-            </div>
-          )}
-
-          {!error && (
-            <>
-              {/* Routes */}
-              {matchedRoutes.length > 0 && (
-                <div style={{ marginBottom: 14 }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', padding: '4px 10px', marginBottom: 4 }}>Navigation & Screens</div>
-                  {matchedRoutes.map((route) => (
-                    <div key={route.path} onClick={() => handleSelect(route.path)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', borderRadius: 6, cursor: 'pointer' }}
-                      onMouseEnter={(e) => e.currentTarget.style.background = 'var(--atlas-bg)'}
-                      onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <ArrowRight size={14} color="var(--atlas-text-muted)" />
-                        <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--atlas-navy)' }}>{route.title}</span>
-                      </div>
-                      <span style={{ fontSize: 11, color: 'var(--atlas-text-muted)' }}>{route.category}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Projects */}
-              {matchedProjects.length > 0 && (
-                <div style={{ marginBottom: 14 }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', padding: '4px 10px', marginBottom: 4 }}>Projects ({matchedProjects.length})</div>
-                  {matchedProjects.map((p) => (
-                    <div key={p.id} onClick={() => handleSelect(`/project/${p.id}`)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', borderRadius: 6, cursor: 'pointer' }}
-                      onMouseEnter={(e) => e.currentTarget.style.background = 'var(--atlas-bg)'}
-                      onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <FolderKanban size={14} color="#3B82F6" />
-                        <span style={{ fontSize: 13.5, fontWeight: 600 }}>{p.name}</span>
-                      </div>
-                      <span className="badge badge-navy" style={{ fontSize: 10 }}>{p.category}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Tasks */}
-              {matchedTasks.length > 0 && (
-                <div style={{ marginBottom: 14 }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', padding: '4px 10px', marginBottom: 4 }}>Tasks ({matchedTasks.length})</div>
-                  {matchedTasks.map((t) => (
-                    <div key={t.id} onClick={() => handleSelect(`/task/${t.id}`)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', borderRadius: 6, cursor: 'pointer' }}
-                      onMouseEnter={(e) => e.currentTarget.style.background = 'var(--atlas-bg)'}
-                      onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <CheckSquare size={14} color="#FCA311" />
-                        <span style={{ fontSize: 13.5, fontWeight: 600 }}>{t.title}</span>
-                      </div>
-                      <span style={{ fontSize: 11, color: 'var(--atlas-text-secondary)' }}>{t.projectName}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Knowledge Docs */}
-              {matchedDocs.length > 0 && (
-                <div style={{ marginBottom: 14 }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', padding: '4px 10px', marginBottom: 4 }}>Knowledge SOPs ({matchedDocs.length})</div>
-                  {matchedDocs.map((d) => (
-                    <div key={d.id} onClick={() => handleSelect(`/document/${d.id}`)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', borderRadius: 6, cursor: 'pointer' }}
-                      onMouseEnter={(e) => e.currentTarget.style.background = 'var(--atlas-bg)'}
-                      onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <BookOpen size={14} color="var(--status-active)" />
-                        <span style={{ fontSize: 13.5, fontWeight: 600 }}>{d.code}: {d.title}</span>
-                      </div>
-                      <span style={{ fontSize: 11, color: 'var(--atlas-text-secondary)' }}>{d.category}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* People */}
-              {matchedPeople.length > 0 && (
-                <div style={{ marginBottom: 14 }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', padding: '4px 10px', marginBottom: 4 }}>Teammates ({matchedPeople.length})</div>
-                  {matchedPeople.map((peep) => (
-                    <div key={peep.id} onClick={() => handleSelect(`/person/${peep.id}`)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', borderRadius: 6, cursor: 'pointer' }}
-                      onMouseEnter={(e) => e.currentTarget.style.background = 'var(--atlas-bg)'}
-                      onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <img src={peep.avatar} alt="" style={{ width: 22, height: 22, borderRadius: '50%' }} />
-                        <span style={{ fontSize: 13.5, fontWeight: 600 }}>{peep.name}</span>
-                      </div>
-                      <span style={{ fontSize: 11, color: 'var(--atlas-text-secondary)' }}>{peep.role}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Empty State */}
-              {!hasResults && query.trim() && (
-                <div style={{ padding: '30px 20px', textAlign: 'center', color: 'var(--atlas-text-secondary)', fontSize: 13.5 }}>
-                  No matches found for "{query}"
-                </div>
-              )}
-            </>
-          )}
-        </div>
+    <dialog
+      ref={dialogRef}
+      className="atlas-dialog"
+      style={{ width: 'min(640px, calc(100dvw - 1.5rem))', marginTop: 'min(5rem, 10dvh)' }}
+      aria-label="Global workspace search"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === dialogRef.current) onClose();
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 12,
+          padding: '0.9rem 1.2rem',
+          borderBottom: '1px solid var(--border-subtle)',
+          background: 'var(--surface-subtle)',
+        }}
+      >
+        {loading ? (
+          <Loader2 size={18} className="animate-spin" color="var(--text-primary)" />
+        ) : (
+          <Search size={18} color="var(--text-secondary)" />
+        )}
+        <input
+          type="search"
+          aria-label="Search Atlas tasks, projects, HRMS modules, SOPs, and teammates"
+          placeholder="Jump to HRMS modules, teammates, tasks, or SOPs..."
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          style={{
+            width: '100%',
+            border: 'none',
+            outline: 'none',
+            boxShadow: 'none',
+            background: 'transparent',
+            color: 'var(--text-primary)',
+            fontSize: '0.95rem',
+            fontFamily: 'var(--font-ui)',
+          }}
+          autoFocus
+        />
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={onClose}
+          aria-label="Close search"
+          style={{ padding: 4, minWidth: 30, minHeight: 30 }}
+        >
+          <X size={18} />
+        </button>
       </div>
-    </div>
+
+      <div style={{ maxHeight: 420, overflowY: 'auto', padding: '0.75rem 0.875rem' }}>
+        {error && (
+          <div style={{ textAlign: 'center', padding: 24 }}>
+            <p style={{ fontSize: '0.84rem', color: 'var(--atlas-danger-strong)' }}>{error}</p>
+          </div>
+        )}
+
+        {!error && (
+          <>
+            {matchedRoutes.length > 0 && (
+              <div style={{ marginBottom: 14 }}>
+                <div className="atlas-label" style={{ padding: '0.25rem 0.65rem' }}>
+                  Navigation &amp; Screens
+                </div>
+                {matchedRoutes.map((route) => (
+                  <button
+                    type="button"
+                    key={route.path}
+                    onClick={() => handleSelect(route.path)}
+                    style={rowButtonStyle}
+                    className="btn-ghost"
+                  >
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <ArrowRight size={14} color="var(--accent-gold-bright)" />
+                      <span style={{ fontSize: '0.84rem', fontWeight: 600 }}>{route.title}</span>
+                    </span>
+                    <span className="badge badge-navy">{route.category}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {matchedPeople.length > 0 && (
+              <div style={{ marginBottom: 14 }}>
+                <div className="atlas-label" style={{ padding: '0.25rem 0.65rem' }}>
+                  Teammates ({matchedPeople.length})
+                </div>
+                {matchedPeople.map((peep) => (
+                  <button
+                    type="button"
+                    key={peep.id}
+                    onClick={() => handleSelect(`/person/${peep.id}`)}
+                    style={rowButtonStyle}
+                    className="btn-ghost"
+                  >
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <UserAvatar name={peep.name} src={peep.avatar} size={24} />
+                      <span style={{ fontSize: '0.84rem', fontWeight: 600 }}>{peep.name}</span>
+                    </span>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{peep.title || peep.role}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {matchedProjects.length > 0 && (
+              <div style={{ marginBottom: 14 }}>
+                <div className="atlas-label" style={{ padding: '0.25rem 0.65rem' }}>
+                  Projects ({matchedProjects.length})
+                </div>
+                {matchedProjects.map((p) => (
+                  <button
+                    type="button"
+                    key={p.id}
+                    onClick={() => handleSelect(`/project/${p.id}`)}
+                    style={rowButtonStyle}
+                    className="btn-ghost"
+                  >
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <FolderKanban size={14} color="var(--status-info)" />
+                      <span style={{ fontSize: '0.84rem', fontWeight: 600 }}>{p.name}</span>
+                    </span>
+                    <span className="badge badge-navy">{p.category}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {matchedTasks.length > 0 && (
+              <div style={{ marginBottom: 14 }}>
+                <div className="atlas-label" style={{ padding: '0.25rem 0.65rem' }}>
+                  Tasks ({matchedTasks.length})
+                </div>
+                {matchedTasks.map((t) => (
+                  <button
+                    type="button"
+                    key={t.id}
+                    onClick={() => handleSelect(`/task/${t.id}`)}
+                    style={rowButtonStyle}
+                    className="btn-ghost"
+                  >
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <CheckSquare size={14} color="var(--accent-gold-bright)" />
+                      <span style={{ fontSize: '0.84rem', fontWeight: 600 }}>{t.title}</span>
+                    </span>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{t.projectName}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {matchedDocs.length > 0 && (
+              <div style={{ marginBottom: 14 }}>
+                <div className="atlas-label" style={{ padding: '0.25rem 0.65rem' }}>
+                  Knowledge SOPs ({matchedDocs.length})
+                </div>
+                {matchedDocs.map((d) => (
+                  <button
+                    type="button"
+                    key={d.id}
+                    onClick={() => handleSelect(`/document/${d.id}`)}
+                    style={rowButtonStyle}
+                    className="btn-ghost"
+                  >
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <BookOpen size={14} color="var(--status-active)" />
+                      <span style={{ fontSize: '0.84rem', fontWeight: 600 }}>
+                        {d.code}: {d.title}
+                      </span>
+                    </span>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{d.category}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {!hasResults && query.trim() && (
+              <div style={{ padding: '2rem 1rem', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
+                No matches found for &ldquo;{query}&rdquo;
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </dialog>
   );
 };

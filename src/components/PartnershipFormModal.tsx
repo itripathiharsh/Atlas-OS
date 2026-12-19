@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { Loader2, AlertCircle, X, Building2, Globe, Tag, Users } from 'lucide-react';
+import React, { useState, useId } from 'react';
+import { Loader2, AlertCircle, Building2, Globe, Tag, Users } from 'lucide-react';
 import { partnershipsService } from '../services/partnershipsService';
+import { AtlasDialog } from './AtlasDialog';
 
 const DOMAIN_OPTIONS = [
   'Technology & Software',
@@ -8,7 +9,7 @@ const DOMAIN_OPTIONS = [
   'Cloud & Infrastructure',
   'Security & Compliance',
   'Data & Analytics',
-  'Consulting & Services'
+  'Consulting & Services',
 ];
 
 const STAGE_OPTIONS = ['Prospect', 'Contacted', 'Negotiation', 'Active', 'Closed'];
@@ -21,6 +22,7 @@ interface PartnershipFormModalProps {
 }
 
 export const PartnershipFormModal: React.FC<PartnershipFormModalProps> = ({ isOpen, onClose, onCreated }) => {
+  const baseId = useId();
   const [name, setName] = useState('');
   const [domain, setDomain] = useState(DOMAIN_OPTIONS[0]);
   const [website, setWebsite] = useState('');
@@ -30,11 +32,14 @@ export const PartnershipFormModal: React.FC<PartnershipFormModalProps> = ({ isOp
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (!isOpen) return null;
-
   const reset = () => {
-    setName(''); setDomain(DOMAIN_OPTIONS[0]); setWebsite('');
-    setStage('Prospect'); setPriority(''); setProfCount(''); setError(null);
+    setName('');
+    setDomain(DOMAIN_OPTIONS[0]);
+    setWebsite('');
+    setStage('Prospect');
+    setPriority('');
+    setProfCount('');
+    setError(null);
   };
 
   const handleClose = () => {
@@ -47,9 +52,10 @@ export const PartnershipFormModal: React.FC<PartnershipFormModalProps> = ({ isOp
     e.preventDefault();
     setError(null);
 
-    if (!name.trim()) { setError('Organization name is required.'); return; }
-    if (!domain) { setError('Domain is required.'); return; }
-    if (!stage) { setError('Status / Stage is required.'); return; }
+    if (!name.trim()) {
+      setError('Organization name is required.');
+      return;
+    }
 
     let profVal: number | null = null;
     if (profCount.trim() !== '') {
@@ -71,7 +77,7 @@ export const PartnershipFormModal: React.FC<PartnershipFormModalProps> = ({ isOp
         domain,
         website: website.trim(),
         partnershipPriority: priority || undefined,
-        professionalsCount: profVal
+        professionalsCount: profVal,
       });
       if (res.error) {
         setError(res.error);
@@ -86,105 +92,136 @@ export const PartnershipFormModal: React.FC<PartnershipFormModalProps> = ({ isOp
     }
   };
 
-  const inputStyle: React.CSSProperties = {
-    width: '100%', padding: '9px 12px', borderRadius: 8,
-    border: '1px solid var(--atlas-grey)', fontSize: 13.5, outline: 'none',
-    background: 'var(--atlas-white)', transition: 'border-color 0.15s'
-  };
-  const labelStyle: React.CSSProperties = {
-    display: 'block', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase',
-    color: 'var(--atlas-text-secondary)', marginBottom: 5
-  };
-
   return (
-    <div onClick={handleClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <form onSubmit={handleSubmit} onClick={(e) => e.stopPropagation()}
-        style={{ background: 'var(--atlas-white)', borderRadius: 14, padding: 28, maxWidth: 480, width: '92%', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 24px 48px rgba(20,33,61,0.18)' }}>
-
-        {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 22 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{ width: 36, height: 36, borderRadius: 9, background: 'var(--atlas-navy)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Building2 size={17} color="#FCA311" />
-            </div>
-            <h2 style={{ fontSize: 18, color: 'var(--atlas-navy)', fontWeight: 700 }}>New Partner</h2>
-          </div>
-          <button type="button" onClick={handleClose} disabled={submitting}
-            style={{ background: 'none', border: 'none', cursor: submitting ? 'not-allowed' : 'pointer', color: 'var(--atlas-text-muted)', padding: 4 }}>
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* Error */}
+    <AtlasDialog
+      isOpen={isOpen}
+      onClose={handleClose}
+      title="New Partner"
+      subtitle="Add a strategic alliance or vendor to the pipeline"
+      maxWidth={480}
+    >
+      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
         {error && (
-          <div style={{ padding: '10px 12px', background: 'rgba(239,68,68,0.06)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 8, color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 16, display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-            <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+          <div
+            role="alert"
+            style={{
+              padding: '0.65rem 0.85rem',
+              background: 'var(--status-danger-bg)',
+              border: '1px solid color-mix(in oklab, var(--status-danger) 30%, transparent)',
+              borderRadius: 8,
+              color: 'var(--atlas-danger-strong)',
+              fontSize: '0.82rem',
+              display: 'flex',
+              gap: 8,
+              alignItems: 'flex-start',
+            }}
+          >
+            <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
             <span>{error}</span>
           </div>
         )}
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          {/* Organization Name */}
-          <div>
-            <label style={labelStyle}>Organization Name <span style={{ color: 'var(--status-danger)' }}>*</span></label>
-            <input type="text" required value={name} onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Sentio Systems Inc."
-              maxLength={160} style={inputStyle} autoFocus />
-          </div>
+        <div>
+          <label htmlFor={`${baseId}-org`} className="atlas-label">
+            <Building2 size={11} style={{ display: 'inline', marginRight: 4, verticalAlign: '-1px' }} />
+            Organization Name <span style={{ color: 'var(--status-danger)' }}>*</span>
+          </label>
+          <input
+            id={`${baseId}-org`}
+            type="text"
+            required
+            className="atlas-input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Sentio Systems Inc."
+            maxLength={160}
+            autoFocus
+          />
+        </div>
 
-          {/* Domain */}
+        <div>
+          <label htmlFor={`${baseId}-domain`} className="atlas-label">
+            <Tag size={11} style={{ display: 'inline', marginRight: 4, verticalAlign: '-1px' }} />
+            Domain <span style={{ color: 'var(--status-danger)' }}>*</span>
+          </label>
+          <select id={`${baseId}-domain`} className="atlas-select" value={domain} onChange={(e) => setDomain(e.target.value)} required>
+            {DOMAIN_OPTIONS.map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label htmlFor={`${baseId}-site`} className="atlas-label">
+            <Globe size={11} style={{ display: 'inline', marginRight: 4, verticalAlign: '-1px' }} />
+            Website
+          </label>
+          <input
+            id={`${baseId}-site`}
+            type="url"
+            className="atlas-input"
+            value={website}
+            onChange={(e) => setWebsite(e.target.value)}
+            placeholder="https://partner-website.com"
+          />
+        </div>
+
+        <div>
+          <label htmlFor={`${baseId}-stage`} className="atlas-label">
+            Status / Stage <span style={{ color: 'var(--status-danger)' }}>*</span>
+          </label>
+          <select id={`${baseId}-stage`} className="atlas-select" value={stage} onChange={(e) => setStage(e.target.value)} required>
+            {STAGE_OPTIONS.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <div>
-            <label style={labelStyle}><Tag size={11} style={{ display: 'inline', marginRight: 4, verticalAlign: '-1px' }} />Domain <span style={{ color: 'var(--status-danger)' }}>*</span></label>
-            <select value={domain} onChange={(e) => setDomain(e.target.value)} required style={inputStyle}>
-              {DOMAIN_OPTIONS.map(d => <option key={d} value={d}>{d}</option>)}
+            <label htmlFor={`${baseId}-prio`} className="atlas-label">
+              Priority
+            </label>
+            <select id={`${baseId}-prio`} className="atlas-select" value={priority} onChange={(e) => setPriority(e.target.value)}>
+              <option value="">— None —</option>
+              {PRIORITY_OPTIONS.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
             </select>
           </div>
-
-          {/* Website */}
           <div>
-            <label style={labelStyle}><Globe size={11} style={{ display: 'inline', marginRight: 4, verticalAlign: '-1px' }} />Website</label>
-            <input type="url" value={website} onChange={(e) => setWebsite(e.target.value)}
-              placeholder="https://partner-website.com" style={inputStyle} />
-          </div>
-
-          {/* Status / Stage */}
-          <div>
-            <label style={labelStyle}>Status / Stage <span style={{ color: 'var(--status-danger)' }}>*</span></label>
-            <select value={stage} onChange={(e) => setStage(e.target.value)} required style={inputStyle}>
-              {STAGE_OPTIONS.map(s => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </div>
-
-          {/* Priority + Professionals side by side */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <div>
-              <label style={labelStyle}>Priority</label>
-              <select value={priority} onChange={(e) => setPriority(e.target.value)} style={inputStyle}>
-                <option value="">— None —</option>
-                {PRIORITY_OPTIONS.map(p => <option key={p} value={p}>{p}</option>)}
-              </select>
-            </div>
-            <div>
-              <label style={labelStyle}><Users size={11} style={{ display: 'inline', marginRight: 4, verticalAlign: '-1px' }} />Professionals</label>
-              <input type="number" min={0} value={profCount} onChange={(e) => setProfCount(e.target.value)}
-                placeholder="e.g. 50" style={inputStyle} />
-            </div>
+            <label htmlFor={`${baseId}-pros`} className="atlas-label">
+              <Users size={11} style={{ display: 'inline', marginRight: 4, verticalAlign: '-1px' }} />
+              Professionals
+            </label>
+            <input
+              id={`${baseId}-pros`}
+              type="number"
+              min={0}
+              className="atlas-input"
+              value={profCount}
+              onChange={(e) => setProfCount(e.target.value)}
+              placeholder="e.g. 50"
+            />
           </div>
         </div>
 
-        {/* Footer Buttons */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 24 }}>
-          <button type="button" className="btn btn-outline btn-sm" onClick={handleClose} disabled={submitting}
-            style={{ padding: '8px 18px', fontSize: 13 }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, paddingTop: 6 }}>
+          <button type="button" className="btn btn-outline btn-sm" onClick={handleClose} disabled={submitting}>
             Cancel
           </button>
-          <button type="submit" className="btn btn-primary btn-sm" disabled={submitting}
-            style={{ gap: 6, padding: '8px 20px', fontSize: 13 }}>
-            {submitting ? <Loader2 size={14} className="animate-spin" /> : null}
+          <button type="submit" className="btn btn-primary btn-sm" disabled={submitting}>
+            {submitting && <Loader2 size={14} className="animate-spin" />}
             <span>{submitting ? 'Creating…' : 'Create Partner'}</span>
           </button>
         </div>
       </form>
-    </div>
+    </AtlasDialog>
   );
 };

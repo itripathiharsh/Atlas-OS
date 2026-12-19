@@ -1,6 +1,17 @@
 import { Task } from '../data/atlasData';
 import { getLocalDateString, isTaskOverdue, isTaskDueToday } from './dateUtils';
 
+/**
+ * Project progress = share of the project's tasks that are completed. Falls back to the stored
+ * `projects.progress` only when the project has no tasks yet. Every screen that shows a project's
+ * progress uses this, so the CEO view, Projects and Insights always agree.
+ */
+export function taskBasedProgress(tasks: { status: string }[], storedProgress?: number | null): number {
+  if (tasks.length === 0) return Math.min(100, Math.max(0, Math.round(storedProgress ?? 0)));
+  const done = tasks.filter((t) => t.status === 'completed').length;
+  return Math.round((done / tasks.length) * 100);
+}
+
 export type ProjectHealthStatus = 'healthy' | 'needs_attention' | 'at_risk';
 
 export interface ProjectHealthResult {
@@ -234,5 +245,28 @@ export function calculateTeamWorkload(
       workloadLevel,
       tasks: mTasks
     };
+  });
+}
+
+/**
+ * Health for a project from its own tasks — the one rule the Projects list and Insights share.
+ * Pass openDoubtsCount when the project's doubts are loaded (the project page does).
+ */
+export function healthForProjectTasks(
+  project: { id: string; progress?: number | null; blockersCount?: number | null; deadline?: string | null },
+  allTasks: Task[],
+  opts: { todayStr?: string; openDoubtsCount?: number } = {}
+): ProjectHealthResult {
+  const todayStr = opts.todayStr || getLocalDateString();
+  const projTasks = allTasks.filter((t) => t.projectId === project.id);
+  return calculateProjectHealth({
+    progress: taskBasedProgress(projTasks, project.progress),
+    totalTasks: projTasks.length,
+    completedTasks: projTasks.filter((t) => t.status === 'completed').length,
+    overdueTasksCount: projTasks.filter((t) => isTaskOverdue(t.dueDate, t.status, todayStr)).length,
+    blockersCount: project.blockersCount || 0,
+    deadline: project.deadline,
+    openDoubtsCount: opts.openDoubtsCount,
+    todayStr,
   });
 }
