@@ -51,4 +51,17 @@ describe('Atlas Echo Add-on — Integration, Security & Entitlement Wiring', () 
     expect(widget).not.toContain('VITE_GROQ');
     expect(svc).not.toContain('api.groq.com');
   });
+
+  it('Echo renders XSS-safe Markdown, dynamic shimmer activity trace, and uses compact briefing synthesis', () => {
+    const widget = read('src/components/echo/EchoWidget.tsx');
+    const md = read('src/components/echo/EchoMarkdown.tsx');
+    const fn = read('supabase/functions/atlas-echo/index.ts');
+    expect(widget).toContain('<EchoMarkdown');
+    expect(widget).toContain('ShimmerActivity');
+    expect(widget).toContain('PHASE_VERBS');
+    expect(md).not.toContain('dangerouslySetInnerHTML');
+    expect(fn).toContain('get_workspace_briefing');
+    expect(fn).toContain('callGroqWithRetry');
+    expect(fn).not.toContain('Reached lookup limit');
+  });
 });

@@ -9,6 +9,12 @@ export interface EchoSource {
   section?: string;
 }
 
+export interface EchoStatusEvent {
+  phase?: 'thinking' | 'tool_start' | 'tool_done' | 'synthesising';
+  tool?: string;
+  message: string;
+}
+
 export interface EchoPendingAction {
   type: 'leave_request' | 'expense_claim' | 'draft_communication';
   title: string;
@@ -132,7 +138,7 @@ export const echoService = {
     conversationId: string | null;
     contextRoute: string;
     messages: Array<{ role: 'user' | 'assistant'; content: string }>;
-    onStatus?: (msg: string) => void;
+    onStatus?: (ev: EchoStatusEvent) => void;
     onSources?: (sources: EchoSource[]) => void;
     onPendingAction?: (action: EchoPendingAction) => void;
     onDelta: (chunk: string) => void;
@@ -179,7 +185,7 @@ export const echoService = {
         const dataStr = lines.find((l) => l.startsWith('data:'))?.slice(5).trim();
         if (!ev || !dataStr) continue;
         const parsed = JSON.parse(dataStr);
-        if (ev === 'status' && params.onStatus) params.onStatus(parsed.message);
+        if (ev === 'status' && params.onStatus) params.onStatus(parsed as EchoStatusEvent);
         else if (ev === 'sources' && params.onSources) params.onSources(parsed);
         else if (ev === 'pending_action' && params.onPendingAction) params.onPendingAction(parsed);
         else if (ev === 'delta') params.onDelta(parsed.text || '');
