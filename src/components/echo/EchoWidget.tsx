@@ -78,6 +78,9 @@ const PHASE_VERBS: Record<string, string[]> = {
   prepare_leave_request: ['Preparing leave confirmation card…'],
   prepare_expense_claim: ['Preparing expense confirmation card…'],
   draft_hr_communication: ['Composing an editable draft…'],
+  get_onboarding_addon_summary: ['Checking active onboarding journeys…', 'Reviewing pending docs & overdue tasks…'],
+  get_payroll_expense_intel: ['Scanning payroll & expense anomalies…', 'Checking variance & forecasts…'],
+  get_people_intelligence: ['Aggregating headcount & attrition…', 'Reviewing workforce trends…'],
 };
 
 function getSuggestedPrompts(role: string, currentPath: string): string[] {

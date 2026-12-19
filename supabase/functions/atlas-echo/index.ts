@@ -66,7 +66,7 @@ const isManagerRole = (role: string) => ['manager', 'ceo', 'hr', 'admin', 'super
 const isHrRole = (role: string) => ['hr', 'admin', 'super_admin'].includes(role);
 const isAdminRole = (role: string) => ['admin', 'super_admin'].includes(role);
 
-function buildToolDefinitions(role: string, caps: Record<string, boolean> = {}) {
+function buildToolDefinitions(role: string, caps: Record<string, boolean> = {}, activeAddons: Record<string, boolean> = {}) {
   const capOn = (toolName: string) => {
     const k = ECHO_TOOL_CAP[toolName];
     return !k || caps?.[k] !== false;
@@ -118,6 +118,15 @@ function buildToolDefinitions(role: string, caps: Record<string, boolean> = {}) 
       fn('get_org_configuration_health', 'Org setup counts.'),
       fn('get_recent_audit_summary', 'Recent audit events.')
     );
+  }
+  if ((isHrRole(role) || isAdminRole(role)) && activeAddons.employee_onboarding) {
+    tools.push(fn('get_onboarding_addon_summary', 'Active Employee Onboarding journeys, pending docs & overdue tasks.'));
+  }
+  if ((isHrRole(role) || role === 'ceo') && activeAddons.payroll_expense_intel) {
+    tools.push(fn('get_payroll_expense_intel', 'Payroll anomalies, duplicate expense flags, variance & forecast.'));
+  }
+  if ((isHrRole(role) || role === 'ceo') && activeAddons.people_intelligence) {
+    tools.push(fn('get_people_intelligence', 'Aggregate headcount, attrition, absenteeism & workforce forecast.'));
   }
   return tools.filter((t) => capOn(String((t.function as any).name)));
 }
@@ -183,6 +192,12 @@ async function executeTool(
   }
   if (['get_org_configuration_health', 'get_recent_audit_summary'].includes(name) && !isAdminRole(role)) {
     return { error: 'Forbidden: administrator role required.' };
+  }
+  if (name === 'get_onboarding_addon_summary' && !(isHrRole(role) || isAdminRole(role))) {
+    return { error: 'Forbidden: HR or admin role required.' };
+  }
+  if (['get_payroll_expense_intel', 'get_people_intelligence'].includes(name) && !(isHrRole(role) || role === 'ceo')) {
+    return { error: 'Forbidden: HR, CEO, or admin role required.' };
   }
 
   const today = new Date().toISOString().slice(0, 10);
@@ -430,6 +445,21 @@ async function executeTool(
       sources.push({ kind: 'live_data', label: 'Payroll runs summary' });
       const { data, error } = await supabase.from('payroll_runs').select('period, pay_date, status, employees_count, gross_total, tax_total, net_total').order('pay_date', { ascending: false }).limit(12);
       return error ? { error: error.message } : { runs: data ?? [], note: 'Aggregate cycle totals only (no individual employee salaries exposed).' };
+    }
+    case 'get_onboarding_addon_summary': {
+      sources.push({ kind: 'live_data', label: 'Employee Onboarding add-on' });
+      const { data, error } = await supabase.rpc('get_onboarding_dashboard', { p_dept_id: null, p_branch_id: null, p_status: null, p_from_date: null, p_to_date: null });
+      return error ? { error: error.message } : data;
+    }
+    case 'get_payroll_expense_intel': {
+      sources.push({ kind: 'live_data', label: 'Payroll & Expense Intelligence' });
+      const { data, error } = await supabase.rpc('get_payroll_expense_intel_dashboard', { p_months: 6 });
+      return error ? { error: error.message } : data;
+    }
+    case 'get_people_intelligence': {
+      sources.push({ kind: 'live_data', label: 'People Intelligence (aggregate)' });
+      const { data, error } = await supabase.rpc('get_people_intelligence_dashboard', { p_dept_id: null, p_branch_id: null, p_from_date: null, p_to_date: null });
+      return error ? { error: error.message } : data;
     }
     case 'get_my_leave_balances': {
       sources.push({ kind: 'live_data', label: 'Leave balances' });
@@ -766,11 +796,14 @@ serve(async (req: Request) => {
   }
 
   // Load org Echo config, active prompt version, caller preferences, and usage quota (RLS-scoped)
-  const [settingsRes, promptRes, prefsRes, usageRes] = await Promise.all([
+  const [settingsRes, promptRes, prefsRes, usageRes, onbRes, payIntelRes, pplIntelRes] = await Promise.all([
     supabase.from('echo_org_settings').select('*').limit(1).maybeSingle(),
     supabase.rpc('get_active_echo_prompt'),
     supabase.from('echo_user_preferences').select('response_style, preferred_format, remember_context, notes').eq('user_id', user.id).maybeSingle(),
     supabase.from('echo_usage_events').select('tokens_used, event_kind, created_at').eq('event_kind', 'chat').gte('created_at', new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString()),
+    supabase.rpc('is_addon_enabled', { p_plugin_id: 'employee_onboarding' }),
+    supabase.rpc('is_addon_enabled', { p_plugin_id: 'payroll_expense_intel' }),
+    supabase.rpc('is_addon_enabled', { p_plugin_id: 'people_intelligence' }),
   ]);
 
   const role = String(profile.role || 'employee');
@@ -796,7 +829,11 @@ serve(async (req: Request) => {
   const activePromptRow = Array.isArray(promptRes.data) ? promptRes.data[0] : null;
   const pref = (prefsRes.data || { response_style: 'balanced', preferred_format: 'auto', remember_context: true, notes: '' }) as Record<string, any>;
 
-  const tools = buildToolDefinitions(role, caps);
+  const tools = buildToolDefinitions(role, caps, {
+    employee_onboarding: Boolean(onbRes.data),
+    payroll_expense_intel: Boolean(payIntelRes.data),
+    people_intelligence: Boolean(pplIntelRes.data),
+  });
   const sources: EchoSource[] = [];
   let pendingAction: PendingAction | null = null;
 

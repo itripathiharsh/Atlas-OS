@@ -41,6 +41,7 @@ import {
   GraduationCap,
   LineChart,
   MessageSquareText,
+  ShieldAlert,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -117,6 +118,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       'message-square-text': MessageSquareText,
       building: Building2,
       'user-plus': Users,
+      'shield-alert': ShieldAlert,
     };
     return map[iconKey] || Blocks;
   };

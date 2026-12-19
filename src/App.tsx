@@ -41,6 +41,9 @@ const LeaveScreen = lazy(() => import('./screens/LeaveScreen').then((m) => ({ de
 const ExtensionsScreen = lazy(() => import('./screens/ExtensionsScreen').then((m) => ({ default: m.ExtensionsScreen })));
 const AddonUnavailableScreen = lazy(() => import('./screens/AddonUnavailableScreen').then((m) => ({ default: m.AddonUnavailableScreen })));
 const AddonModuleScreen = lazy(() => import('./screens/AddonModuleScreen').then((m) => ({ default: m.AddonModuleScreen })));
+const EmployeeOnboardingScreen = lazy(() => import('./screens/EmployeeOnboardingScreen').then((m) => ({ default: m.EmployeeOnboardingScreen })));
+const PayrollExpenseIntelScreen = lazy(() => import('./screens/PayrollExpenseIntelScreen').then((m) => ({ default: m.PayrollExpenseIntelScreen })));
+const PeopleIntelligenceScreen = lazy(() => import('./screens/PeopleIntelligenceScreen').then((m) => ({ default: m.PeopleIntelligenceScreen })));
 const LandingScreen = lazy(() => import('./screens/LandingScreen'));
 const NotificationsScreen = lazy(() => import('./screens/NotificationsScreen').then((m) => ({ default: m.NotificationsScreen })));
 const InsightsScreen = lazy(() => import('./screens/InsightsScreen').then((m) => ({ default: m.InsightsScreen })));
@@ -432,6 +435,31 @@ function AppContent() {
         }
         return <AddonModuleScreen addon={item} navigate={navigate} onRefresh={refreshAddons} />;
       }
+    }
+    // Entitlement-gated full add-on screens (/onboarding, /payroll-intel, /people-intel)
+    if (currentPath === '/onboarding' || currentPath.startsWith('/onboarding/')) {
+      if (!addonsLoaded) return <ScreenLoadingFallback />;
+      const item = addonsCatalog.find((a) => a.id === 'employee_onboarding');
+      if (!item?.runtime_access) {
+        return <AddonUnavailableScreen name="Employee Onboarding" isAdmin={user?.role === 'super_admin' || user?.role === 'admin'} navigate={navigate} />;
+      }
+      return <EmployeeOnboardingScreen navigate={navigate} />;
+    }
+    if (currentPath === '/payroll-intel' || currentPath.startsWith('/payroll-intel/')) {
+      if (!addonsLoaded) return <ScreenLoadingFallback />;
+      const item = addonsCatalog.find((a) => a.id === 'payroll_expense_intel');
+      if (!item?.runtime_access) {
+        return <AddonUnavailableScreen name="Payroll & Expense Intelligence" isAdmin={user?.role === 'super_admin' || user?.role === 'admin'} navigate={navigate} />;
+      }
+      return <PayrollExpenseIntelScreen navigate={navigate} />;
+    }
+    if (currentPath === '/people-intel' || currentPath.startsWith('/people-intel/')) {
+      if (!addonsLoaded) return <ScreenLoadingFallback />;
+      const item = addonsCatalog.find((a) => a.id === 'people_intelligence');
+      if (!item?.runtime_access) {
+        return <AddonUnavailableScreen name="People Intelligence" isAdmin={user?.role === 'super_admin' || user?.role === 'admin'} navigate={navigate} />;
+      }
+      return <PeopleIntelligenceScreen navigate={navigate} />;
     }
     if (currentPath === '/notifications' || currentPath.startsWith('/notifications/')) {
       return <NotificationsScreen navigate={navigate} />;

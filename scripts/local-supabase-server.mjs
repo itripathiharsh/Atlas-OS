@@ -1020,7 +1020,7 @@ const ECHO_TOOL_CAP = {
   get_recent_audit_summary: 'hr',
 };
 
-function echoToolsForRole(role, caps = {}) {
+function echoToolsForRole(role, caps = {}, activeAddons = {}) {
   const capOn = (toolName) => {
     const k = ECHO_TOOL_CAP[toolName];
     return !k || caps?.[k] !== false;
@@ -1072,6 +1072,15 @@ function echoToolsForRole(role, caps = {}) {
       fn('get_org_configuration_health', 'Org setup counts.'),
       fn('get_recent_audit_summary', 'Recent audit events.')
     );
+  }
+  if ((isHr(role) || isAdm(role)) && activeAddons.employee_onboarding) {
+    tools.push(fn('get_onboarding_addon_summary', 'Active Employee Onboarding journeys, pending docs & overdue tasks.'));
+  }
+  if ((isHr(role) || role === 'ceo') && activeAddons.payroll_expense_intel) {
+    tools.push(fn('get_payroll_expense_intel', 'Payroll anomalies, duplicate expense flags, variance & forecast.'));
+  }
+  if ((isHr(role) || role === 'ceo') && activeAddons.people_intelligence) {
+    tools.push(fn('get_people_intelligence', 'Aggregate headcount, attrition, absenteeism & workforce forecast.'));
   }
   return tools.filter((t) => capOn(t.function.name));
 }
@@ -1126,6 +1135,8 @@ async function runEchoTool(name, args, authCtx, role, sources, setPending, emitS
   if (name === 'get_payroll_runs_summary' && !(isHr(role) || role === 'ceo')) return { error: 'Forbidden: HR, CEO, or admin role required.' };
   if (['search_employees_hr', 'get_recent_joiners', 'get_incomplete_employee_records', 'get_hr_requests_summary', 'get_expense_summary', 'draft_hr_communication'].includes(name) && !isHr(role)) return { error: 'Forbidden: HR role required.' };
   if (['get_org_configuration_health', 'get_recent_audit_summary'].includes(name) && !isAdm(role)) return { error: 'Forbidden: administrator role required.' };
+  if (name === 'get_onboarding_addon_summary' && !(isHr(role) || isAdm(role))) return { error: 'Forbidden: HR or admin role required.' };
+  if (['get_payroll_expense_intel', 'get_people_intelligence'].includes(name) && !(isHr(role) || role === 'ceo')) return { error: 'Forbidden: HR, CEO, or admin role required.' };
 
   const today = new Date().toISOString().slice(0, 10);
   return withUserTx(authCtx, async () => {
@@ -1319,6 +1330,18 @@ async function runEchoTool(name, args, authCtx, role, sources, setPending, emitS
           runs: (await db.query(`SELECT period, pay_date, status, employees_count, gross_total, tax_total, net_total FROM public.payroll_runs ORDER BY pay_date DESC LIMIT 12`)).rows,
           note: 'Authoritative Atlas Core payroll cycle totals (no individual employee salaries exposed).',
         };
+      }
+      case 'get_onboarding_addon_summary': {
+        sources.push({ kind: 'live_data', label: 'Employee Onboarding add-on' });
+        return (await db.query(`SELECT public.get_onboarding_dashboard(NULL, NULL, NULL, NULL, NULL) AS d`)).rows[0]?.d;
+      }
+      case 'get_payroll_expense_intel': {
+        sources.push({ kind: 'live_data', label: 'Payroll & Expense Intelligence' });
+        return (await db.query(`SELECT public.get_payroll_expense_intel_dashboard(6) AS d`)).rows[0]?.d;
+      }
+      case 'get_people_intelligence': {
+        sources.push({ kind: 'live_data', label: 'People Intelligence (aggregate)' });
+        return (await db.query(`SELECT public.get_people_intelligence_dashboard(NULL, NULL, CURRENT_DATE - 180, CURRENT_DATE) AS d`)).rows[0]?.d;
       }
       case 'get_my_leave_balances': {
         sources.push({ kind: 'live_data', label: 'Leave balances' });
@@ -1523,7 +1546,12 @@ async function handleEcho(req, res) {
     const activePrompt = (await db.query(`SELECT version, label, prompt_text FROM public.get_active_echo_prompt()`)).rows[0] || null;
     const prefs = (await db.query(`SELECT response_style, preferred_format, remember_context, notes FROM public.echo_user_preferences WHERE user_id = $1::uuid LIMIT 1`, [authCtx.sub])).rows[0] || null;
     const quota = (await db.query(`SELECT COALESCE(sum(tokens_used) FILTER (WHERE event_kind = 'chat' AND created_at::date = CURRENT_DATE), 0)::int AS today_tokens, count(*) FILTER (WHERE event_kind = 'chat' AND date_trunc('month', created_at) = date_trunc('month', NOW()))::int AS month_chats FROM public.echo_usage_events`)).rows[0] || { today_tokens: 0, month_chats: 0 };
-    return { profile, enabled, settings, activePrompt, prefs, quota };
+    const activeAddons = {
+      employee_onboarding: Boolean((await db.query(`SELECT public.is_addon_enabled('employee_onboarding') AS ok`)).rows[0]?.ok),
+      payroll_expense_intel: Boolean((await db.query(`SELECT public.is_addon_enabled('payroll_expense_intel') AS ok`)).rows[0]?.ok),
+      people_intelligence: Boolean((await db.query(`SELECT public.is_addon_enabled('people_intelligence') AS ok`)).rows[0]?.ok),
+    };
+    return { profile, enabled, settings, activePrompt, prefs, quota, activeAddons };
   });
 
   if (!ctx.profile || ctx.profile.account_status !== 'active') return sendJson(req, res, 403, { error: 'Account not active.' });
@@ -1557,7 +1585,7 @@ async function handleEcho(req, res) {
   const caps = orgSettings.enabled_capabilities || {};
   const inRate = Number(orgSettings.cost_per_1k_input_usd ?? 0.00015);
   const outRate = Number(orgSettings.cost_per_1k_output_usd ?? 0.0006);
-  const tools = echoToolsForRole(role, caps);
+  const tools = echoToolsForRole(role, caps, ctx.activeAddons || {});
   const sources = [];
   let pendingAction = null;
 
@@ -1615,6 +1643,9 @@ async function handleEcho(req, res) {
       draft_hr_communication: 'Drafting editable HR message…',
       get_org_configuration_health: 'Auditing org configuration health…',
       get_recent_audit_summary: 'Checking recent immutable audit events…',
+      get_onboarding_addon_summary: 'Checking active onboarding journeys & docs…',
+      get_payroll_expense_intel: 'Reviewing payroll & expense anomalies…',
+      get_people_intelligence: 'Aggregating headcount & attrition insights…',
     };
     return map[fn] || `Checking ${String(fn).replace(/_/g, ' ')}…`;
   };
