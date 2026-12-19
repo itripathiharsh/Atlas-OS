@@ -92,4 +92,8 @@ export const ALL_ROUTES: RouteMeta[] = [
   { id: 109, title: 'Employee Onboarding', path: '/onboarding', category: 'Add-ons', isBold: true },
   { id: 110, title: 'Payroll & Expense Intel', path: '/payroll-intel', category: 'Add-ons', isBold: true },
   { id: 111, title: 'People Intelligence', path: '/people-intel', category: 'Add-ons', isBold: true },
+  { id: 112, title: 'Document Intelligence', path: '/doc-intel', category: 'Add-ons', isBold: true },
+  { id: 113, title: 'Performance & OKRs', path: '/performance-okrs', category: 'Add-ons', isBold: true },
+  { id: 114, title: 'Learning Management', path: '/lms', category: 'Add-ons', isBold: true },
+  { id: 115, title: 'Integration Hub', path: '/integrations', category: 'Add-ons', isBold: true },
 ];

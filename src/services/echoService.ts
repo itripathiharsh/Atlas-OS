@@ -17,7 +17,7 @@ export interface EchoStatusEvent {
 }
 
 export interface EchoPendingAction {
-  type: 'leave_request' | 'expense_claim' | 'task_creation' | 'report_export' | 'draft_communication';
+  type: 'leave_request' | 'expense_claim' | 'task_creation' | 'attendance_regularisation' | 'document_request' | 'report_export' | 'draft_communication';
   title: string;
   summary: string;
   payload: Record<string, any>;
@@ -507,6 +507,57 @@ export const echoService = {
         await this.emitActionNotification('Echo created task', `${p.title} (Due ${p.due_date})`, '/my-work');
       }
       return `Task "${p.title}" created in Atlas Core.`;
+    }
+    if (action.type === 'attendance_regularisation') {
+      const p = action.payload;
+      const { data: row, error } = await supabase
+        .from('attendance_regularisations')
+        .insert({
+          user_id: userId,
+          work_date: p.work_date,
+          requested_clock_in: p.requested_clock_in || '09:30',
+          requested_clock_out: p.requested_clock_out || '18:30',
+          reason: p.reason,
+          status: 'pending',
+        })
+        .select('id')
+        .single();
+      if (error) throw error;
+      if (!isLocalMock) {
+        await supabase.rpc('log_echo_action_audit', {
+          p_action: 'attendance_regularisation_submitted',
+          p_entity_type: 'attendance_regularisation',
+          p_entity_id: row?.id || '',
+          p_details: p,
+        });
+        await this.emitActionNotification('Echo submitted attendance correction', `${p.work_date} (${p.requested_clock_in || '09:30'}–${p.requested_clock_out || '18:30'})`, '/attendance');
+      }
+      return 'Attendance regularisation request submitted for manager/HR approval.';
+    }
+    if (action.type === 'document_request') {
+      const p = action.payload;
+      const { data: reqRow, error } = await supabase
+        .from('hr_requests')
+        .insert({
+          requester_id: userId,
+          title: p.title,
+          description: p.description || p.title,
+          priority: 'medium',
+          status: 'open',
+        })
+        .select('id')
+        .single();
+      if (error) throw error;
+      if (!isLocalMock) {
+        await supabase.rpc('log_echo_action_audit', {
+          p_action: 'document_request_submitted',
+          p_entity_type: 'hr_request',
+          p_entity_id: reqRow?.id || '',
+          p_details: p,
+        });
+        await this.emitActionNotification('Echo raised HR document request', String(p.title), '/requests');
+      }
+      return 'HR document request raised via Atlas Core Helpdesk.';
     }
     if (action.type === 'report_export') {
       const p = action.payload;

@@ -42,6 +42,8 @@ import {
   LineChart,
   MessageSquareText,
   ShieldAlert,
+  ScanSearch,
+  Plug,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -119,6 +121,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
       building: Building2,
       'user-plus': Users,
       'shield-alert': ShieldAlert,
+      'scan-search': ScanSearch,
+      target: Target,
+      plug: Plug,
     };
     return map[iconKey] || Blocks;
   };

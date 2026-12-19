@@ -18,6 +18,8 @@ import {
   Plug,
   Settings2,
   ShieldAlert,
+  ScanSearch,
+  Target,
   Sparkles,
   Unplug,
   UserPlus,
@@ -55,6 +57,8 @@ const ICON_MAP: Record<string, React.FC<{ size?: number }>> = {
   'graduation-cap': GraduationCap,
   'line-chart': LineChart,
   'shield-alert': ShieldAlert,
+  'scan-search': ScanSearch,
+  target: Target,
   plug: Plug,
   video: Video,
   blocks: Blocks,
@@ -182,9 +186,9 @@ export const ExtensionsScreen: React.FC<ExtensionsScreenProps> = ({ navigate }) 
     }
   };
 
-  // Native registry add-ons (9 products) vs external integrations (Leadwise/Recap)
+  // Native registry add-ons vs external connectors (Leadwise/Recap)
   const productAddons = useMemo(
-    () => catalog.filter((a) => a.category !== 'integration'),
+    () => catalog.filter((a) => a.category !== 'integration' || a.id === 'integration_hub'),
     [catalog]
   );
 

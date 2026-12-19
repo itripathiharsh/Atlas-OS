@@ -44,6 +44,10 @@ const AddonModuleScreen = lazy(() => import('./screens/AddonModuleScreen').then(
 const EmployeeOnboardingScreen = lazy(() => import('./screens/EmployeeOnboardingScreen').then((m) => ({ default: m.EmployeeOnboardingScreen })));
 const PayrollExpenseIntelScreen = lazy(() => import('./screens/PayrollExpenseIntelScreen').then((m) => ({ default: m.PayrollExpenseIntelScreen })));
 const PeopleIntelligenceScreen = lazy(() => import('./screens/PeopleIntelligenceScreen').then((m) => ({ default: m.PeopleIntelligenceScreen })));
+const DocumentIntelligenceScreen = lazy(() => import('./screens/DocumentIntelligenceScreen').then((m) => ({ default: m.DocumentIntelligenceScreen })));
+const PerformanceOkrsScreen = lazy(() => import('./screens/PerformanceOkrsScreen').then((m) => ({ default: m.PerformanceOkrsScreen })));
+const LmsScreen = lazy(() => import('./screens/LmsScreen').then((m) => ({ default: m.LmsScreen })));
+const IntegrationHubScreen = lazy(() => import('./screens/IntegrationHubScreen').then((m) => ({ default: m.IntegrationHubScreen })));
 const LandingScreen = lazy(() => import('./screens/LandingScreen'));
 const NotificationsScreen = lazy(() => import('./screens/NotificationsScreen').then((m) => ({ default: m.NotificationsScreen })));
 const InsightsScreen = lazy(() => import('./screens/InsightsScreen').then((m) => ({ default: m.InsightsScreen })));
@@ -460,6 +464,38 @@ function AppContent() {
         return <AddonUnavailableScreen name="People Intelligence" isAdmin={user?.role === 'super_admin' || user?.role === 'admin'} navigate={navigate} />;
       }
       return <PeopleIntelligenceScreen navigate={navigate} />;
+    }
+    if (currentPath === '/doc-intel' || currentPath.startsWith('/doc-intel/')) {
+      if (!addonsLoaded) return <ScreenLoadingFallback />;
+      const item = addonsCatalog.find((a) => a.id === 'document_intelligence');
+      if (!item?.runtime_access) {
+        return <AddonUnavailableScreen name="Document Intelligence" isAdmin={user?.role === 'super_admin' || user?.role === 'admin'} navigate={navigate} />;
+      }
+      return <DocumentIntelligenceScreen navigate={navigate} />;
+    }
+    if (currentPath === '/performance-okrs' || currentPath.startsWith('/performance-okrs/')) {
+      if (!addonsLoaded) return <ScreenLoadingFallback />;
+      const item = addonsCatalog.find((a) => a.id === 'performance_okrs');
+      if (!item?.runtime_access) {
+        return <AddonUnavailableScreen name="Performance & OKRs" isAdmin={user?.role === 'super_admin' || user?.role === 'admin'} navigate={navigate} />;
+      }
+      return <PerformanceOkrsScreen navigate={navigate} />;
+    }
+    if (currentPath === '/lms' || currentPath.startsWith('/lms/') || currentPath === '/add-ons/lms') {
+      if (!addonsLoaded) return <ScreenLoadingFallback />;
+      const item = addonsCatalog.find((a) => a.id === 'atlas_learn');
+      if (!item?.runtime_access) {
+        return <AddonUnavailableScreen name="Learning Management (LMS)" isAdmin={user?.role === 'super_admin' || user?.role === 'admin'} navigate={navigate} />;
+      }
+      return <LmsScreen navigate={navigate} />;
+    }
+    if (currentPath === '/integrations' || currentPath.startsWith('/integrations/')) {
+      if (!addonsLoaded) return <ScreenLoadingFallback />;
+      const item = addonsCatalog.find((a) => a.id === 'integration_hub');
+      if (!item?.runtime_access) {
+        return <AddonUnavailableScreen name="Integration Hub" isAdmin={user?.role === 'super_admin' || user?.role === 'admin'} navigate={navigate} />;
+      }
+      return <IntegrationHubScreen navigate={navigate} />;
     }
     if (currentPath === '/notifications' || currentPath.startsWith('/notifications/')) {
       return <NotificationsScreen navigate={navigate} />;

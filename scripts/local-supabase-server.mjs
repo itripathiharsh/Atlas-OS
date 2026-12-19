@@ -1017,6 +1017,14 @@ const ECHO_TOOL_CAP = {
   get_expense_summary: 'hr',
   draft_hr_communication: 'actions',
   get_org_configuration_health: 'directory',
+  get_my_profile_summary: 'directory',
+  get_my_shift_info: 'hr',
+  prepare_attendance_regularisation: 'actions',
+  prepare_document_request: 'actions',
+  get_my_doc_intel_status: 'documents',
+  get_my_goals_and_okrs: 'hr',
+  get_my_learning_status: 'hr',
+  get_integration_health_summary: 'directory',
   get_recent_audit_summary: 'hr',
 };
 
@@ -1041,9 +1049,13 @@ function echoToolsForRole(role, caps = {}, activeAddons = {}) {
     fn('get_my_payslips', 'My validated payslips.', { limit: { type: 'number' } }),
     fn('get_my_requests_status', 'My leave/expense/HR statuses.'),
     fn('get_my_documents', 'My HR documents.'),
+    fn('get_my_profile_summary', 'My personal employment info, dept, designation & manager.'),
+    fn('get_my_shift_info', 'My assigned shift timing & grace period.'),
     fn('search_company_documents', 'Ranked search across policies & SOP chunks.', { query: { type: 'string' } }, ['query']),
     fn('prepare_leave_request', 'Draft leave card.', { leave_type: { type: 'string', enum: ['annual', 'casual', 'sick', 'unpaid'] }, start_date: { type: 'string' }, end_date: { type: 'string' }, reason: { type: 'string' } }, ['leave_type', 'start_date', 'end_date', 'reason']),
     fn('prepare_expense_claim', 'Draft expense card.', { title: { type: 'string' }, category: { type: 'string' }, amount: { type: 'number' }, expense_date: { type: 'string' } }, ['title', 'category', 'amount']),
+    fn('prepare_attendance_regularisation', 'Draft attendance correction card.', { work_date: { type: 'string' }, requested_clock_in: { type: 'string' }, requested_clock_out: { type: 'string' }, reason: { type: 'string' } }, ['work_date', 'reason']),
+    fn('prepare_document_request', 'Draft HR document/letter request card.', { title: { type: 'string' }, description: { type: 'string' } }, ['title']),
     fn('prepare_task_creation', 'Draft task card.', { title: { type: 'string' }, priority: { type: 'string', enum: ['low', 'medium', 'high', 'urgent'] }, due_date: { type: 'string' }, project_query: { type: 'string' } }, ['title']),
   ];
   if (isMgr(role)) {
@@ -1081,6 +1093,18 @@ function echoToolsForRole(role, caps = {}, activeAddons = {}) {
   }
   if ((isHr(role) || role === 'ceo') && activeAddons.people_intelligence) {
     tools.push(fn('get_people_intelligence', 'Aggregate headcount, attrition, absenteeism & workforce forecast.'));
+  }
+  if (activeAddons.document_intelligence) {
+    tools.push(fn('get_my_doc_intel_status', 'My document extraction, verification & expiry status.'));
+  }
+  if (activeAddons.performance_okrs) {
+    tools.push(fn('get_my_goals_and_okrs', 'My goals, OKRs, review status & pending 360 feedback.'));
+  }
+  if (activeAddons.atlas_learn) {
+    tools.push(fn('get_my_learning_status', 'My LMS courses, progress, skill-gap recommendations & certificates.'));
+  }
+  if ((isAdm(role) || isHr(role)) && activeAddons.integration_hub) {
+    tools.push(fn('get_integration_health_summary', 'Integration Hub connector status, sync jobs & logs.'));
   }
   return tools.filter((t) => capOn(t.function.name));
 }
@@ -1137,6 +1161,7 @@ async function runEchoTool(name, args, authCtx, role, sources, setPending, emitS
   if (['get_org_configuration_health', 'get_recent_audit_summary'].includes(name) && !isAdm(role)) return { error: 'Forbidden: administrator role required.' };
   if (name === 'get_onboarding_addon_summary' && !(isHr(role) || isAdm(role))) return { error: 'Forbidden: HR or admin role required.' };
   if (['get_payroll_expense_intel', 'get_people_intelligence'].includes(name) && !(isHr(role) || role === 'ceo')) return { error: 'Forbidden: HR, CEO, or admin role required.' };
+  if (name === 'get_integration_health_summary' && !(isHr(role) || isAdm(role))) return { error: 'Forbidden: HR or admin role required.' };
 
   const today = new Date().toISOString().slice(0, 10);
   return withUserTx(authCtx, async () => {
@@ -1342,6 +1367,71 @@ async function runEchoTool(name, args, authCtx, role, sources, setPending, emitS
       case 'get_people_intelligence': {
         sources.push({ kind: 'live_data', label: 'People Intelligence (aggregate)' });
         return (await db.query(`SELECT public.get_people_intelligence_dashboard(NULL, NULL, CURRENT_DATE - 180, CURRENT_DATE) AS d`)).rows[0]?.d;
+      }
+      case 'get_my_profile_summary': {
+        sources.push({ kind: 'live_data', label: 'My profile & org placement' });
+        const row = (await db.query(
+          `SELECT p.name, p.email, p.title, p.location, d.name AS department, b.name AS branch, m.name AS manager_name,
+                  e.employee_code, e.employment_type, e.joining_date, e.lifecycle_status, e.confirmation_date
+           FROM public.profiles p
+           LEFT JOIN public.departments d ON d.id = p.department_id
+           LEFT JOIN public.branches b ON b.id = p.branch_id
+           LEFT JOIN public.profiles m ON m.id = p.manager_id
+           LEFT JOIN public.employees e ON e.profile_id = p.id
+           WHERE p.id = $1::uuid`,
+          [authCtx.sub]
+        )).rows[0];
+        return row || { error: 'Profile not found.' };
+      }
+      case 'get_my_shift_info': {
+        sources.push({ kind: 'live_data', label: 'Shift schedule' });
+        const rows = (await db.query(
+          `SELECT s.name, s.start_time, s.end_time, s.grace_minutes, s.work_hours, sa.effective_from
+           FROM public.shift_assignments sa JOIN public.shifts s ON s.id = sa.shift_id
+           WHERE sa.user_id = $1::uuid ORDER BY sa.effective_from DESC LIMIT 3`,
+          [authCtx.sub]
+        )).rows;
+        return { shifts: rows };
+      }
+      case 'prepare_attendance_regularisation': {
+        const workDate = String(args.work_date || today);
+        const clockIn = String(args.requested_clock_in || '09:30');
+        const clockOut = String(args.requested_clock_out || '18:30');
+        const reason = String(args.reason || 'Attendance correction requested via Echo');
+        setPendingAction({
+          type: 'attendance_regularisation',
+          title: `Regularise attendance for ${workDate}`,
+          summary: `Requested timings: ${clockIn} – ${clockOut} · Reason: ${reason}`,
+          payload: { work_date: workDate, requested_clock_in: clockIn, requested_clock_out: clockOut, reason },
+        });
+        return { awaiting_confirmation: true, note: 'Confirm the card below to submit this correction for manager/HR approval.' };
+      }
+      case 'prepare_document_request': {
+        const title = String(args.title || 'Employment Document Request');
+        const description = String(args.description || `Employee requested: ${title}`);
+        setPendingAction({
+          type: 'document_request',
+          title: `Request: ${title}`,
+          summary: description,
+          payload: { title, description },
+        });
+        return { awaiting_confirmation: true, note: 'Confirm the card below to open an HR Helpdesk request.' };
+      }
+      case 'get_my_doc_intel_status': {
+        sources.push({ kind: 'live_data', label: 'Document Intelligence' });
+        return (await db.query(`SELECT public.get_doc_intel_dashboard(NULL, NULL, NULL) AS d`)).rows[0]?.d;
+      }
+      case 'get_my_goals_and_okrs': {
+        sources.push({ kind: 'live_data', label: 'Performance & OKRs' });
+        return (await db.query(`SELECT public.get_perf_okrs_dashboard() AS d`)).rows[0]?.d;
+      }
+      case 'get_my_learning_status': {
+        sources.push({ kind: 'live_data', label: 'LMS Learning Status' });
+        return (await db.query(`SELECT public.get_lms_dashboard() AS d`)).rows[0]?.d;
+      }
+      case 'get_integration_health_summary': {
+        sources.push({ kind: 'live_data', label: 'Integration Hub' });
+        return (await db.query(`SELECT public.get_integration_hub_dashboard() AS d`)).rows[0]?.d;
       }
       case 'get_my_leave_balances': {
         sources.push({ kind: 'live_data', label: 'Leave balances' });
@@ -1550,6 +1640,10 @@ async function handleEcho(req, res) {
       employee_onboarding: Boolean((await db.query(`SELECT public.is_addon_enabled('employee_onboarding') AS ok`)).rows[0]?.ok),
       payroll_expense_intel: Boolean((await db.query(`SELECT public.is_addon_enabled('payroll_expense_intel') AS ok`)).rows[0]?.ok),
       people_intelligence: Boolean((await db.query(`SELECT public.is_addon_enabled('people_intelligence') AS ok`)).rows[0]?.ok),
+      document_intelligence: Boolean((await db.query(`SELECT public.is_addon_enabled('document_intelligence') AS ok`)).rows[0]?.ok),
+      performance_okrs: Boolean((await db.query(`SELECT public.is_addon_enabled('performance_okrs') AS ok`)).rows[0]?.ok),
+      atlas_learn: Boolean((await db.query(`SELECT public.is_addon_enabled('atlas_learn') AS ok`)).rows[0]?.ok),
+      integration_hub: Boolean((await db.query(`SELECT public.is_addon_enabled('integration_hub') AS ok`)).rows[0]?.ok),
     };
     return { profile, enabled, settings, activePrompt, prefs, quota, activeAddons };
   });
@@ -1646,6 +1740,14 @@ async function handleEcho(req, res) {
       get_onboarding_addon_summary: 'Checking active onboarding journeys & docs…',
       get_payroll_expense_intel: 'Reviewing payroll & expense anomalies…',
       get_people_intelligence: 'Aggregating headcount & attrition insights…',
+      get_my_profile_summary: 'Reading your employment profile…',
+      get_my_shift_info: 'Checking your assigned shift schedule…',
+      prepare_attendance_regularisation: 'Drafting attendance correction card…',
+      prepare_document_request: 'Drafting HR document request card…',
+      get_my_doc_intel_status: 'Checking your document verification status…',
+      get_my_goals_and_okrs: 'Reading your goals, OKRs & reviews…',
+      get_my_learning_status: 'Checking your LMS courses & certificates…',
+      get_integration_health_summary: 'Checking Integration Hub connectors…',
     };
     return map[fn] || `Checking ${String(fn).replace(/_/g, ' ')}…`;
   };

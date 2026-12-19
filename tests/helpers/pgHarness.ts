@@ -149,6 +149,18 @@ export async function createAtlasTestDb(maxMigration = 999): Promise<PGlite> {
       IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'intel_anomaly_reviews') THEN
         REVOKE INSERT, UPDATE, DELETE ON public.intel_anomaly_reviews FROM anon, authenticated;
       END IF;
+      IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'doc_intel_jobs') THEN
+        REVOKE INSERT, UPDATE, DELETE ON public.doc_intel_jobs, public.doc_intel_extracted_fields, public.doc_intel_validations, public.doc_intel_reviews FROM anon, authenticated;
+      END IF;
+      IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'perf_feedback_360_responses') THEN
+        REVOKE SELECT, INSERT, UPDATE, DELETE ON public.perf_feedback_360_responses FROM anon, authenticated;
+      END IF;
+      IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'lms_assessment_attempts') THEN
+        REVOKE INSERT, UPDATE, DELETE ON public.lms_assessment_attempts, public.lms_certificates FROM anon, authenticated;
+      END IF;
+      IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'integration_secrets') THEN
+        REVOKE ALL ON public.integration_secrets FROM anon, authenticated;
+      END IF;
     END $$;
   `);
 

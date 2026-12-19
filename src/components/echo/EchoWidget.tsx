@@ -81,6 +81,14 @@ const PHASE_VERBS: Record<string, string[]> = {
   get_onboarding_addon_summary: ['Checking active onboarding journeys…', 'Reviewing pending docs & overdue tasks…'],
   get_payroll_expense_intel: ['Scanning payroll & expense anomalies…', 'Checking variance & forecasts…'],
   get_people_intelligence: ['Aggregating headcount & attrition…', 'Reviewing workforce trends…'],
+  get_my_profile_summary: ['Reading your employment profile…'],
+  get_my_shift_info: ['Checking your assigned shift schedule…'],
+  prepare_attendance_regularisation: ['Preparing attendance correction card…'],
+  prepare_document_request: ['Preparing HR document request card…'],
+  get_my_doc_intel_status: ['Checking your document verification status…'],
+  get_my_goals_and_okrs: ['Loading your goals, OKRs & reviews…'],
+  get_my_learning_status: ['Checking your LMS courses & certificates…'],
+  get_integration_health_summary: ['Checking Integration Hub connectors…'],
 };
 
 function getSuggestedPrompts(role: string, currentPath: string): string[] {
@@ -118,10 +126,10 @@ function getSuggestedPrompts(role: string, currentPath: string): string[] {
     return ['How many leaves do I have left?', 'Show my attendance for November', 'Apply for leave tomorrow', 'What is the policy for sick leave?'];
   }
   return [
-    'Which projects are currently active?',
-    'How many leaves do I have left?',
-    'Show my open tasks & meetings',
-    'What is the policy for sick leave?',
+    'How many leaves do I have remaining?',
+    'Show my latest payslip & shift info',
+    'Help me correct my attendance for yesterday',
+    'What is the work-from-home policy?',
   ];
 }
 
