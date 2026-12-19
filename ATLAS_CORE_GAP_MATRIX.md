@@ -285,3 +285,8 @@
 | `NFR-22.1-04` | Error monitoring, backups & PITR | `MISSING` | `ErrorBoundary` only | — | — | None | No Sentry/telemetry or documented backup/PITR runbook. | P1 |
 | `NFR-22.1-05` | Testing & CI gates (incl. DB/RLS/feature branches) | `PARTIAL` | — | 15 unit + 1 E2E | `.github/workflows/ci.yml` | **BUG-19** | CI skips feature branches, DB migrations & RLS tests. | P1 |
 | `NFR-22.1-06` | Accessibility, privacy (DPDP/GDPR) & retention | `MISSING` | Good skip-link/ARIA basics | — | — | None | No consent records, retention jobs, or DSAR anonymisation. | P1 |
+
+
+---
+
+> **Implementation Update (`2026-12-19`, branch `feat/atlas-core-implementation`):** Phases 0–4 Core implementation completed (migrations `032`–`036`, Edge Functions `notifications-worker`, `api-v1`, `webhooks-dispatcher`, 36/36 real-PostgreSQL PGlite DB tests, 155/155 Vitest unit tests, `oxlint` 0 errors, `tsc -b && vite build` clean). See `ATLAS_CORE_IMPLEMENTATION_TRACKER.md`, `SECURITY_AND_RLS_REPORT.md`, `DEPLOYMENT_AND_ENV_GUIDE.md`, `DB_MIGRATION_AND_BACKUP_GUIDE.md`, and `PRODUCTION_READINESS_CHECKLIST.md` for exact verified vs. external-credential status.

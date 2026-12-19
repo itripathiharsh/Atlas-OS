@@ -273,3 +273,8 @@ Key invariants:
 - **Backup, Recovery & Privacy (India DPDP / GDPR):** Daily automated DB backups + PITR, org-level data export (portability), configurable retention schedules (e.g. exit records, audit logs, statutory payroll retention 8 yrs), consent records, and right-to-erasure anonymisation rules for non-statutory fields.
 - **Single-Tenant Mock Parity Rule:** In dev mock mode (`mockSupabase.ts`), never mask missing columns or RLS checks — keep a schema parity check test and run CI/staging against real local/preview Supabase Postgres.
 - **Observability:** Structured JSON logs in Edge Functions (correlation ID, `org_id`, redacted PII), Sentry/error telemetry hook, and health-check endpoint for API/workers.
+
+
+---
+
+> **Implementation Update (`2026-12-19`, branch `feat/atlas-core-implementation`):** Phases 0–4 Core implementation completed (migrations `032`–`036`, Edge Functions `notifications-worker`, `api-v1`, `webhooks-dispatcher`, 36/36 real-PostgreSQL PGlite DB tests, 155/155 Vitest unit tests, `oxlint` 0 errors, `tsc -b && vite build` clean). See `ATLAS_CORE_IMPLEMENTATION_TRACKER.md`, `SECURITY_AND_RLS_REPORT.md`, `DEPLOYMENT_AND_ENV_GUIDE.md`, `DB_MIGRATION_AND_BACKUP_GUIDE.md`, and `PRODUCTION_READINESS_CHECKLIST.md` for exact verified vs. external-credential status.

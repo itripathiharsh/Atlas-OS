@@ -46,6 +46,8 @@ const MyTeamScreen = lazy(() => import('./screens/MyTeamScreen').then((m) => ({ 
 const ExpensesScreen = lazy(() => import('./screens/ExpensesScreen').then((m) => ({ default: m.ExpensesScreen })));
 const DocumentsScreen = lazy(() => import('./screens/DocumentsScreen').then((m) => ({ default: m.DocumentsScreen })));
 const ReportsScreen = lazy(() => import('./screens/ReportsScreen').then((m) => ({ default: m.ReportsScreen })));
+const RequestsScreen = lazy(() => import('./screens/RequestsScreen').then((m) => ({ default: m.RequestsScreen })));
+const ImportExportScreen = lazy(() => import('./screens/ImportExportScreen').then((m) => ({ default: m.ImportExportScreen })));
 const SearchScreen = lazy(() => import('./screens/SearchScreen').then((m) => ({ default: m.SearchScreen })));
 
 const queryClient = new QueryClient({
@@ -408,6 +410,15 @@ function AppContent() {
         return <SystemScreens type="denied" navigate={navigate} />;
       }
       return <ReportsScreen navigate={navigate} />;
+    }
+    if (currentPath === '/requests' || currentPath.startsWith('/requests/')) {
+      return <RequestsScreen navigate={navigate} />;
+    }
+    if (currentPath === '/import-export' || currentPath.startsWith('/import-export/')) {
+      if (user && !accessControlService.isHR(user)) {
+        return <SystemScreens type="denied" navigate={navigate} />;
+      }
+      return <ImportExportScreen navigate={navigate} />;
     }
     if (currentPath === '/admin' || currentPath.startsWith('/admin/')) {
       if (user && !accessControlService.canAccessRoute(user, 'admin')) {

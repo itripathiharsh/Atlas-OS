@@ -16,12 +16,14 @@ import {
   RotateCcw,
   Building2,
   GitMerge,
-  Bell
+  Bell,
+  Blocks
 } from 'lucide-react';
 import { OrgStructureTab } from '../components/admin/OrgStructureTab';
 import { CustomRolesTab } from '../components/admin/CustomRolesTab';
 import { WorkflowsTab } from '../components/admin/WorkflowsTab';
 import { NotificationOpsTab } from '../components/admin/NotificationOpsTab';
+import { IntegrationsTab } from '../components/admin/IntegrationsTab';
 import { useAuth } from '../context/AuthContext';
 import { accessControlService } from '../services/accessControlService';
 import { CountUp } from '../components/motion';
@@ -37,7 +39,7 @@ interface AdminScreenProps {
 
 export const AdminScreen: React.FC<AdminScreenProps> = ({ navigate }) => {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<'users' | 'org' | 'roles' | 'workflows' | 'notifications' | 'audit'>('users');
+  const [activeTab, setActiveTab] = useState<'users' | 'org' | 'roles' | 'workflows' | 'notifications' | 'integrations' | 'audit'>('users');
   const [usersList, setUsersList] = useState<UserManagementItem[]>([]);
   const [departments, setDepartments] = useState<DepartmentRow[]>([]);
   const [teams, setTeams] = useState<TeamRow[]>([]);
@@ -331,6 +333,9 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ navigate }) => {
           <button type="button" role="tab" aria-selected={activeTab === 'notifications'} onClick={() => setActiveTab('notifications')}>
             <Bell size={14} /> Notifications
           </button>
+          <button type="button" role="tab" aria-selected={activeTab === 'integrations'} onClick={() => setActiveTab('integrations')}>
+            <Blocks size={14} /> API &amp; Plugins
+          </button>
           <button type="button" role="tab" aria-selected={activeTab === 'audit'} onClick={() => setActiveTab('audit')}>
             <FileText size={14} /> Audit log
           </button>
@@ -484,6 +489,11 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ navigate }) => {
         {/* NOTIFICATION OPS */}
         {activeTab === 'notifications' && (
           <NotificationOpsTab />
+        )}
+
+        {/* API, WEBHOOKS & PLUGINS */}
+        {activeTab === 'integrations' && (
+          <IntegrationsTab />
         )}
 
         {/* ROLES & PERMISSIONS */}

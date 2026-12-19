@@ -34,6 +34,8 @@ import {
   Inbox,
   Receipt,
   FileText,
+  LifeBuoy,
+  Upload,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -163,6 +165,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { label: 'Payroll', icon: Wallet, path: '/payroll' },
     { label: 'Expenses', icon: Receipt, path: '/expenses' },
     { label: 'Documents', icon: FileText, path: '/documents' },
+    { label: 'Requests', icon: LifeBuoy, path: '/requests' },
     { label: 'Performance', icon: Target, path: '/performance' },
     { label: 'Hiring & Assets', icon: Briefcase, path: '/talent' },
     { label: 'Organisation', icon: Building2, path: '/organisation' },
@@ -186,6 +189,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
       : []),
     ...(accessControlService.canAccessRoute(user, 'insights') || accessControlService.isHR(user)
       ? [{ label: 'Reports', icon: FileText, path: '/reports' }]
+      : []),
+    ...(accessControlService.isHR(user)
+      ? [{ label: 'Import / Export', icon: Upload, path: '/import-export' }]
       : []),
     {
       label: 'Notifications',

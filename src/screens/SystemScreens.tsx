@@ -23,6 +23,7 @@ import { useTheme, Theme } from '../context/ThemeContext';
 import { CountUp, ProgressRing } from '../components/motion';
 import { getLocalDateString } from '../lib/dateUtils';
 import { useAuth } from '../context/AuthContext';
+import { SecurityMfaCard } from '../components/settings/SecurityMfaCard';
 import { UserAvatar } from '../components/UserAvatar';
 import { NotificationPreferences, ProfileRow } from '../types/database';
 
@@ -354,6 +355,7 @@ export const SystemScreens: React.FC<SystemScreensProps> = ({ type, navigate }) 
                 </div>
               </div>
             </form>
+            <SecurityMfaCard />
           </div>
         </div>
       </div>

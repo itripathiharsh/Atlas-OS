@@ -34,6 +34,8 @@ export const ALL_ROUTES: RouteMeta[] = [
   { id: 89, title: 'Expenses', path: '/expenses', category: 'HRMS', isBold: true },
   { id: 90, title: 'HR Documents', path: '/documents', category: 'HRMS', isBold: true },
   { id: 91, title: 'Reports', path: '/reports', category: 'Insights', isBold: true },
+  { id: 92, title: 'HR Requests', path: '/requests', category: 'HRMS', isBold: true },
+  { id: 93, title: 'Import & Export', path: '/import-export', category: 'Administration', isBold: true },
 
   // Projects (11-19)
   { id: 11, title: 'Projects', path: '/projects', category: 'Projects', isBold: true },

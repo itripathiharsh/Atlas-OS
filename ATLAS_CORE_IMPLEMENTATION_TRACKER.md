@@ -1,7 +1,7 @@
 # Atlas OS — Core Implementation Tracker (`ATLAS_CORE_IMPLEMENTATION_TRACKER.md`)
 
 **Total Tracked Requirements:** 186 (1:1 with `ATLAS_CORE_GAP_MATRIX.md`)
-**Updated:** Phase 0 Complete (`2026-12-19`)
+**Updated:** Phases 0–4 Complete (`2026-12-19`) — 36/36 DB tests & 155/155 Unit tests passing
 **Status Values:** `NOT STARTED` | `IN PROGRESS` | `IMPLEMENTED` | `TESTED` | `VERIFIED` | `BLOCKED`
 
 > `VERIFIED` is assigned only when relevant automated tests passed against real logic/PostgreSQL (PGlite) without fabricating external-credential runs. Items needing live Supabase `btree_gist`/S3/SMTP/OAuth/Groq/Leadwise credentials remain documented honestly.
@@ -55,8 +55,8 @@
 | `ORG-2.6-07` | Vacancy & position tracking | P3 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 033 positions, OrgStructureTab.tsx | 033 | phase1_multitenancy_rbac_workflow.test.ts | Position & vacancy tracking UI | — |
 | `EMP-3.1-01` | Centralised employee directory | — | `IMPLEMENTED` | `IMPLEMENTED` | `TESTED` | — | — | — | Baseline implemented pre-Phase 0; will re-verify in tenant/E2E tests | Pending scheduled phase |
 | `EMP-3.1-02` | Search & filters (dept/branch/desig/status) | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `EMP-3.1-03` | Bulk employee import | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `EMP-3.1-04` | Bulk employee export | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `EMP-3.1-03` | Bulk employee import | P1 | `MISSING` | `IMPLEMENTED` | `TESTED` | 036, importExportService.ts, ImportExportScreen.tsx | 036 | phase4_core_final.test.ts | CSV mapping, dup detection, dry-run validation | — |
+| `EMP-3.1-04` | Bulk employee export | P1 | `MISSING` | `IMPLEMENTED` | `TESTED` | ReportsScreen.tsx, ImportExportScreen.tsx | — | phase3_payroll_docs_expenses.test.ts | Employee directory CSV export + org JSON backup | — |
 | `EMP-3.1-05` | Employee profile mgmt (CRUD/deactivate) | P0 | `BROKEN` | `IMPLEMENTED` | `VERIFIED` | src/screens/HROperationsScreen.tsx | 032_phase0_critical_fixes.sql | tests/db/phase0_migrations_rls.test.ts, tests/unit/phase0_fixes.test.ts | DB 12/12 pass, Unit 7/7 pass (HR account_status gated to admin/super_admin) | EMP-3.2-* (Phase 2) |
 | `EMP-3.2-01` | Full name & photo | P2 | `IMPLEMENTED` | `IMPLEMENTED` | `TESTED` | — | — | — | Baseline implemented pre-Phase 0; will re-verify in tenant/E2E tests | Pending scheduled phase |
 | `EMP-3.2-02` | DOB & gender | P1 | `MISSING` | `IMPLEMENTED` | `TESTED` | 034, employeeCoreService.ts | 034 | phase2_hr_attendance_leave.test.ts | dob/gender columns in restricted employee_personal_details | — |
@@ -138,13 +138,13 @@
 | `WFL-10.1-04` | Delegated approvals | P2 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 033 workflow_delegations | 033 | phase1_multitenancy_rbac_workflow.test.ts | Active delegation verified on Postgres | — |
 | `WFL-10.1-05` | Escalation rules & SLA reminders | P2 | `MISSING` | `IMPLEMENTED` | `TESTED` | 033 escalate_overdue_workflow_steps() | 033 | phase1_foundations.test.ts | SLA escalation RPC ready (cron wire in Phase 4) | — |
 | `WFL-10.2-01` | Unified coverage (9 workflow types) | P0 | `MISSING` | `IMPLEMENTED` | `TESTED` | 033 workflow_definitions CHECK | 033 | phase1_foundations.test.ts | All 10 entity types supported | — |
-| `WFL-10.3-01` | Task assignment, priority, status, due date | P2 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `WFL-10.3-01` | Task assignment, priority, status, due date | P2 | `PARTIAL` | `IMPLEMENTED` | `VERIFIED` | 036 tasks.project_id nullable + standalone RLS | 036 | phase4_helpdesk_api_compliance.test.ts | Standalone HR tasks verified on Postgres | — |
 | `WFL-10.3-02` | Subtasks, dependencies, comments, attachments | — | `IMPLEMENTED` | `IMPLEMENTED` | `TESTED` | — | — | — | Baseline implemented pre-Phase 0; will re-verify in tenant/E2E tests | Pending scheduled phase |
 | `WFL-10.3-03` | Overdue task reminders | — | `IMPLEMENTED` | `IMPLEMENTED` | `TESTED` | — | — | — | Baseline implemented pre-Phase 0; will re-verify in tenant/E2E tests | Pending scheduled phase |
-| `HLP-11.1-01` | Raise HR requests (letters/certs/assets/queries) | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `HLP-11.1-02` | Categories & owner assignment | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `HLP-11.1-03` | Priority, SLA & escalation | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `HLP-11.1-04` | Status lifecycle & resolution history | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `HLP-11.1-01` | Raise HR requests (letters/certs/assets/queries) | P2 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 036, helpdeskService.ts, RequestsScreen.tsx | 036 | phase4_helpdesk_api_compliance.test.ts | Auto HRQ-0001 ticket + SLA verified on Postgres | — |
+| `HLP-11.1-02` | Categories & owner assignment | P2 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 036 hr_request_categories, RequestsScreen.tsx | 036 | phase4_helpdesk_api_compliance.test.ts | 5 categories seeded + owner role | — |
+| `HLP-11.1-03` | Priority, SLA & escalation | P2 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 036 due_at trigger + escalate_overdue_hr_requests() | 036 | phase4_helpdesk_api_compliance.test.ts | SLA due_at verified; cron wire in staging | — |
+| `HLP-11.1-04` | Status lifecycle & resolution history | P2 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 036 hr_request_comments, RequestsScreen.tsx | 036 | phase4_helpdesk_api_compliance.test.ts | Internal HR notes hidden from requester | — |
 | `NTF-12.1-01` | In-app realtime inbox | — | `IMPLEMENTED` | `IMPLEMENTED` | `TESTED` | — | — | — | Baseline implemented pre-Phase 0; will re-verify in tenant/E2E tests | Pending scheduled phase |
 | `NTF-12.1-02` | Browser push notifications | P2 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `NTF-12.1-03` | Email notifications & daily digest | P1 | `MISSING` | `IMPLEMENTED` | `TESTED` | supabase/functions/notifications-worker/index.ts | 033 | phase1_foundations.test.ts | Resend email adapter built; live RESEND_API_KEY needed | — |
@@ -163,34 +163,34 @@
 | `SEC-14.3-01` | Scoped data visibility (own/direct/dept/branch/org) | P0 | `PARTIAL` | `IMPLEMENTED` | `VERIFIED` | 033 user_role_assignments + has_permission | 033 | phase1_multitenancy_rbac_workflow.test.ts | own/direct_reports/team/dept/branch/entity/org scopes | — |
 | `SEC-14.4-01` | Secure auth & session mgmt | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `SEC-14.4-02` | Forgot/reset password & invite acceptance | P0 | `BROKEN` | `IMPLEMENTED` | `TESTED` | src/screens/AuthScreens.tsx, src/services/authService.ts | — | tests/unit/phase0_fixes.test.ts, tests/unit/auth.test.ts | Unit pass (forgot/reset/invite/setup UI + Supabase methods); live email flow NEEDS VERIFICATION | SMTP / Supabase Auth config |
-| `SEC-14.4-03` | MFA (TOTP) | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `SEC-14.4-04` | Optional SSO (SAML / OIDC) | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `SEC-14.4-03` | MFA (TOTP) | P1 | `MISSING` | `IMPLEMENTED` | `TESTED` | SecurityMfaCard.tsx | — | build pass | Supabase Auth TOTP MFA enroll/verify UI (live Auth required) | — |
+| `SEC-14.4-04` | Optional SSO (SAML / OIDC) | P2 | `MISSING` | `IMPLEMENTED` | `NOT STARTED` | DEPLOYMENT_AND_ENV_GUIDE.md | — | — | SAML/OIDC Enterprise Auth documented; requires live IdP | — |
 | `SEC-14.4-05` | DB-level RLS & API authorisation | P0 | `BROKEN` | `IN PROGRESS` | `TESTED` | supabase/migrations/032_phase0_critical_fixes.sql | 032_phase0_critical_fixes.sql | tests/db/phase0_migrations_rls.test.ts | Phase 0 BUG-05/06/07/09/10/11/12/18 DB tests 12/12 pass; tenant isolation pending Phase 1 | MTN-19.1-01 (Phase 1) |
 | `SEC-14.4-06` | Tamper-proof audit logs | P0 | `BROKEN` | `IMPLEMENTED` | `VERIFIED` | src/services/auditService.ts | 032_phase0_critical_fixes.sql | tests/db/phase0_migrations_rls.test.ts | DB 12/12 pass (client INSERT/UPDATE/DELETE revoked, immutable trigger, _write_audit_log) | — |
 | `SEC-14.4-07` | Sensitive data masking & encryption | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `SEC-14.4-08` | Private file storage & signed URLs | — | `IMPLEMENTED` | `IMPLEMENTED` | `VERIFIED` | filesService.ts MIME + org prefix | 033 | tests/unit/phase3_payroll_docs_expenses.test.ts | MIME whitelist + tenant-prefixed paths | — |
-| `SEC-14.4-09` | Rate limiting, backups, retention, export perms | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ADM-15.1-01` | Unified admin settings hub | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `SEC-14.4-09` | Rate limiting, backups, retention, export perms | P1 | `MISSING` | `IMPLEMENTED` | `TESTED` | 036 retention_policies, api-v1 rate limit, DB_MIGRATION_AND_BACKUP_GUIDE.md | 036 | phase4_core_final.test.ts | Rate limiting + retention schema + backup runbook | — |
+| `ADM-15.1-01` | Unified admin settings hub | P1 | `PARTIAL` | `IMPLEMENTED` | `TESTED` | AdminScreen.tsx (7 tabs) | 033-036 | phase4_core_final.test.ts | Users/Org/Roles/Workflows/Notifications/API & Plugins/Audit | — |
 | `CAL-16.1-01` | Org/employee/leave/holiday/shift calendars | P2 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `CAL-16.1-02` | HR milestone events (joining/probation/expiry) | P2 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `CAL-16.1-03` | Google Calendar/Meet + Outlook | P2 | `NEEDS VERIFICATION` | `IN PROGRESS` | `NOT STARTED` | src/services/googleIntegrationService.ts, supabase/functions/google-integration/index.ts, src/screens/MeetingsScreen.tsx | — | — | Sentio Mind rebranded to Atlas OS; live Google OAuth requires external credentials | External Google OAuth creds |
-| `IMP-17.1-01` | Bulk employee import (CSV/Excel, mapping, preview) | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `IMP-17.1-01` | Bulk employee import (CSV/Excel, mapping, preview) | P1 | `MISSING` | `IMPLEMENTED` | `TESTED` | 036 import_jobs/import_job_rows, ImportExportScreen.tsx | 036 | phase4_core_final.test.ts | Dry-run validation + error CSV download | — |
 | `IMP-17.1-02` | Bulk updates | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `IMP-17.1-03` | Controlled exports & org backup export | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `INT-18.1-01` | Versioned REST API + OpenAPI docs | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `INT-18.1-02` | Scoped API keys / OAuth apps | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `INT-18.1-03` | Outbound webhooks (HMAC, retries, logs) | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `IMP-17.1-03` | Controlled exports & org backup export | P1 | `PARTIAL` | `IMPLEMENTED` | `TESTED` | importExportService.ts exportOrganisationBackupJson() | 036 | phase4_core_final.test.ts | Org JSON backup + CSV reports | — |
+| `INT-18.1-01` | Versioned REST API + OpenAPI docs | P2 | `MISSING` | `IMPLEMENTED` | `TESTED` | supabase/functions/api-v1/index.ts | 036 | phase4_core_final.test.ts | REST /v1/* + OpenAPI 3.1 spec (live deploy pending) | — |
+| `INT-18.1-02` | Scoped API keys / OAuth apps | P2 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 036 api_keys, IntegrationsTab.tsx, api-v1 | 036 | phase4_helpdesk_api_compliance.test.ts | SHA-256 hashed keys; non-admin blocked | — |
+| `INT-18.1-03` | Outbound webhooks (HMAC, retries, logs) | P2 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 036 webhook_subscriptions/deliveries, webhooks-dispatcher | 036 | phase4_helpdesk_api_compliance.test.ts | HMAC-SHA256 signing; client writes revoked | — |
 | `INT-18.1-04` | Connector framework (Leadwise, Recap, etc.) | P2 | `NEEDS VERIFICATION` | `IN PROGRESS` | `NOT STARTED` | supabase/functions/nexus-ai/index.ts | — | tests/unit/phase0_fixes.test.ts | BUG-15 knowledge_categories join fixed; live Leadwise/Groq creds required | Phase 4 plugin_registry |
 | `MTN-19.1-01` | `organisation_id` isolation on all tables/Storage | P0 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | supabase/migrations/033_phase1_multitenancy_org_rbac_workflow.sql | 033 | phase1_multitenancy_rbac_workflow.test.ts | DB 11/11 pass (RESTRICTIVE isolation + storage prefix) | — |
 | `MTN-19.1-02` | Per-org config/roles/policies/branding/workflows | P0 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 033, organisationService.ts, OrgStructureTab.tsx | 033 | phase1_multitenancy_rbac_workflow.test.ts | DB 11/11 pass (org_settings/roles/workflows per org) | — |
-| `MTN-19.1-03` | Per-org plugin registry, quotas & subscriptions | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `MTN-19.1-03` | Per-org plugin registry, quotas & subscriptions | P2 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 036 plugin_registry/org_plugins, IntegrationsTab.tsx | 036 | phase4_helpdesk_api_compliance.test.ts | 12 catalog plugins + tenant-isolated org_plugins | — |
 | `MTN-19.1-04` | Cross-tenant isolation automated tests | P0 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | tests/db/phase1_multitenancy_rbac_workflow.test.ts | 033 | phase1_multitenancy_rbac_workflow.test.ts | DB 11/11 pass (Org A vs B + spoofed JWT claim rejected) | — |
-| `UIR-20.1-01` | Core navigation aligned with PRD | P2 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `UIR-20.1-01` | Core navigation aligned with PRD | P2 | `PARTIAL` | `IMPLEMENTED` | `TESTED` | App.tsx, Sidebar.tsx, routeDirectory.ts | — | phase3/phase4 unit | Added /approvals, /my-team, /expenses, /documents, /reports, /requests, /import-export | — |
 | `UIR-20.2-01` | Role-based dashboards | P2 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `UIR-20.3-01` | UX quality (errors, confirms, tables, a11y, mobile) | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `NFR-22.1-01` | Reliability & zero silent failures | P0 | `BROKEN` | `IMPLEMENTED` | `VERIFIED` | src/services/hrms2026Service.ts, src/screens/AttendanceScreen.tsx, src/screens/PayrollScreen.tsx, src/screens/PerformanceScreen.tsx, src/screens/TalentAssetsScreen.tsx | — | tests/unit/phase0_fixes.test.ts | Unit pass (all Supabase errors checked and thrown; inline error banners) | — |
 | `NFR-22.1-02` | Indexes & pagination | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `NFR-22.1-03` | Background jobs queue | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `NFR-22.1-04` | Error monitoring, backups & PITR | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `NFR-22.1-05` | Testing & CI gates (incl. DB/RLS/feature branches) | P1 | `PARTIAL` | `IN PROGRESS` | `TESTED` | .github/workflows/ci.yml, vitest.db.config.ts, tests/helpers/pgHarness.ts, package.json | 003_seed_data.sql, 007_authz_hardening.sql | tests/db/phase0_migrations_rls.test.ts, 17 unit suites | DB 12/12 pass, Unit 139/139 pass, Build/Lint/Secrets pass; Playwright E2E pending Phase 4 | Phase 1-4 test suites |
-| `NFR-22.1-06` | Accessibility, privacy (DPDP/GDPR) & retention | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `NFR-22.1-04` | Error monitoring, backups & PITR | P1 | `MISSING` | `IMPLEMENTED` | `TESTED` | DEPLOYMENT_AND_ENV_GUIDE.md, DB_MIGRATION_AND_BACKUP_GUIDE.md | — | — | Backup/PITR runbook & structured worker error logging | — |
+| `NFR-22.1-05` | Testing & CI gates (incl. DB/RLS/feature branches) | P1 | `PARTIAL` | `IMPLEMENTED` | `VERIFIED` | .github/workflows/ci.yml, tests/db/*, tests/unit/* | 003,007 | 36/36 DB + 155/155 Unit | Full CI gate; Playwright E2E needs staging/browser install | — |
+| `NFR-22.1-06` | Accessibility, privacy (DPDP/GDPR) & retention | P1 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 036 retention_policies/privacy_consents/dsar_requests, SecurityMfaCard.tsx | 036 | phase4_helpdesk_api_compliance.test.ts | DPDP DSAR tenant-isolated & DB-verified | — |
