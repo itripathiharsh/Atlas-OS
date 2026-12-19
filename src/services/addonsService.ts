@@ -49,7 +49,6 @@ export function onAddonsChange(cb: () => void): () => void {
 /** Canonical mapping for route guards -> plugin_registry.id */
 export const ADDON_ROUTE_MAP: Array<{ prefix: string; pluginId: string; name: string }> = [
   { prefix: '/assistant', pluginId: 'atlas_echo', name: 'Atlas Echo' },
-  { prefix: '/flow', pluginId: 'atlas_flow', name: 'Atlas Flow' },
   { prefix: '/add-ons/duedate', pluginId: 'duedate', name: 'Duedate' },
   { prefix: '/add-ons/hirewise', pluginId: 'hirewise', name: 'Hirewise' },
   { prefix: '/add-ons/pulse', pluginId: 'pulse', name: 'Pulse' },

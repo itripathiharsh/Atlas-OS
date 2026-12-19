@@ -36,7 +36,6 @@ import {
   FileText,
   LifeBuoy,
   Upload,
-  Workflow,
   CalendarClock,
   HeartPulse,
   GraduationCap,
@@ -111,7 +110,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const addonNavIcon = (iconKey: string): React.ComponentType<{ size?: number; color?: string }> => {
     const map: Record<string, React.ComponentType<{ size?: number; color?: string }>> = {
-      workflow: Workflow,
       'calendar-clock': CalendarClock,
       'heart-pulse': HeartPulse,
       'graduation-cap': GraduationCap,

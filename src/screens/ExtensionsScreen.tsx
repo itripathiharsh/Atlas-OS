@@ -21,7 +21,6 @@ import {
   Unplug,
   UserPlus,
   Video,
-  Workflow,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { AtlasDialog } from '../components/AtlasDialog';
@@ -47,7 +46,6 @@ type FilterKey = 'all' | 'active' | 'inactive' | 'available';
 
 const ICON_MAP: Record<string, React.FC<{ size?: number }>> = {
   sparkles: Sparkles,
-  workflow: Workflow,
   'calendar-clock': CalendarClock,
   'user-plus': UserPlus,
   'heart-pulse': HeartPulse,
@@ -265,7 +263,6 @@ export const ExtensionsScreen: React.FC<ExtensionsScreenProps> = ({ navigate }) 
             {filteredAddons.map((addon) => {
               const Icon = ICON_MAP[addon.icon] || Blocks;
               const isEcho = addon.id === 'atlas_echo';
-              const isFlow = addon.id === 'atlas_flow';
               const on = addon.runtime_access;
               const busyThis = busyId === addon.id;
               const primaryRoute = addon.route_paths?.[0];
@@ -331,12 +328,7 @@ export const ExtensionsScreen: React.FC<ExtensionsScreenProps> = ({ navigate }) 
                             <Settings2 size={13} /> Configure Echo
                           </button>
                         )}
-                        {isFlow && (
-                          <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate('/flow')}>
-                            <ArrowUpRight size={13} /> Open Atlas Flow
-                          </button>
-                        )}
-                        {!isEcho && !isFlow && primaryRoute && (
+                        {!isEcho && primaryRoute && (
                           <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate(primaryRoute)}>
                             <ArrowUpRight size={13} /> Manage
                           </button>

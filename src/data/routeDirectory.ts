@@ -82,7 +82,6 @@ export const ALL_ROUTES: RouteMeta[] = [
   { id: 74, title: 'Add-ons', path: '/add-ons', category: 'System' },
 
   // Optional Add-ons (dynamically entitlement-gated)
-  { id: 101, title: 'Atlas Flow', path: '/flow', category: 'Add-ons', isBold: true },
   { id: 102, title: 'Duedate', path: '/add-ons/duedate', category: 'Add-ons' },
   { id: 103, title: 'Hirewise', path: '/add-ons/hirewise', category: 'Add-ons' },
   { id: 104, title: 'Pulse', path: '/add-ons/pulse', category: 'Add-ons' },

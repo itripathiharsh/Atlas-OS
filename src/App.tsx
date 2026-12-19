@@ -39,7 +39,6 @@ const PartnershipsScreen = lazy(() => import('./screens/PartnershipsScreen').the
 const AvailabilityScreen = lazy(() => import('./screens/AvailabilityScreen').then((m) => ({ default: m.AvailabilityScreen })));
 const LeaveScreen = lazy(() => import('./screens/LeaveScreen').then((m) => ({ default: m.LeaveScreen })));
 const ExtensionsScreen = lazy(() => import('./screens/ExtensionsScreen').then((m) => ({ default: m.ExtensionsScreen })));
-const AtlasFlowScreen = lazy(() => import('./screens/AtlasFlowScreen').then((m) => ({ default: m.AtlasFlowScreen })));
 const AddonUnavailableScreen = lazy(() => import('./screens/AddonUnavailableScreen').then((m) => ({ default: m.AddonUnavailableScreen })));
 const AddonModuleScreen = lazy(() => import('./screens/AddonModuleScreen').then((m) => ({ default: m.AddonModuleScreen })));
 const LandingScreen = lazy(() => import('./screens/LandingScreen'));
@@ -421,15 +420,6 @@ function AppContent() {
     }
     if (currentPath === '/add-ons') {
       return <ExtensionsScreen navigate={navigate} />;
-    }
-    // Entitlement-gated Atlas Flow route
-    if (currentPath === '/flow' || currentPath.startsWith('/flow/')) {
-      const flowItem = addonsCatalog.find((a) => a.id === 'atlas_flow');
-      if (!addonsLoaded) return <ScreenLoadingFallback />;
-      if (!flowItem?.runtime_access) {
-        return <AddonUnavailableScreen name="Atlas Flow" isAdmin={user?.role === 'super_admin' || user?.role === 'admin'} navigate={navigate} />;
-      }
-      return <AtlasFlowScreen navigate={navigate} />;
     }
     // Entitlement-gated module add-on routes (/add-ons/duedate, /add-ons/hirewise, etc.)
     if (currentPath.startsWith('/add-ons/')) {

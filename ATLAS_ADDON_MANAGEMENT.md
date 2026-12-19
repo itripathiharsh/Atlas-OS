@@ -15,9 +15,8 @@
 
 ## Dynamic UI & Server-Side Access Enforcement
 - Navigation entries in `Sidebar.tsx` update automatically via `atlas:addons-changed`.
-- Bookmarked routes (`/flow`, `/assistant`, `/add-ons/<slug>`) render `AddonUnavailableScreen` when disabled.
+- Bookmarked routes (`/assistant`, `/add-ons/<slug>`) render `AddonUnavailableScreen` when disabled.
 - Server APIs return HTTP `403` when disabled:
   - `/functions/v1/atlas-echo`
-  - `/functions/v1/atlas-flow`
   - `/functions/v1/addons/<plugin_id>`
 - PostgreSQL RLS policies and `SECURITY DEFINER` RPCs reject queries/writes whenever `is_addon_enabled(id)` returns `FALSE`.
