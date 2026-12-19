@@ -496,7 +496,7 @@ serve(async (req: Request) => {
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
   const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
   const groqApiKey = Deno.env.get('GROQ_API_KEY') ?? '';
-  const groqModel = Deno.env.get('GROQ_MODEL') ?? 'llama-3.3-70b-versatile';
+  const groqModel = Deno.env.get('GROQ_MODEL') ?? 'openai/gpt-oss-120b';
 
   // Strictly RLS-bound caller client (ZERO service_role bypass)
   const supabase = createClient(supabaseUrl, supabaseAnonKey, { global: { headers: { Authorization: authHeader } } });

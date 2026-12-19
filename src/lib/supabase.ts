@@ -17,10 +17,14 @@ const placeholderKeys = [
   ''
 ];
 
+const isLocalDevUrl =
+  import.meta.env.DEV &&
+  (supabaseUrl.startsWith('http://127.0.0.1:') || supabaseUrl.startsWith('http://localhost:'));
+
 const hasRealSupabase =
   !placeholderUrls.includes(supabaseUrl) &&
   !placeholderKeys.includes(supabaseAnonKey) &&
-  supabaseUrl.startsWith('https://') &&
+  (supabaseUrl.startsWith('https://') || isLocalDevUrl) &&
   supabaseAnonKey.length > 20;
 
 const useLocalMock = import.meta.env.DEV && !hasRealSupabase;
