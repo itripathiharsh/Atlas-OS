@@ -1,5 +1,28 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, ArrowUpRight, Check, CheckCircle2, KeyRound, Link2, Loader2, Lock, Plug, Settings2, Sparkles, Unplug } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowUpRight,
+  Blocks,
+  Building,
+  CalendarClock,
+  Check,
+  CheckCircle2,
+  GraduationCap,
+  HeartPulse,
+  KeyRound,
+  LineChart,
+  Link2,
+  Loader2,
+  Lock,
+  MessageSquareText,
+  Plug,
+  Settings2,
+  Sparkles,
+  Unplug,
+  UserPlus,
+  Video,
+  Workflow,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { AtlasDialog } from '../components/AtlasDialog';
 import { ByHVT } from '../components/ByHVT';
@@ -13,11 +36,29 @@ import {
 } from '../services/extensionsService';
 import { ExtensionLogo } from '../components/extensions/ExtensionLogo';
 import { echoService } from '../services/echoService';
+import { AddonCatalogItem, addonsService } from '../services/addonsService';
 import { EchoAdminConsole } from '../components/echo/EchoAdminConsole';
 
 interface ExtensionsScreenProps {
   navigate: (path: string) => void;
 }
+
+type FilterKey = 'all' | 'active' | 'inactive' | 'available';
+
+const ICON_MAP: Record<string, React.FC<{ size?: number }>> = {
+  sparkles: Sparkles,
+  workflow: Workflow,
+  'calendar-clock': CalendarClock,
+  'user-plus': UserPlus,
+  'heart-pulse': HeartPulse,
+  building: Building,
+  'message-square-text': MessageSquareText,
+  'graduation-cap': GraduationCap,
+  'line-chart': LineChart,
+  plug: Plug,
+  video: Video,
+  blocks: Blocks,
+};
 
 const relTime = (iso: string | null) => {
   if (!iso) return null;
@@ -32,40 +73,42 @@ const relTime = (iso: string | null) => {
 export const ExtensionsScreen: React.FC<ExtensionsScreenProps> = ({ navigate }) => {
   const { user } = useAuth();
   const isAdmin = user?.role === 'super_admin' || user?.role === 'admin';
-  const [status, setStatus] = useState<Record<ExtensionId, ExtensionStatusRow | undefined> | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<FilterKey>('all');
+  const [catalog, setCatalog] = useState<AddonCatalogItem[]>([]);
+  const [loadingCatalog, setLoadingCatalog] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmDisable, setConfirmDisable] = useState<AddonCatalogItem | null>(null);
+
+  const [extStatus, setExtStatus] = useState<Record<ExtensionId, ExtensionStatusRow | undefined> | null>(null);
   const [connecting, setConnecting] = useState<ExtensionInfo | null>(null);
   const [url, setUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [echoEnabled, setEchoEnabled] = useState<boolean>(false);
-  const [echoLoading, setEchoLoading] = useState<boolean>(true);
-  const [echoBusy, setEchoBusy] = useState<boolean>(false);
-  const [confirmEchoOff, setConfirmEchoOff] = useState<boolean>(false);
-  const [echoConsoleOpen, setEchoConsoleOpen] = useState<boolean>(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [echoConsoleOpen, setEchoConsoleOpen] = useState(false);
 
   const load = useCallback(async () => {
-    setLoadError(null);
-    setEchoLoading(true);
+    setLoadingCatalog(true);
+    setErrorMsg(null);
     try {
-      const [extRes, echoOn] = await Promise.allSettled([
+      const [catRes, extRes] = await Promise.allSettled([
+        addonsService.getCatalog(),
         extensionsService.getStatus(),
-        echoService.isEnabled(),
       ]);
-      if (extRes.status === 'fulfilled') {
-        setStatus(extRes.value);
+      if (catRes.status === 'fulfilled') {
+        setCatalog(catRes.value);
       } else {
-        const e = extRes.reason;
-        setLoadError(e instanceof ExtensionError && e.code === 'NOT_CONFIGURED'
-          ? 'External integrations need the "extensions" server function to be deployed.'
-          : (e as Error)?.message || 'Could not load integrations.');
-        setStatus({ leadwise: undefined, recap: undefined });
+        setErrorMsg((catRes.reason as Error)?.message || 'Could not load add-on registry.');
       }
-      setEchoEnabled(echoOn.status === 'fulfilled' ? echoOn.value : false);
+      if (extRes.status === 'fulfilled') {
+        setExtStatus(extRes.value);
+      } else {
+        setExtStatus({ leadwise: undefined, recap: undefined });
+      }
     } finally {
-      setEchoLoading(false);
+      setLoadingCatalog(false);
     }
   }, []);
 
@@ -73,9 +116,34 @@ export const ExtensionsScreen: React.FC<ExtensionsScreenProps> = ({ navigate }) 
     void load();
   }, [load]);
 
+  const toggleAddon = async (addon: AddonCatalogItem, next: boolean) => {
+    setBusyId(addon.id);
+    setNotice(null);
+    setErrorMsg(null);
+    try {
+      if (addon.id === 'atlas_echo') {
+        await echoService.toggleEnabled(next);
+        addonsService.isEnabled('atlas_echo').catch(() => {});
+      } else {
+        await addonsService.setEnabled(addon.id, next);
+      }
+      setConfirmDisable(null);
+      setNotice(
+        next
+          ? `${addon.name} is now active for your organisation.`
+          : `${addon.name} has been deactivated. All existing data is preserved safely.`
+      );
+      await load();
+    } catch (err) {
+      setErrorMsg((err as Error).message || `Could not update ${addon.name}.`);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const openConnect = (ext: ExtensionInfo) => {
     setConnecting(ext);
-    setUrl(status?.[ext.id]?.workspace_url || ext.defaultUrl);
+    setUrl(extStatus?.[ext.id]?.workspace_url || ext.defaultUrl);
     setApiKey('');
     setFormError(null);
   };
@@ -94,7 +162,7 @@ export const ExtensionsScreen: React.FC<ExtensionsScreenProps> = ({ navigate }) 
     } catch (err) {
       const e2 = err as ExtensionError;
       setFormError(
-        e2.code === 'LEADWISE_UNAUTHORIZED' ? 'Leadwise rejected that API key. Check it hasn’t been revoked or expired.'
+        e2.code === 'LEADWISE_UNAUTHORIZED' ? 'Leadwise rejected that API key.'
           : e2.code === 'LEADWISE_UNAVAILABLE' ? 'Couldn’t reach that Leadwise workspace. Check the URL.'
             : e2.message || 'Could not connect.'
       );
@@ -114,22 +182,23 @@ export const ExtensionsScreen: React.FC<ExtensionsScreenProps> = ({ navigate }) 
     }
   };
 
-  const toggleEcho = async (next: boolean) => {
-    setEchoBusy(true);
-    setNotice(null);
-    try {
-      const saved = await echoService.toggleEnabled(next);
-      setEchoEnabled(saved);
-      setConfirmEchoOff(false);
-      setNotice(saved ? 'Atlas Echo is now active for your organisation.' : 'Atlas Echo has been deactivated and hidden across Atlas.');
-    } catch (err) {
-      setLoadError((err as Error).message || 'Could not update Atlas Echo status.');
-    } finally {
-      setEchoBusy(false);
-    }
-  };
+  // Native registry add-ons (9 products) vs external integrations (Leadwise/Recap)
+  const productAddons = useMemo(
+    () => catalog.filter((a) => a.category !== 'integration'),
+    [catalog]
+  );
 
-  const connectedCount = EXTENSIONS.filter((x) => status?.[x.id]?.enabled).length + (echoEnabled ? 1 : 0);
+  const filteredAddons = useMemo(() => {
+    return productAddons.filter((a) => {
+      if (filter === 'active') return a.runtime_access;
+      if (filter === 'inactive') return !a.runtime_access;
+      if (filter === 'available') return a.availability_status === 'available';
+      return true;
+    });
+  }, [productAddons, filter]);
+
+  const activeCount = productAddons.filter((a) => a.runtime_access).length + EXTENSIONS.filter((x) => extStatus?.[x.id]?.enabled).length;
+  const totalCount = productAddons.length + EXTENSIONS.length;
 
   return (
     <div>
@@ -137,94 +206,169 @@ export const ExtensionsScreen: React.FC<ExtensionsScreenProps> = ({ navigate }) 
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 28 }}>
           <div style={{ flex: '1 1 420px' }}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <span className="badge badge-yellow"><Sparkles size={11} /> Premium add-ons</span>
-              <span className="badge">{connectedCount} of {EXTENSIONS.length + 1} connected</span>
+              <span className="badge badge-yellow"><Sparkles size={11} /> Central Add-on Registry</span>
+              <span className="badge">{activeCount} of {totalCount} active</span>
             </div>
             <h1 className="hero-title">Plug in <em>more</em></h1>
             <p className="hero-subtitle">
-              Bring your partnership pipeline and meeting intelligence into Atlas. Each add-on is a separate product; connect the ones your team uses.
+              Activate or deactivate each Atlas add-on independently per organisation. Disabling never deletes data and enforces server-side access checks immediately.
             </p>
           </div>
           {!isAdmin && (
             <div className="hero-stat" style={{ maxWidth: 300 }}>
-              <div className="hero-stat-label"><Lock size={12} /> Admins connect add-ons</div>
-              <div className="hero-stat-meta" style={{ marginTop: 6 }}>Ask your Atlas admin to switch one on. Everyone sees its panels once it’s connected.</div>
+              <div className="hero-stat-label"><Lock size={12} /> Admins manage add-ons</div>
+              <div className="hero-stat-meta" style={{ marginTop: 6 }}>Ask your Atlas administrator to enable an add-on. Navigation and screens update automatically.</div>
             </div>
           )}
         </div>
       </section>
 
       <div className="page-container">
-        {(notice || loadError) && (
-          <div role="status" className={`list-row ${loadError ? 'tone-warn' : ''}`} style={{ marginBottom: 14 }}>
-            <span className={`tone-icon ${loadError ? 'warn' : 'teal'}`}>{loadError ? <AlertCircle size={15} /> : <CheckCircle2 size={15} />}</span>
-            <span className="list-row-main"><span className="list-row-title" style={{ whiteSpace: 'normal' }}>{loadError || notice}</span></span>
-            {notice && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setNotice(null)}>Dismiss</button>}
+        {(notice || errorMsg) && (
+          <div role="status" className={`list-row ${errorMsg ? 'tone-danger' : ''}`} style={{ marginBottom: 14 }}>
+            <span className={`tone-icon ${errorMsg ? 'danger' : 'teal'}`}>{errorMsg ? <AlertCircle size={15} /> : <CheckCircle2 size={15} />}</span>
+            <span className="list-row-main"><span className="list-row-title" style={{ whiteSpace: 'normal' }}>{errorMsg || notice}</span></span>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setNotice(null); setErrorMsg(null); }}>Dismiss</button>
           </div>
         )}
 
-        <div className="panel-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 440px), 1fr))' }}>
-          {/* Atlas Echo optional add-on (disabled by default; manual dev-stage entitlement) */}
-          <article className={`atlas-card ext-card${echoEnabled ? ' is-on' : ''}`}>
-            <div className="ext-card-head">
-              <div style={{ width: 44, height: 44, borderRadius: 12, background: 'var(--surface-stage)', color: '#FFB070', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
-                <Sparkles size={20} />
-              </div>
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <h2 style={{ fontSize: '1.15rem', letterSpacing: '-0.02em' }}>Atlas Echo</h2>
-                  <span className="badge badge-yellow" style={{ fontSize: '0.64rem' }}>Optional add-on</span>
-                </div>
-                <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: 2 }}>
-                  AI-powered workplace assistant with Groq streaming &amp; confirmed actions
-                </div>
-              </div>
-              {echoLoading ? (
-                <span className="skeleton" style={{ width: 90, height: 24, borderRadius: 99 }} />
-              ) : echoEnabled ? (
-                <span className="health-pill ok"><span className="live-dot" /> Active</span>
-              ) : (
-                <span className="health-pill">Disabled</span>
-              )}
-            </div>
+        {/* Filters */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 16 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {([
+              ['all', `All add-ons (${productAddons.length})`],
+              ['active', `Active (${productAddons.filter((a) => a.runtime_access).length})`],
+              ['inactive', `Inactive (${productAddons.filter((a) => !a.runtime_access).length})`],
+              ['available', `Available (${productAddons.filter((a) => a.availability_status === 'available').length})`],
+            ] as Array<[FilterKey, string]>).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                className={`btn btn-sm ${filter === k ? 'btn-primary' : 'btn-outline'}`}
+                onClick={() => setFilter(k)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+            Development-stage entitlement · Manual activation (subscription-ready)
+          </span>
+        </div>
 
-            <ul className="ext-adds">
-              <li><Check size={14} /> Role-scoped employee, manager, HR &amp; admin queries</li>
-              <li><Check size={14} /> Company document &amp; policy intelligence with citations</li>
-              <li><Check size={14} /> Streaming floating chat replaces Ask Atlas when active</li>
-              <li><Check size={14} /> Confirmation-gated leave, expense &amp; draft actions</li>
-            </ul>
+        {loadingCatalog ? (
+          <div className="panel-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))' }}>
+            {[0, 1, 2, 3].map((i) => <div key={i} className="skeleton" style={{ height: 240, borderRadius: 'var(--radius-xl)' }} />)}
+          </div>
+        ) : (
+          <div className="panel-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))' }}>
+            {filteredAddons.map((addon) => {
+              const Icon = ICON_MAP[addon.icon] || Blocks;
+              const isEcho = addon.id === 'atlas_echo';
+              const isFlow = addon.id === 'atlas_flow';
+              const on = addon.runtime_access;
+              const busyThis = busyId === addon.id;
+              const primaryRoute = addon.route_paths?.[0];
 
-            <div className="ext-meta">
-              <span>Development-stage entitlement · Server-side GROQ_API_KEY required</span>
-            </div>
+              return (
+                <article key={addon.id} className={`atlas-card ext-card${on ? ' is-on' : ''}`}>
+                  <div className="ext-card-head">
+                    <div
+                      style={{
+                        width: 44,
+                        height: 44,
+                        borderRadius: 12,
+                        background: on ? 'var(--surface-stage)' : 'var(--surface-subtle)',
+                        color: on ? '#FFB070' : 'var(--text-secondary)',
+                        border: on ? 'none' : '1px solid var(--border-subtle)',
+                        display: 'grid',
+                        placeItems: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <Icon size={20} />
+                    </div>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <h2 style={{ fontSize: '1.1rem', letterSpacing: '-0.02em', margin: 0 }}>{addon.name}</h2>
+                        <span className="badge badge-yellow" style={{ fontSize: '0.62rem' }}>Optional add-on</span>
+                        <span className="badge badge-outline" style={{ fontSize: '0.6rem' }}>v{addon.version}</span>
+                      </div>
+                      <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+                        {addon.tagline || addon.description}
+                      </div>
+                    </div>
+                    {on ? (
+                      <span className="health-pill ok"><span className="live-dot" /> Active</span>
+                    ) : (
+                      <span className="health-pill">Inactive</span>
+                    )}
+                  </div>
 
-            <div className="ext-actions">
-              {echoEnabled ? (
-                isAdmin ? (
-                  <>
-                    <button type="button" className="btn btn-primary btn-sm" onClick={() => setEchoConsoleOpen(true)}>
-                      <Settings2 size={13} /> Configure Echo
-                    </button>
-                    <button type="button" className="btn btn-ghost btn-sm" disabled={echoBusy} onClick={() => setConfirmEchoOff(true)}>
-                      <Unplug size={13} /> Deactivate Echo
-                    </button>
-                  </>
-                ) : (
-                  <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Active for your organisation.</span>
-                )
-              ) : isAdmin ? (
-                <button type="button" className="btn btn-primary btn-sm" disabled={echoBusy || echoLoading} onClick={() => toggleEcho(true)}>
-                  {echoBusy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={13} />} Activate Atlas Echo
-                </button>
-              ) : (
-                <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>An admin can activate this add-on.</span>
-              )}
-            </div>
-          </article>
+                  <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: 0, lineHeight: 1.5 }}>
+                    {addon.description}
+                  </p>
 
+                  <ul className="ext-adds">
+                    {(addon.features || []).map((f) => (
+                      <li key={f}><Check size={13} /> {f}</li>
+                    ))}
+                  </ul>
+
+                  <div className="ext-meta">
+                    <span>Availability: {addon.availability_status}</span>
+                    <span>Entitlement: {addon.entitlement_source === 'dev_manual' ? 'Manual (dev stage)' : addon.entitlement_source}</span>
+                    {addon.dependencies?.length > 0 && <span>Requires: {addon.dependencies.join(', ')}</span>}
+                    {addon.connected_at && on && <span>Enabled {relTime(addon.connected_at)}</span>}
+                    {addon.disabled_at && !on && <span>Paused {relTime(addon.disabled_at)} · data preserved</span>}
+                  </div>
+
+                  <div className="ext-actions">
+                    {on ? (
+                      <>
+                        {isEcho && isAdmin && (
+                          <button type="button" className="btn btn-primary btn-sm" onClick={() => setEchoConsoleOpen(true)}>
+                            <Settings2 size={13} /> Configure Echo
+                          </button>
+                        )}
+                        {isFlow && (
+                          <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate('/flow')}>
+                            <ArrowUpRight size={13} /> Open Atlas Flow
+                          </button>
+                        )}
+                        {!isEcho && !isFlow && primaryRoute && (
+                          <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate(primaryRoute)}>
+                            <ArrowUpRight size={13} /> Manage
+                          </button>
+                        )}
+                        {isAdmin ? (
+                          <button type="button" className="btn btn-ghost btn-sm" disabled={busyThis} onClick={() => setConfirmDisable(addon)}>
+                            <Unplug size={13} /> {isEcho ? 'Deactivate Echo' : 'Disable'}
+                          </button>
+                        ) : (
+                          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Active for your organisation</span>
+                        )}
+                      </>
+                    ) : isAdmin ? (
+                      <button type="button" className="btn btn-primary btn-sm" disabled={busyThis} onClick={() => void toggleAddon(addon, true)}>
+                        {busyThis ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+                        {isEcho ? 'Activate Atlas Echo' : `Enable ${addon.name}`}
+                      </button>
+                    ) : (
+                      <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>An admin can activate this add-on.</span>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+
+        {/* External Integrations section (existing Leadwise & Recap connectors preserved) */}
+        <h2 style={{ fontSize: '1.05rem', fontWeight: 700, margin: '28px 0 12px' }}>External Integrations</h2>
+        <div className="panel-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 400px), 1fr))' }}>
           {EXTENSIONS.map((ext) => {
-            const row = status?.[ext.id];
+            const row = extStatus?.[ext.id];
             const on = !!row?.enabled;
             return (
               <article key={ext.id} className={`atlas-card ext-card${on ? ' is-on' : ''}`}>
@@ -232,12 +376,12 @@ export const ExtensionsScreen: React.FC<ExtensionsScreenProps> = ({ navigate }) 
                   <ExtensionLogo id={ext.id} />
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <h2 style={{ fontSize: '1.15rem', letterSpacing: '-0.02em' }}>{ext.name}</h2>
-                      <span className="badge badge-yellow" style={{ fontSize: '0.64rem' }}>Premium</span>
+                      <h2 style={{ fontSize: '1.08rem', letterSpacing: '-0.02em', margin: 0 }}>{ext.name}</h2>
+                      <span className="badge badge-outline" style={{ fontSize: '0.62rem' }}>Integration</span>
                     </div>
-                    <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: 2 }}>{ext.tagline}</div>
+                    <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: 2 }}>{ext.tagline}</div>
                   </div>
-                  {status === null ? (
+                  {extStatus === null ? (
                     <span className="skeleton" style={{ width: 90, height: 24, borderRadius: 99 }} />
                   ) : on ? (
                     <span className="health-pill ok"><span className="live-dot" /> Connected</span>
@@ -245,53 +389,38 @@ export const ExtensionsScreen: React.FC<ExtensionsScreenProps> = ({ navigate }) 
                     <span className="health-pill">Not connected</span>
                   )}
                 </div>
-
                 <ul className="ext-adds">
                   {ext.adds.map((a) => (
-                    <li key={a}><Check size={14} /> {a}</li>
+                    <li key={a}><Check size={13} /> {a}</li>
                   ))}
                 </ul>
-
                 {on && row && (
                   <div className="ext-meta">
                     <span><Link2 size={12} /> {row.workspace_url?.replace(/^https:\/\//, '')}</span>
                     {row.connected_at && <span>Connected {relTime(row.connected_at)}</span>}
-                    {row.last_sync_at && <span>Last synced {relTime(row.last_sync_at)}{row.last_sync_count != null ? ` · ${row.last_sync_count} accounts` : ''}</span>}
                   </div>
                 )}
-
                 <div className="ext-actions">
                   {on ? (
                     <>
                       {ext.surfaces.map((s) => (
                         <button key={s.path} type="button" className="btn btn-primary btn-sm" onClick={() => navigate(s.path)}>
-                          See it in {s.label} <ArrowUpRight size={13} />
+                          <ArrowUpRight size={13} /> {s.label}
                         </button>
                       ))}
-                      {row?.workspace_url && (
-                        <a className="btn btn-outline btn-sm" href={row.workspace_url} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
-                          Open {ext.name} <ArrowUpRight size={13} />
-                        </a>
-                      )}
                       {isAdmin && (
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => disconnect(ext)} style={{ marginLeft: 'auto' }}>
-                          <Unplug size={13} /> Disconnect
-                        </button>
+                        <>
+                          <button type="button" className="btn btn-outline btn-sm" onClick={() => openConnect(ext)}>Reconnect</button>
+                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => disconnect(ext)}><Unplug size={13} /> Disconnect</button>
+                        </>
                       )}
                     </>
+                  ) : isAdmin ? (
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => openConnect(ext)}>
+                      <Plug size={13} /> Connect {ext.name}
+                    </button>
                   ) : (
-                    <>
-                      {isAdmin ? (
-                        <button type="button" className="btn btn-primary btn-sm" onClick={() => openConnect(ext)} disabled={status === null}>
-                          <Plug size={13} /> Connect {ext.name}
-                        </button>
-                      ) : (
-                        <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>An admin can connect this.</span>
-                      )}
-                      <a className="btn btn-ghost btn-sm" href={ext.defaultUrl} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
-                        Learn more <ArrowUpRight size={13} />
-                      </a>
-                    </>
+                    <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>An admin can connect this integration.</span>
                   )}
                 </div>
               </article>
@@ -299,33 +428,40 @@ export const ExtensionsScreen: React.FC<ExtensionsScreenProps> = ({ navigate }) 
           })}
         </div>
 
-        <div className="ext-family">
-          <span>Atlas, Leadwise and Recap are made by the same studio.</span>
-          <ByHVT height={30} />
-        </div>
+        <div style={{ marginTop: 24, display: 'flex', justifyContent: 'center' }}><ByHVT /></div>
       </div>
 
+      {/* Confirm Deactivation Dialog */}
       <AtlasDialog
-        isOpen={confirmEchoOff}
-        onClose={() => !echoBusy && setConfirmEchoOff(false)}
-        title="Deactivate Atlas Echo?"
-        subtitle="Its floating chatbot button and Ask Atlas entry point will disappear for everyone in your organisation until re-activated."
-        maxWidth={440}
+        isOpen={Boolean(confirmDisable)}
+        onClose={() => setConfirmDisable(null)}
+        title={`Disable ${confirmDisable?.name || ''}?`}
+        subtitle="Existing records and configurations stay preserved"
+        titleId="addon-disable-title"
+        maxWidth={460}
       >
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <button type="button" className="btn btn-outline btn-sm" disabled={echoBusy} onClick={() => setConfirmEchoOff(false)}>Cancel</button>
-          <button type="button" className="btn btn-primary btn-sm" disabled={echoBusy} onClick={() => toggleEcho(false)}>
-            {echoBusy ? <Loader2 size={14} className="animate-spin" /> : <Unplug size={13} />} Deactivate
-          </button>
-        </div>
+        {confirmDisable && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '1.1rem 1.35rem 1.35rem' }}>
+            <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.55 }}>
+              Disabling <strong>{confirmDisable.name}</strong> hides its navigation entries and blocks direct routes and APIs immediately. No data is deleted, and re-enabling restores everything.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setConfirmDisable(null)}>Cancel</button>
+              <button type="button" className="btn btn-primary btn-sm" disabled={busyId === confirmDisable.id} onClick={() => void toggleAddon(confirmDisable, false)}>
+                {busyId === confirmDisable.id ? <Loader2 size={13} className="animate-spin" /> : <Unplug size={13} />} Disable {confirmDisable.name}
+              </button>
+            </div>
+          </div>
+        )}
       </AtlasDialog>
 
+      {/* External integration connect modal */}
       <AtlasDialog
         isOpen={!!connecting}
         onClose={() => !busy && setConnecting(null)}
         title={connecting ? `Connect ${connecting.name}` : ''}
-        subtitle={connecting?.needsApiKey ? 'The key is checked with Leadwise, then stored encrypted on the server. It is never shown again.' : 'Atlas links each Google Meet meeting to your Recap workspace.'}
-        titleId="connect-extension-title"
+        subtitle={connecting?.tagline}
+        titleId="ext-connect-title"
         maxWidth={480}
       >
         {connecting && (
@@ -345,7 +481,7 @@ export const ExtensionsScreen: React.FC<ExtensionsScreenProps> = ({ navigate }) 
                 <span className="atlas-label">API key</span>
                 <input className="atlas-input" type="password" required autoComplete="off" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="sm_live_…" />
                 <span style={{ display: 'flex', gap: 5, alignItems: 'center', fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: 6 }}>
-                  <KeyRound size={11} /> Atlas sees what the key’s owner sees in Leadwise. Use an Owner’s key for the whole pipeline.
+                  <KeyRound size={11} /> Keys are encrypted server-side per organisation.
                 </span>
               </label>
             )}
@@ -358,6 +494,7 @@ export const ExtensionsScreen: React.FC<ExtensionsScreenProps> = ({ navigate }) 
           </form>
         )}
       </AtlasDialog>
+
       <EchoAdminConsole open={echoConsoleOpen} onClose={() => setEchoConsoleOpen(false)} />
     </div>
   );

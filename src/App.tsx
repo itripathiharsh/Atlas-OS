@@ -5,7 +5,8 @@ import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { EchoWidget } from './components/echo/EchoWidget';
-import { echoService, onEchoEntitlementChange } from './services/echoService';
+import { onEchoEntitlementChange } from './services/echoService';
+import { ADDON_ROUTE_MAP, AddonCatalogItem, addonsService, onAddonsChange } from './services/addonsService';
 import { QuickCreateModal } from './components/QuickCreateModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './context/ToastContext';
@@ -38,6 +39,9 @@ const PartnershipsScreen = lazy(() => import('./screens/PartnershipsScreen').the
 const AvailabilityScreen = lazy(() => import('./screens/AvailabilityScreen').then((m) => ({ default: m.AvailabilityScreen })));
 const LeaveScreen = lazy(() => import('./screens/LeaveScreen').then((m) => ({ default: m.LeaveScreen })));
 const ExtensionsScreen = lazy(() => import('./screens/ExtensionsScreen').then((m) => ({ default: m.ExtensionsScreen })));
+const AtlasFlowScreen = lazy(() => import('./screens/AtlasFlowScreen').then((m) => ({ default: m.AtlasFlowScreen })));
+const AddonUnavailableScreen = lazy(() => import('./screens/AddonUnavailableScreen').then((m) => ({ default: m.AddonUnavailableScreen })));
+const AddonModuleScreen = lazy(() => import('./screens/AddonModuleScreen').then((m) => ({ default: m.AddonModuleScreen })));
 const LandingScreen = lazy(() => import('./screens/LandingScreen'));
 const NotificationsScreen = lazy(() => import('./screens/NotificationsScreen').then((m) => ({ default: m.NotificationsScreen })));
 const InsightsScreen = lazy(() => import('./screens/InsightsScreen').then((m) => ({ default: m.InsightsScreen })));
@@ -116,6 +120,8 @@ function AppContent() {
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [aiOpen, setAiOpen] = useState<boolean>(false);
   const [echoEnabled, setEchoEnabled] = useState<boolean>(false);
+  const [addonsCatalog, setAddonsCatalog] = useState<AddonCatalogItem[]>([]);
+  const [addonsLoaded, setAddonsLoaded] = useState<boolean>(false);
   const [createOpen, setCreateOpen] = useState<boolean>(false);
   const [initialCreateType, setInitialCreateType] = useState<'task' | 'project' | 'meeting' | 'doc' | 'announcement'>('task');
 
@@ -174,30 +180,35 @@ function AppContent() {
 
   const accessGranted = !!user && user.account_status === 'active';
 
-  useEffect(() => {
+  const refreshAddons = React.useCallback(() => {
     if (!accessGranted) {
       setEchoEnabled(false);
       setAiOpen(false);
+      setAddonsCatalog([]);
+      setAddonsLoaded(false);
       return;
     }
-    let cancelled = false;
-    const syncEcho = () => {
-      echoService.isEnabled().then((on) => {
-        if (!cancelled) {
-          setEchoEnabled(on);
-          if (!on) setAiOpen(false);
-        }
-      }).catch(() => {
-        if (!cancelled) setEchoEnabled(false);
-      });
-    };
-    syncEcho();
-    const unsub = onEchoEntitlementChange(syncEcho);
+    addonsService.getCatalog().then((list) => {
+      setAddonsCatalog(list);
+      setAddonsLoaded(true);
+      const echoOn = Boolean(list.find((a) => a.id === 'atlas_echo')?.runtime_access);
+      setEchoEnabled(echoOn);
+      if (!echoOn) setAiOpen(false);
+    }).catch(() => {
+      setEchoEnabled(false);
+      setAddonsLoaded(true);
+    });
+  }, [accessGranted]);
+
+  useEffect(() => {
+    refreshAddons();
+    const unsub1 = onEchoEntitlementChange(refreshAddons);
+    const unsub2 = onAddonsChange(refreshAddons);
     return () => {
-      cancelled = true;
-      unsub();
+      unsub1();
+      unsub2();
     };
-  }, [accessGranted, user?.id]);
+  }, [refreshAddons]);
   useEffect(() => {
     const target = accessGranted && AUTH_PATHS.includes(currentPath) ? '/my-work' : SINGULAR_REDIRECTS[currentPath];
     if (target) {
@@ -410,6 +421,27 @@ function AppContent() {
     }
     if (currentPath === '/add-ons') {
       return <ExtensionsScreen navigate={navigate} />;
+    }
+    // Entitlement-gated Atlas Flow route
+    if (currentPath === '/flow' || currentPath.startsWith('/flow/')) {
+      const flowItem = addonsCatalog.find((a) => a.id === 'atlas_flow');
+      if (!addonsLoaded) return <ScreenLoadingFallback />;
+      if (!flowItem?.runtime_access) {
+        return <AddonUnavailableScreen name="Atlas Flow" isAdmin={user?.role === 'super_admin' || user?.role === 'admin'} navigate={navigate} />;
+      }
+      return <AtlasFlowScreen navigate={navigate} />;
+    }
+    // Entitlement-gated module add-on routes (/add-ons/duedate, /add-ons/hirewise, etc.)
+    if (currentPath.startsWith('/add-ons/')) {
+      const matched = ADDON_ROUTE_MAP.find((m) => currentPath === m.prefix || currentPath.startsWith(`${m.prefix}/`));
+      if (matched) {
+        if (!addonsLoaded) return <ScreenLoadingFallback />;
+        const item = addonsCatalog.find((a) => a.id === matched.pluginId);
+        if (!item?.runtime_access) {
+          return <AddonUnavailableScreen name={matched.name} isAdmin={user?.role === 'super_admin' || user?.role === 'admin'} navigate={navigate} />;
+        }
+        return <AddonModuleScreen addon={item} navigate={navigate} onRefresh={refreshAddons} />;
+      }
     }
     if (currentPath === '/notifications' || currentPath.startsWith('/notifications/')) {
       return <NotificationsScreen navigate={navigate} />;

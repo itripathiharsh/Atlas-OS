@@ -1730,6 +1730,98 @@ async function handleEcho(req, res) {
   }
 }
 
+function isPrivateWebhookHost(urlStr) {
+  try {
+    const u = new URL(urlStr);
+    if (!['https:', 'http:'].includes(u.protocol)) return true;
+    const h = u.hostname.toLowerCase();
+    return (
+      h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0' ||
+      h.startsWith('10.') || h.startsWith('192.168.') || h.startsWith('169.254.') ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(h)
+    );
+  } catch {
+    return true;
+  }
+}
+
+async function handleAtlasFlow(req, res) {
+  if (req.method !== 'POST') return sendJson(req, res, 405, { error: 'Method not allowed' });
+  const authCtx = getBearerAuth(req);
+  if (!authCtx) return sendJson(req, res, 401, { error: 'Unauthorized: invalid JWT.' });
+
+  const enabled = await withUserTx(authCtx, async () =>
+    (await db.query(`SELECT public.is_addon_enabled('atlas_flow') AS ok`)).rows[0]?.ok
+  );
+  if (!enabled) {
+    return sendJson(req, res, 403, { error: 'Atlas Flow add-on is not enabled for this organisation. Activate it in /add-ons.' });
+  }
+
+  const body = (await readJsonBody(req)) || {};
+  const action = String(body.action || 'status');
+
+  try {
+    if (action === 'status') {
+      const analytics = await withUserTx(authCtx, async () =>
+        (await db.query(`SELECT public.get_flow_analytics(30) AS a`)).rows[0]?.a
+      ).catch(() => null);
+      return sendJson(req, res, 200, { enabled: true, analytics });
+    }
+    if (action === 'tick') {
+      const result = await withUserTx(authCtx, async () =>
+        (await db.query(`SELECT public.process_flow_background_jobs() AS r`)).rows[0]?.r
+      );
+      return sendJson(req, res, 200, { ok: true, result });
+    }
+    if (action === 'trigger') {
+      const triggerKey = String(body.triggerKey || '');
+      if (!triggerKey) return sendJson(req, res, 400, { error: 'triggerKey is required.' });
+      const ctxJson = JSON.stringify(body.contextData && typeof body.contextData === 'object' ? body.contextData : {});
+      const baseKey = String(body.idempotencyKey || `${triggerKey}:${Date.now()}`);
+      const started = await withUserTx(authCtx, async () => {
+        const wfs = (await db.query(`SELECT id, name FROM public.flow_workflows WHERE trigger_key = $1 AND status = 'active'`, [triggerKey])).rows;
+        const out = [];
+        for (const wf of wfs) {
+          const eid = (await db.query(
+            `SELECT public.start_flow_execution($1::uuid, $2::jsonb, $3, $4, $5) AS id`,
+            [wf.id, ctxJson, body.entityType || null, body.entityId || null, `${baseKey}:${wf.id}`]
+          )).rows[0]?.id;
+          out.push({ workflow_id: wf.id, name: wf.name, execution_id: eid });
+        }
+        return out;
+      });
+      return sendJson(req, res, 200, { ok: true, triggered: started.length, executions: started });
+    }
+    if (action === 'validate_webhook') {
+      const target = String(body.url || '');
+      if (isPrivateWebhookHost(target)) {
+        return sendJson(req, res, 400, { ok: false, error: 'Webhook URL rejected by SSRF guard (private or invalid host).' });
+      }
+      return sendJson(req, res, 200, { ok: true, url: target });
+    }
+    return sendJson(req, res, 400, { error: `Unknown action: ${action}` });
+  } catch (err) {
+    return sendJson(req, res, 400, { error: err?.message || String(err) });
+  }
+}
+
+async function handleAddonApi(req, res, pluginId) {
+  const authCtx = getBearerAuth(req);
+  if (!authCtx) return sendJson(req, res, 401, { error: 'Unauthorized: invalid JWT.' });
+  const row = await withUserTx(authCtx, async () =>
+    (await db.query(
+      `SELECT id, name, version, availability_status, public.is_addon_enabled($1) AS runtime_access
+       FROM public.plugin_registry WHERE id = $1 AND active = TRUE`,
+      [pluginId]
+    )).rows[0]
+  );
+  if (!row) return sendJson(req, res, 404, { error: `Add-on "${pluginId}" not found.` });
+  if (!row.runtime_access) {
+    return sendJson(req, res, 403, { error: `Add-on "${row.name}" is not enabled for this organisation. Activate it in /add-ons.` });
+  }
+  return sendJson(req, res, 200, { ok: true, addon: row });
+}
+
 // HTTP Server
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
@@ -1744,6 +1836,11 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/rest/v1/')) return await handleRest(req, res, url);
     if (url.pathname.startsWith('/storage/v1/')) return await handleStorage(req, res, url);
     if (url.pathname === '/functions/v1/atlas-echo') return await handleEcho(req, res);
+    if (url.pathname === '/functions/v1/atlas-flow') return await handleAtlasFlow(req, res);
+    if (url.pathname.startsWith('/functions/v1/addons/')) {
+      const pluginId = url.pathname.replace('/functions/v1/addons/', '').split('/')[0];
+      return await handleAddonApi(req, res, pluginId);
+    }
     if (url.pathname.startsWith('/functions/v1/')) return sendJson(req, res, 503, { error: `Local stub: ${url.pathname} requires hosted Supabase Edge Function deployment.` });
     return sendJson(req, res, 404, { error: 'Not found' });
   } catch (err) {

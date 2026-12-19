@@ -36,6 +36,12 @@ import {
   FileText,
   LifeBuoy,
   Upload,
+  Workflow,
+  CalendarClock,
+  HeartPulse,
+  GraduationCap,
+  LineChart,
+  MessageSquareText,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -45,6 +51,7 @@ import { tasksService } from '../services/tasksService';
 import { notificationsService } from '../services/notificationsService';
 import { usersService } from '../services/usersService';
 import { accessControlService } from '../services/accessControlService';
+import { AddonCatalogItem, addonsService, onAddonsChange } from '../services/addonsService';
 import { upcomingHolidays } from '../lib/indiaLocale';
 
 interface SidebarProps {
@@ -79,6 +86,42 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [activeTaskCount, setActiveTaskCount] = useState<number>(0);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState<number>(0);
   const [pendingUserCount, setPendingUserCount] = useState<number>(0);
+  const [activeAddons, setActiveAddons] = useState<AddonCatalogItem[]>([]);
+
+  useEffect(() => {
+    if (!user?.id) {
+      setActiveAddons([]);
+      return;
+    }
+    let cancelled = false;
+    const loadAddons = () => {
+      addonsService.getCatalog().then((list) => {
+        if (!cancelled) setActiveAddons(list.filter((a) => a.runtime_access && a.nav_label && a.route_paths?.[0]));
+      }).catch(() => {
+        if (!cancelled) setActiveAddons([]);
+      });
+    };
+    loadAddons();
+    const unsub = onAddonsChange(loadAddons);
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [user?.id]);
+
+  const addonNavIcon = (iconKey: string): React.ComponentType<{ size?: number; color?: string }> => {
+    const map: Record<string, React.ComponentType<{ size?: number; color?: string }>> = {
+      workflow: Workflow,
+      'calendar-clock': CalendarClock,
+      'heart-pulse': HeartPulse,
+      'graduation-cap': GraduationCap,
+      'line-chart': LineChart,
+      'message-square-text': MessageSquareText,
+      building: Building2,
+      'user-plus': Users,
+    };
+    return map[iconKey] || Blocks;
+  };
 
   const fetchBadgeCounts = async () => {
     if (!user?.id) return;
@@ -181,6 +224,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
     ...(accessControlService.canAccessRoute(user, 'partnerships')
       ? [{ label: 'Partnerships', icon: Handshake, path: '/partnerships' }]
       : []),
+    ...activeAddons.map((a) => ({
+      label: a.nav_label || a.name,
+      icon: addonNavIcon(a.icon),
+      path: a.route_paths[0],
+    })),
   ];
 
   const systemNav: NavItemDef[] = [
