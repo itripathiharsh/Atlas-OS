@@ -40,38 +40,45 @@ function buildToolDefinitions(role: string) {
     function: { name, description, parameters: required ? { type: 'object', properties, required } : { type: 'object', properties } },
   });
   const tools: Array<Record<string, unknown>> = [
-    fn('get_workspace_briefing', 'Role-scoped overview: approvals, leave today/next 14d, holidays, my requests, HR tickets & org health. Use for "what is going on?" / briefings.'),
+    fn('get_workspace_briefing', 'Overview: projects, tasks, announcements, meetings, approvals, leaves, holidays, HR & org health.'),
+    fn('get_projects_overview', 'Active/all projects, progress, owners & milestones.', { query: { type: 'string' }, status: { type: 'string' } }),
+    fn('get_tasks_overview', 'Tasks & due dates.', { scope: { type: 'string', enum: ['mine', 'team', 'all'] }, status: { type: 'string', enum: ['open', 'todo', 'in_progress', 'blocked', 'review', 'completed'] }, project_query: { type: 'string' } }),
+    fn('get_workspace_updates', 'Announcements, meetings, decisions, calendar & partners.', { kind: { type: 'string', enum: ['all', 'announcements', 'meetings', 'decisions', 'calendar', 'partners'] } }),
+    fn('get_org_directory', 'People, departments, teams, branches & shifts (non-sensitive).', { query: { type: 'string' }, section: { type: 'string', enum: ['all', 'people', 'departments', 'teams', 'branches', 'shifts'] } }),
     fn('get_my_leave_balances', 'My leave balances.'),
     fn('get_my_attendance', 'My attendance (YYYY-MM).', { month: { type: 'string' } }),
     fn('get_upcoming_holidays', 'Upcoming holidays.'),
-    fn('get_my_payslips', 'My validated Atlas Core payslips (never recompute tax/PF).', { limit: { type: 'number' } }),
-    fn('get_my_requests_status', 'My leave/expense/HR request statuses.'),
+    fn('get_my_payslips', 'My validated payslips.', { limit: { type: 'number' } }),
+    fn('get_my_requests_status', 'My leave/expense/HR statuses.'),
     fn('get_my_documents', 'My HR documents.'),
-    fn('search_company_documents', 'Search policies & Knowledge Hub SOPs.', { query: { type: 'string' } }, ['query']),
-    fn('prepare_leave_request', 'Draft leave card (needs confirmation).', { leave_type: { type: 'string', enum: ['annual', 'casual', 'sick', 'unpaid'] }, start_date: { type: 'string' }, end_date: { type: 'string' }, reason: { type: 'string' } }, ['leave_type', 'start_date', 'end_date', 'reason']),
-    fn('prepare_expense_claim', 'Draft expense card (needs confirmation).', { title: { type: 'string' }, category: { type: 'string' }, amount: { type: 'number' }, expense_date: { type: 'string' } }, ['title', 'category', 'amount']),
+    fn('search_company_documents', 'Search policies & SOPs.', { query: { type: 'string' } }, ['query']),
+    fn('prepare_leave_request', 'Draft leave card.', { leave_type: { type: 'string', enum: ['annual', 'casual', 'sick', 'unpaid'] }, start_date: { type: 'string' }, end_date: { type: 'string' }, reason: { type: 'string' } }, ['leave_type', 'start_date', 'end_date', 'reason']),
+    fn('prepare_expense_claim', 'Draft expense card.', { title: { type: 'string' }, category: { type: 'string' }, amount: { type: 'number' }, expense_date: { type: 'string' } }, ['title', 'category', 'amount']),
   ];
   if (isManagerRole(role)) {
     tools.push(
-      fn('get_team_attendance_summary', 'Team subtree attendance.', { month: { type: 'string' } }),
-      fn('get_team_absences_today', 'On leave today & next 14 days (org-wide for HR/CEO/Admin, team for Manager).'),
-      fn('get_my_pending_approvals', 'Pending leave/expense/workflow approvals.')
+      fn('get_team_attendance_summary', 'Team attendance.', { month: { type: 'string' } }),
+      fn('get_team_absences_today', 'Leaves today & next 14d.'),
+      fn('get_my_pending_approvals', 'Pending approvals.')
     );
+  }
+  if (isHrRole(role) || role === 'ceo') {
+    tools.push(fn('get_payroll_runs_summary', 'Aggregate payroll run totals.'));
   }
   if (isHrRole(role)) {
     tools.push(
-      fn('search_employees_hr', 'Search employees (non-sensitive).', { query: { type: 'string' } }),
+      fn('search_employees_hr', 'HR employee search.', { query: { type: 'string' } }),
       fn('get_recent_joiners', 'Recent joiners (30d).'),
-      fn('get_incomplete_employee_records', 'Employees missing dept/branch/manager/date.'),
-      fn('get_hr_requests_summary', 'Open HR helpdesk tickets.'),
-      fn('get_expense_summary', 'Expense claims summary.'),
-      fn('draft_hr_communication', 'Editable HR draft (never sends).', { kind: { type: 'string', enum: ['onboarding_email', 'announcement', 'warning_letter'] }, subject: { type: 'string' }, body: { type: 'string' } }, ['kind', 'subject', 'body'])
+      fn('get_incomplete_employee_records', 'Incomplete employee profiles.'),
+      fn('get_hr_requests_summary', 'HR helpdesk tickets.'),
+      fn('get_expense_summary', 'Expense summary.'),
+      fn('draft_hr_communication', 'Editable HR draft.', { kind: { type: 'string', enum: ['onboarding_email', 'announcement', 'warning_letter'] }, subject: { type: 'string' }, body: { type: 'string' } }, ['kind', 'subject', 'body'])
     );
   }
   if (isAdminRole(role)) {
     tools.push(
-      fn('get_org_configuration_health', 'Read-only org setup counts.'),
-      fn('get_recent_audit_summary', 'Recent immutable audit events.')
+      fn('get_org_configuration_health', 'Org setup counts.'),
+      fn('get_recent_audit_summary', 'Recent audit events.')
     );
   }
   return tools;
@@ -130,6 +137,9 @@ async function executeTool(
   if (['get_team_attendance_summary', 'get_team_absences_today', 'get_my_pending_approvals'].includes(name) && !isManagerRole(role)) {
     return { error: 'Forbidden: manager role required.' };
   }
+  if (name === 'get_payroll_runs_summary' && !(isHrRole(role) || role === 'ceo')) {
+    return { error: 'Forbidden: HR, CEO, or admin role required.' };
+  }
   if (['search_employees_hr', 'get_recent_joiners', 'get_incomplete_employee_records', 'get_hr_requests_summary', 'get_expense_summary', 'draft_hr_communication'].includes(name) && !isHrRole(role)) {
     return { error: 'Forbidden: HR role required.' };
   }
@@ -142,6 +152,24 @@ async function executeTool(
   switch (name) {
     case 'get_workspace_briefing': {
       const briefing: Record<string, unknown> = { date: today, role };
+      emitStatus?.({ phase: 'tool_start', tool: 'get_projects_overview', message: 'Scanning active projects & tasks…' });
+      sources.push({ kind: 'live_data', label: 'Projects & tasks' });
+      const [projs, openTasks, anns, mtgs] = await Promise.all([
+        supabase.from('projects').select('name, category, status, progress, deadline, owner:profiles!owner_id(name)').neq('status', 'completed').order('deadline').limit(5),
+        supabase.from('tasks').select('title, priority, status, due_date, project:projects(name), assignee:profiles!assignee_id(name)').neq('status', 'completed').order('due_date').limit(5),
+        supabase.from('announcements').select('title, category, priority').order('created_at', { ascending: false }).limit(3),
+        supabase.from('meetings').select('title, date, time, status').gte('date', today).order('date').limit(3),
+      ]);
+      briefing.active_projects = (projs.data ?? []).map((p: any) => ({ name: p.name, category: p.category, status: p.status, progress: p.progress, deadline: p.deadline, owner: p.owner?.name }));
+      briefing.open_tasks = (openTasks.data ?? []).map((t: any) => ({ title: t.title, priority: t.priority, status: t.status, due_date: String(t.due_date || '').slice(0, 10), project: t.project?.name, assignee: t.assignee?.name }));
+      emitStatus?.({ phase: 'tool_done', tool: 'get_projects_overview', message: 'Scanning active projects & tasks' });
+
+      emitStatus?.({ phase: 'tool_start', tool: 'get_workspace_updates', message: 'Checking announcements & meetings…' });
+      sources.push({ kind: 'live_data', label: 'Announcements & meetings' });
+      briefing.recent_announcements = anns.data ?? [];
+      briefing.upcoming_meetings = mtgs.data ?? [];
+      emitStatus?.({ phase: 'tool_done', tool: 'get_workspace_updates', message: 'Checking announcements & meetings' });
+
       emitStatus?.({ phase: 'tool_start', tool: 'get_upcoming_holidays', message: 'Checking upcoming holidays…' });
       sources.push({ kind: 'live_data', label: 'Holiday calendar' });
       const [hols, myLeaves, myExps] = await Promise.all([
@@ -225,6 +253,140 @@ async function executeTool(
         emitStatus?.({ phase: 'tool_done', tool: 'get_org_configuration_health', message: 'Auditing org configuration health' });
       }
       return briefing;
+    }
+    case 'get_projects_overview': {
+      sources.push({ kind: 'live_data', label: 'Projects & milestones' });
+      const q = String(args.query ?? '').trim().toLowerCase();
+      const st = String(args.status ?? '').trim().toLowerCase();
+      const { data, error } = await supabase
+        .from('projects')
+        .select('id, name, category, description, status, progress, deadline, owner:profiles!owner_id(name)')
+        .order('deadline')
+        .limit(25);
+      if (error) return { error: error.message };
+      const filtered = (data ?? []).filter((p: any) => (!q || `${p.name} ${p.category} ${p.description} ${p.owner?.name}`.toLowerCase().includes(q)) && (!st || String(p.status).toLowerCase() === st));
+      const ids = filtered.slice(0, 10).map((p: any) => p.id);
+      const { data: ms } = ids.length
+        ? await supabase.from('project_milestones').select('project_id, title, date, status').in('project_id', ids).order('date').limit(20)
+        : { data: [] as any[] };
+      return {
+        total_active: filtered.filter((p: any) => p.status !== 'completed').length,
+        projects: filtered.slice(0, 10).map((p: any) => ({
+          name: p.name,
+          category: p.category,
+          status: p.status,
+          progress: p.progress,
+          deadline: p.deadline,
+          owner: p.owner?.name,
+          description: String(p.description || '').slice(0, 160),
+          milestones: (ms ?? []).filter((m: any) => m.project_id === p.id).map((m: any) => ({ title: m.title, date: m.date, status: m.status })),
+        })),
+      };
+    }
+    case 'get_tasks_overview': {
+      const scope = String(args.scope ?? 'all');
+      if (scope === 'team' && !isManagerRole(role)) return { error: 'Forbidden: manager role required.' };
+      sources.push({ kind: 'live_data', label: 'Tasks queue' });
+      const st = String(args.status ?? '').trim().toLowerCase();
+      const pq = String(args.project_query ?? '').trim().toLowerCase();
+      const mineOnly = scope === 'mine' || (!isManagerRole(role) && scope === 'all');
+      let query = supabase
+        .from('tasks')
+        .select('title, priority, status, due_date, assignee_id, project:projects(name), assignee:profiles!assignee_id(name)')
+        .order('due_date')
+        .limit(40);
+      if (mineOnly) query = query.eq('assignee_id', userId);
+      const { data, error } = await query;
+      if (error) return { error: error.message };
+      const rows = (data ?? []).filter((t: any) => {
+        const rowSt = String(t.status).toLowerCase();
+        if (st === 'open' || st === 'pending' || st === 'active') {
+          if (rowSt === 'completed') return false;
+        } else if (st && rowSt !== st) {
+          return false;
+        }
+        if (pq && !String(t.project?.name || '').toLowerCase().includes(pq)) return false;
+        return true;
+      });
+      return {
+        scope: mineOnly ? 'mine' : scope,
+        count: rows.length,
+        tasks: rows.slice(0, 15).map((t: any) => ({
+          title: t.title,
+          priority: t.priority,
+          status: t.status,
+          due_date: String(t.due_date || '').slice(0, 10),
+          project: t.project?.name,
+          assignee: t.assignee?.name,
+        })),
+      };
+    }
+    case 'get_workspace_updates': {
+      const kind = String(args.kind ?? 'all');
+      const out: Record<string, unknown> = {};
+      if (kind === 'all' || kind === 'announcements') {
+        sources.push({ kind: 'live_data', label: 'Announcements' });
+        const { data } = await supabase.from('announcements').select('title, category, priority, content, created_at').order('created_at', { ascending: false }).limit(6);
+        out.announcements = (data ?? []).map((a: any) => ({ title: a.title, category: a.category, priority: a.priority, summary: String(a.content || '').slice(0, 180), posted_on: String(a.created_at || '').slice(0, 10) }));
+      }
+      if (kind === 'all' || kind === 'meetings') {
+        sources.push({ kind: 'live_data', label: 'Meetings' });
+        const { data } = await supabase.from('meetings').select('title, date, time, duration, status, summary').order('date', { ascending: false }).limit(8);
+        out.meetings = (data ?? []).map((m: any) => ({ ...m, summary: String(m.summary || '').slice(0, 140) }));
+      }
+      if (kind === 'all' || kind === 'decisions') {
+        sources.push({ kind: 'live_data', label: 'Decisions log' });
+        const { data } = await supabase.from('decisions').select('code, title, status, impact').order('created_at', { ascending: false }).limit(6);
+        out.decisions = (data ?? []).map((d: any) => ({ ...d, impact: String(d.impact || '').slice(0, 140) }));
+      }
+      if (kind === 'all' || kind === 'calendar') {
+        sources.push({ kind: 'live_data', label: 'Calendar events' });
+        const { data } = await supabase.from('calendar_events').select('title, event_type, start_date, end_date').order('start_date').limit(8);
+        out.calendar_events = data ?? [];
+      }
+      if ((kind === 'all' || kind === 'partners') && isManagerRole(role)) {
+        sources.push({ kind: 'live_data', label: 'Partners pipeline' });
+        const { data } = await supabase.from('partners').select('name, tier, stage, next_action, next_action_date').order('updated_at', { ascending: false }).limit(8);
+        out.partners = data ?? [];
+      }
+      return out;
+    }
+    case 'get_org_directory': {
+      sources.push({ kind: 'live_data', label: 'Organisation directory' });
+      const q = String(args.query ?? '').trim().toLowerCase();
+      const section = String(args.section ?? 'all');
+      const out: Record<string, unknown> = {};
+      if (section === 'all' || section === 'people') {
+        const cols = isHrRole(role)
+          ? 'name, title, role, email, location, status, department:departments!department_id(name)'
+          : 'name, title, role, location, status, department:departments!department_id(name)';
+        const { data } = await supabase.from('profiles').select(cols).eq('account_status', 'active').order('name').limit(30);
+        out.people = (data ?? [])
+          .map((r: any) => ({ ...r, department: r.department?.name }))
+          .filter((r: any) => !q || `${r.name} ${r.title} ${r.role} ${r.department} ${r.location}`.toLowerCase().includes(q));
+      }
+      if (section === 'all' || section === 'departments') {
+        const { data } = await supabase.from('departments').select('name, description').order('name').limit(20);
+        out.departments = data ?? [];
+      }
+      if (section === 'all' || section === 'teams') {
+        const { data } = await supabase.from('teams').select('name, department:departments!department_id(name)').order('name').limit(20);
+        out.teams = (data ?? []).map((t: any) => ({ name: t.name, department: t.department?.name }));
+      }
+      if (section === 'all' || section === 'branches') {
+        const { data } = await supabase.from('branches').select('name, code, city, state, timezone').eq('active', true).order('name').limit(20);
+        out.branches = data ?? [];
+      }
+      if (section === 'all' || section === 'shifts') {
+        const { data } = await supabase.from('shifts').select('name, code, shift_type, start_time, end_time').eq('active', true).limit(10);
+        out.shifts = data ?? [];
+      }
+      return out;
+    }
+    case 'get_payroll_runs_summary': {
+      sources.push({ kind: 'live_data', label: 'Payroll runs summary' });
+      const { data, error } = await supabase.from('payroll_runs').select('period, pay_date, status, employees_count, gross_total, tax_total, net_total').order('pay_date', { ascending: false }).limit(12);
+      return error ? { error: error.message } : { runs: data ?? [], note: 'Aggregate cycle totals only (no individual employee salaries exposed).' };
     }
     case 'get_my_leave_balances': {
       sources.push({ kind: 'live_data', label: 'Leave balances' });

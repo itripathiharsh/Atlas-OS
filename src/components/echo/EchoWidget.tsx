@@ -45,6 +45,12 @@ interface TraceStep {
 const PHASE_VERBS: Record<string, string[]> = {
   thinking: ['Understanding your question…', 'Mapping workspace context…', 'Deciding which records to check…'],
   synthesising: ['Synthesising the findings…', 'Organising a clear summary…', 'Formatting tables & highlights…'],
+  get_workspace_briefing: ['Pulling live workspace briefing…', 'Combining projects, HR & approvals…'],
+  get_projects_overview: ['Scanning active projects & milestones…', 'Checking project progress & owners…'],
+  get_tasks_overview: ['Loading tasks & deadlines…', 'Checking priorities & assignees…'],
+  get_workspace_updates: ['Checking announcements & meetings…', 'Reviewing decisions & events…'],
+  get_org_directory: ['Browsing directory, departments & teams…', 'Checking branches & shifts…'],
+  get_payroll_runs_summary: ['Reviewing payroll run summaries…', 'Reading validated cycle totals…'],
   get_my_leave_balances: ['Tallying leave balances…', 'Counting available & pending days…'],
   get_my_attendance: ['Pulling punch logs…', 'Reviewing shift hours & late marks…'],
   get_my_payslips: ['Reading validated payslips…', 'Comparing salary & LOP snapshots…'],
@@ -69,27 +75,30 @@ const PHASE_VERBS: Record<string, string[]> = {
 function getSuggestedPrompts(role: string, currentPath: string): string[] {
   if (role === 'super_admin' || role === 'admin') {
     return [
+      'Which projects are currently active?',
       'What is going on across our organisation?',
-      'Who is on leave or coming up soon?',
-      'Check our organisation configuration health',
-      'Which employee records are incomplete?',
+      'Show upcoming meetings & announcements',
+      'Summarise payroll runs & pending approvals',
     ];
   }
   if (role === 'hr') {
     return [
       'What is going on in HR right now?',
-      'Show employees who joined this month',
+      'Which projects are currently active?',
       'Which employee records are incomplete?',
       'Draft an onboarding email',
     ];
   }
   if (role === 'manager' || role === 'ceo') {
     return [
+      'Which projects are currently active?',
       'Who is on leave?',
-      'Show my pending approvals',
-      'Summarise my team attendance this month',
-      'What is going on today?',
+      'Show my team tasks & pending approvals',
+      'Show upcoming meetings & decisions',
     ];
+  }
+  if (currentPath.startsWith('/projects') || currentPath.startsWith('/tasks')) {
+    return ['Which projects are currently active?', 'Show my open tasks', 'What meetings are coming up?'];
   }
   if (currentPath.startsWith('/payroll')) {
     return ['Why was my salary lower this month?', 'Explain my latest payslip', 'How many leaves do I have left?'];
@@ -98,10 +107,10 @@ function getSuggestedPrompts(role: string, currentPath: string): string[] {
     return ['How many leaves do I have left?', 'Show my attendance for November', 'Apply for leave tomorrow', 'What is the policy for sick leave?'];
   }
   return [
+    'Which projects are currently active?',
     'How many leaves do I have left?',
-    'Why was my salary lower this month?',
+    'Show my open tasks & meetings',
     'What is the policy for sick leave?',
-    'What happened to my expense request?',
   ];
 }
 

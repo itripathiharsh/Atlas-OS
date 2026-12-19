@@ -61,7 +61,13 @@ describe('Atlas Echo Add-on — Integration, Security & Entitlement Wiring', () 
     expect(widget).toContain('PHASE_VERBS');
     expect(md).not.toContain('dangerouslySetInnerHTML');
     expect(fn).toContain('get_workspace_briefing');
+    expect(fn).toContain('get_projects_overview');
+    expect(fn).toContain('get_tasks_overview');
+    expect(fn).toContain('get_workspace_updates');
+    expect(fn).toContain('get_org_directory');
+    expect(fn).toContain('get_payroll_runs_summary');
     expect(fn).toContain('callGroqWithRetry');
     expect(fn).not.toContain('Reached lookup limit');
+    expect(md).toContain('<br');
   });
 });

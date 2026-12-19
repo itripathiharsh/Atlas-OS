@@ -258,7 +258,123 @@ async function initDb() {
     console.log('[Atlas Local DB] Seeding organisations, RBAC users, HR data & policies...');
     await seedDemoData();
   }
+  await seedWorkspaceSamples();
   console.log(`[Atlas Local DB] Ready (migrations applied this boot: ${newlyApplied}, total tracked: ${files.length}).`);
+}
+
+// Idempotent sample workspace seed (Projects, Milestones, Tasks, Meetings, Announcements, Decisions, Partners)
+async function seedWorkspaceSamples() {
+  await withServiceTx(async () => {
+    const adminId = '10000000-0000-4000-8000-000000000001';
+    const ceoId = '10000000-0000-4000-8000-000000000002';
+    const hrId = '10000000-0000-4000-8000-000000000003';
+    const mgrId = '10000000-0000-4000-8000-000000000004';
+    const empId = '10000000-0000-4000-8000-000000000005';
+
+    const existing = (await db.query(`SELECT count(*)::int AS c FROM public.projects WHERE organisation_id = $1::uuid`, [ORG_A])).rows[0].c;
+    let p1;
+    let p2;
+    if (existing === 0) {
+      console.log('[Atlas Local DB] Seeding Org A sample projects, tasks, meetings, announcements & decisions...');
+      p1 = (await db.query(
+        `INSERT INTO public.projects (organisation_id, name, category, description, status, progress, owner_id, deadline)
+         VALUES ($1::uuid, 'Atlas Core Enterprise Rollout', 'Platform', 'Multi-tenant HRMS rollout covering Bengaluru HQ and Mumbai Office with custom RBAC, workflows, and Echo AI.', 'on_track', 72, $2::uuid, '2027-01-31') RETURNING id`,
+        [ORG_A, mgrId]
+      )).rows[0].id;
+      p2 = (await db.query(
+        `INSERT INTO public.projects (organisation_id, name, category, description, status, progress, owner_id, deadline)
+         VALUES ($1::uuid, 'India Payroll Compliance FY26', 'Finance & HR', 'Validate FY26 New/Old tax regime rules, PF/ESI slabs, PT (KA & MH), and automated NEFT bank export.', 'at_risk', 58, $2::uuid, '2027-01-15') RETURNING id`,
+        [ORG_A, hrId]
+      )).rows[0].id;
+      const p3 = (await db.query(
+        `INSERT INTO public.projects (organisation_id, name, category, description, status, progress, owner_id, deadline)
+         VALUES ($1::uuid, 'Mobile ESS Companion App', 'Product', 'Self-service mobile experience for check-ins, leave approvals, payslip downloads, and expense capture.', 'on_track', 35, $2::uuid, '2027-03-15') RETURNING id`,
+        [ORG_A, empId]
+      )).rows[0].id;
+      await db.query(
+        `INSERT INTO public.projects (organisation_id, name, category, description, status, progress, owner_id, deadline)
+         VALUES ($1::uuid, 'ISO 27001 Readiness Baseline', 'Security', 'Completed baseline RLS audit, secret scanning, immutable audit logging, and DSAR workflows.', 'completed', 100, $2::uuid, '2026-12-10')`,
+        [ORG_A, adminId]
+      );
+
+      for (const [proj, uid, role] of [
+        [p1, adminId, 'sponsor'], [p1, mgrId, 'owner'], [p1, empId, 'contributor'],
+        [p2, hrId, 'owner'], [p2, ceoId, 'sponsor'],
+        [p3, empId, 'owner'], [p3, mgrId, 'reviewer'],
+      ]) {
+        await db.query(`INSERT INTO public.project_members (organisation_id, project_id, user_id, role) VALUES ($1::uuid, $2::uuid, $3::uuid, $4) ON CONFLICT DO NOTHING`, [ORG_A, proj, uid, role]);
+      }
+
+      await db.query(
+        `INSERT INTO public.project_milestones (organisation_id, project_id, title, date, status) VALUES
+         ($1::uuid, $2::uuid, 'Bengaluru Pilot Sign-off', '2026-12-28', 'upcoming'),
+         ($1::uuid, $2::uuid, 'Mumbai Office Migration', '2027-01-20', 'upcoming'),
+         ($1::uuid, $3::uuid, 'PT & TDS Rule Version Freeze', '2027-01-05', 'at_risk'),
+         ($1::uuid, $4::uuid, 'Design System & Auth Shell', '2027-01-12', 'in_progress')`,
+        [ORG_A, p1, p2, p3]
+      );
+
+      await db.query(
+        `INSERT INTO public.tasks (organisation_id, project_id, assignee_id, title, description, priority, status, due_date) VALUES
+         ($1::uuid, $2::uuid, $5::uuid, 'Finalize Mumbai branch holiday mapping', 'Import regional Maharashtra holidays before rollout.', 'high', 'in_progress', '2026-12-23T18:00:00Z'),
+         ($1::uuid, $2::uuid, $6::uuid, 'Audit custom role permissions matrix', 'Verify Finance Admin cannot edit payroll lock rules.', 'urgent', 'todo', '2026-12-22T18:00:00Z'),
+         ($1::uuid, $3::uuid, $7::uuid, 'Reconcile Dec 2026 PF/ESI test run', 'Compare calculated register with CA checklist.', 'urgent', 'blocked', '2026-12-24T18:00:00Z'),
+         ($1::uuid, $4::uuid, $5::uuid, 'Build biometric-ready mobile punch flow', 'Support WFH and office modes with optional GPS.', 'medium', 'in_progress', '2027-01-08T18:00:00Z'),
+         ($1::uuid, $2::uuid, $8::uuid, 'Review Q1 rollout budget & milestones', 'Approve hardware and SSO contingency.', 'high', 'review', '2026-12-26T18:00:00Z')`,
+        [ORG_A, p1, p2, p3, empId, adminId, hrId, ceoId]
+      );
+
+      const m1 = (await db.query(
+        `INSERT INTO public.meetings (organisation_id, project_id, lead_id, title, date, time, duration, status, summary, agenda)
+         VALUES ($1::uuid, $2::uuid, $3::uuid, 'Q4 Atlas Rollout Weekly Sync', '2026-12-21', '11:00 AM IST', '45 mins', 'upcoming', 'Review pilot readiness, approvals SLA, and Mumbai branch timeline.', ARRAY['Pilot metrics', 'Pending approvals', 'Echo AI feedback']) RETURNING id`,
+        [ORG_A, p1, mgrId]
+      )).rows[0].id;
+      await db.query(
+        `INSERT INTO public.meetings (organisation_id, project_id, lead_id, title, date, time, duration, status, summary, agenda)
+         VALUES ($1::uuid, $2::uuid, $3::uuid, 'FY26 Payroll Compliance Review', '2026-12-23', '03:00 PM IST', '60 mins', 'upcoming', 'Sign off on statutory thresholds and NEFT export format.', ARRAY['New vs Old regime', 'PT slabs', 'Bank CSV'])`,
+        [ORG_A, p2, hrId]
+      );
+      await db.query(
+        `INSERT INTO public.meeting_participants (organisation_id, meeting_id, user_id, rsvp) VALUES ($1::uuid, $2::uuid, $3::uuid, 'accepted'), ($1::uuid, $2::uuid, $4::uuid, 'accepted') ON CONFLICT DO NOTHING`,
+        [ORG_A, m1, adminId, empId]
+      );
+
+      await db.query(
+        `INSERT INTO public.decisions (organisation_id, code, meeting_id, project_id, author_id, title, context, impact, status, formalized_at)
+         VALUES ($1::uuid, 'DEC-01', $2::uuid, $3::uuid, $4::uuid, 'Enable Atlas Echo as Opt-In Add-on', 'Organisations can activate Atlas Echo manually in /add-ons with strict RBAC and zero unconfirmed writes.', 'Keeps Core lightweight while supporting AI workflows.', 'formalized', NOW())
+         ON CONFLICT (code) DO NOTHING`,
+        [ORG_A, m1, p1, ceoId]
+      );
+
+      await db.query(
+        `INSERT INTO public.announcements (organisation_id, author_id, title, content, category, priority, project_id) VALUES
+         ($1::uuid, $2::uuid, 'Atlas Echo AI Assistant Live for Pilot', 'Atlas Echo is active in our workspace for HR, leaves, payslips, policies, projects, tasks, and approvals.', 'Product', 'high', $3::uuid),
+         ($1::uuid, $4::uuid, 'Year-End Holiday & Leave Reminder', 'Christmas Day (25 Dec 2026) and New Year Day (01 Jan 2027) are national holidays. Submit pending leaves by 22 Dec.', 'HR', 'normal', NULL)`,
+        [ORG_A, adminId, p1, hrId]
+      );
+    } else {
+      p1 = (await db.query(`SELECT id FROM public.projects WHERE organisation_id = $1::uuid AND name = 'Atlas Core Enterprise Rollout' LIMIT 1`, [ORG_A])).rows[0]?.id;
+      p2 = (await db.query(`SELECT id FROM public.projects WHERE organisation_id = $1::uuid AND name = 'India Payroll Compliance FY26' LIMIT 1`, [ORG_A])).rows[0]?.id;
+    }
+
+    const calCount = (await db.query(`SELECT count(*)::int AS c FROM public.calendar_events WHERE organisation_id = $1::uuid`, [ORG_A])).rows[0].c;
+    if (calCount === 0 && p1) {
+      await db.query(
+        `INSERT INTO public.calendar_events (organisation_id, title, description, event_type, start_date, end_date, owner_id, project_id) VALUES
+         ($1::uuid, 'Atlas Core Pilot Demo Day', 'Live walkthrough for leadership & HR admins.', 'company', '2026-12-28', '2026-12-28', $2::uuid, $3::uuid)`,
+        [ORG_A, adminId, p1]
+      );
+    }
+
+    const partCount = (await db.query(`SELECT count(*)::int AS c FROM public.partners WHERE organisation_id = $1::uuid`, [ORG_A])).rows[0].c;
+    if (partCount === 0 && p2) {
+      await db.query(
+        `INSERT INTO public.partners (organisation_id, name, tier, stage, owner_id, scope, status_text, next_action, next_action_date, project_id) VALUES
+         ($1::uuid, 'RazorpayX Payroll Connect', 'Strategic Tier 1', 'Negotiation', $2::uuid, 'Automated bank payout rails & compliance sync', 'Sandbox API review in progress', 'Complete webhook security review', '2026-12-29', $3::uuid)`,
+        [ORG_A, ceoId, p2]
+      );
+    }
+  });
 }
 
 async function seedDemoData() {
@@ -878,38 +994,45 @@ function echoToolsForRole(role) {
     function: { name, description, parameters: required ? { type: 'object', properties, required } : { type: 'object', properties } },
   });
   const tools = [
-    fn('get_workspace_briefing', 'Role-scoped overview: approvals, leave today/next 14d, holidays, my requests, HR tickets & org health. Use for "what is going on?" / briefings.'),
+    fn('get_workspace_briefing', 'Overview: projects, tasks, announcements, meetings, approvals, leaves, holidays, HR & org health.'),
+    fn('get_projects_overview', 'Active/all projects, progress, owners & milestones.', { query: { type: 'string' }, status: { type: 'string' } }),
+    fn('get_tasks_overview', 'Tasks & due dates.', { scope: { type: 'string', enum: ['mine', 'team', 'all'] }, status: { type: 'string', enum: ['open', 'todo', 'in_progress', 'blocked', 'review', 'completed'] }, project_query: { type: 'string' } }),
+    fn('get_workspace_updates', 'Announcements, meetings, decisions, calendar & partners.', { kind: { type: 'string', enum: ['all', 'announcements', 'meetings', 'decisions', 'calendar', 'partners'] } }),
+    fn('get_org_directory', 'People, departments, teams, branches & shifts (non-sensitive).', { query: { type: 'string' }, section: { type: 'string', enum: ['all', 'people', 'departments', 'teams', 'branches', 'shifts'] } }),
     fn('get_my_leave_balances', 'My leave balances.'),
     fn('get_my_attendance', 'My attendance (YYYY-MM).', { month: { type: 'string' } }),
     fn('get_upcoming_holidays', 'Upcoming holidays.'),
-    fn('get_my_payslips', 'My validated Atlas Core payslips (never recompute tax/PF).', { limit: { type: 'number' } }),
-    fn('get_my_requests_status', 'My leave/expense/HR request statuses.'),
+    fn('get_my_payslips', 'My validated payslips.', { limit: { type: 'number' } }),
+    fn('get_my_requests_status', 'My leave/expense/HR statuses.'),
     fn('get_my_documents', 'My HR documents.'),
-    fn('search_company_documents', 'Search policies & Knowledge Hub SOPs.', { query: { type: 'string' } }, ['query']),
-    fn('prepare_leave_request', 'Draft leave card (needs confirmation).', { leave_type: { type: 'string', enum: ['annual', 'casual', 'sick', 'unpaid'] }, start_date: { type: 'string' }, end_date: { type: 'string' }, reason: { type: 'string' } }, ['leave_type', 'start_date', 'end_date', 'reason']),
-    fn('prepare_expense_claim', 'Draft expense card (needs confirmation).', { title: { type: 'string' }, category: { type: 'string' }, amount: { type: 'number' }, expense_date: { type: 'string' } }, ['title', 'category', 'amount']),
+    fn('search_company_documents', 'Search policies & SOPs.', { query: { type: 'string' } }, ['query']),
+    fn('prepare_leave_request', 'Draft leave card.', { leave_type: { type: 'string', enum: ['annual', 'casual', 'sick', 'unpaid'] }, start_date: { type: 'string' }, end_date: { type: 'string' }, reason: { type: 'string' } }, ['leave_type', 'start_date', 'end_date', 'reason']),
+    fn('prepare_expense_claim', 'Draft expense card.', { title: { type: 'string' }, category: { type: 'string' }, amount: { type: 'number' }, expense_date: { type: 'string' } }, ['title', 'category', 'amount']),
   ];
   if (isMgr(role)) {
     tools.push(
-      fn('get_team_attendance_summary', 'Team subtree attendance.', { month: { type: 'string' } }),
-      fn('get_team_absences_today', 'On leave today & next 14 days (org-wide for HR/CEO/Admin, team for Manager).'),
-      fn('get_my_pending_approvals', 'Pending leave & expense approvals.')
+      fn('get_team_attendance_summary', 'Team attendance.', { month: { type: 'string' } }),
+      fn('get_team_absences_today', 'Leaves today & next 14d.'),
+      fn('get_my_pending_approvals', 'Pending approvals.')
     );
+  }
+  if (isHr(role) || role === 'ceo') {
+    tools.push(fn('get_payroll_runs_summary', 'Aggregate payroll run totals.'));
   }
   if (isHr(role)) {
     tools.push(
-      fn('search_employees_hr', 'Search employees (non-sensitive).', { query: { type: 'string' } }),
+      fn('search_employees_hr', 'HR employee search.', { query: { type: 'string' } }),
       fn('get_recent_joiners', 'Recent joiners (30d).'),
-      fn('get_incomplete_employee_records', 'Employees missing dept/branch/manager/date.'),
-      fn('get_hr_requests_summary', 'Open HR helpdesk tickets.'),
-      fn('get_expense_summary', 'Expense claims summary.'),
-      fn('draft_hr_communication', 'Editable HR draft (never sends).', { kind: { type: 'string', enum: ['onboarding_email', 'announcement', 'warning_letter'] }, subject: { type: 'string' }, body: { type: 'string' } }, ['kind', 'subject', 'body'])
+      fn('get_incomplete_employee_records', 'Incomplete employee profiles.'),
+      fn('get_hr_requests_summary', 'HR helpdesk tickets.'),
+      fn('get_expense_summary', 'Expense summary.'),
+      fn('draft_hr_communication', 'Editable HR draft.', { kind: { type: 'string', enum: ['onboarding_email', 'announcement', 'warning_letter'] }, subject: { type: 'string' }, body: { type: 'string' } }, ['kind', 'subject', 'body'])
     );
   }
   if (isAdm(role)) {
     tools.push(
-      fn('get_org_configuration_health', 'Read-only org setup counts.'),
-      fn('get_recent_audit_summary', 'Recent immutable audit events.')
+      fn('get_org_configuration_health', 'Org setup counts.'),
+      fn('get_recent_audit_summary', 'Recent audit events.')
     );
   }
   return tools;
@@ -953,6 +1076,7 @@ async function callGroqWithRetry(payload, onRetryStatus) {
 
 async function runEchoTool(name, args, authCtx, role, sources, setPending, emitStatus) {
   if (['get_team_attendance_summary', 'get_team_absences_today', 'get_my_pending_approvals'].includes(name) && !isMgr(role)) return { error: 'Forbidden: manager role required.' };
+  if (name === 'get_payroll_runs_summary' && !(isHr(role) || role === 'ceo')) return { error: 'Forbidden: HR, CEO, or admin role required.' };
   if (['search_employees_hr', 'get_recent_joiners', 'get_incomplete_employee_records', 'get_hr_requests_summary', 'get_expense_summary', 'draft_hr_communication'].includes(name) && !isHr(role)) return { error: 'Forbidden: HR role required.' };
   if (['get_org_configuration_health', 'get_recent_audit_summary'].includes(name) && !isAdm(role)) return { error: 'Forbidden: administrator role required.' };
 
@@ -961,6 +1085,18 @@ async function runEchoTool(name, args, authCtx, role, sources, setPending, emitS
     switch (name) {
       case 'get_workspace_briefing': {
         const briefing = { date: today, role };
+        emitStatus?.({ phase: 'tool_start', tool: 'get_projects_overview', message: 'Scanning active projects & tasks…' });
+        sources.push({ kind: 'live_data', label: 'Projects & tasks' });
+        briefing.active_projects = (await db.query(`SELECT pr.name, pr.category, pr.status, pr.progress, pr.deadline, o.name AS owner FROM public.projects pr LEFT JOIN public.profiles o ON o.id = pr.owner_id WHERE pr.status <> 'completed' ORDER BY pr.deadline ASC LIMIT 5`)).rows;
+        briefing.open_tasks = (await db.query(`SELECT t.title, t.priority, t.status, to_char(t.due_date, 'YYYY-MM-DD') AS due_date, pr.name AS project, a.name AS assignee FROM public.tasks t LEFT JOIN public.projects pr ON pr.id = t.project_id LEFT JOIN public.profiles a ON a.id = t.assignee_id WHERE t.status <> 'completed' ORDER BY t.due_date ASC LIMIT 5`)).rows;
+        emitStatus?.({ phase: 'tool_done', tool: 'get_projects_overview', message: 'Scanning active projects & tasks' });
+
+        emitStatus?.({ phase: 'tool_start', tool: 'get_workspace_updates', message: 'Checking announcements & meetings…' });
+        sources.push({ kind: 'live_data', label: 'Announcements & meetings' });
+        briefing.recent_announcements = (await db.query(`SELECT title, category, priority FROM public.announcements ORDER BY created_at DESC LIMIT 3`)).rows;
+        briefing.upcoming_meetings = (await db.query(`SELECT title, date, time, status FROM public.meetings WHERE date >= CURRENT_DATE ORDER BY date ASC LIMIT 3`)).rows;
+        emitStatus?.({ phase: 'tool_done', tool: 'get_workspace_updates', message: 'Checking announcements & meetings' });
+
         emitStatus?.({ phase: 'tool_start', tool: 'get_upcoming_holidays', message: 'Checking upcoming holidays…' });
         sources.push({ kind: 'live_data', label: 'Holiday calendar' });
         briefing.upcoming_holidays = (await db.query(`SELECT name, holiday_date, holiday_type FROM public.holidays WHERE holiday_date >= CURRENT_DATE ORDER BY holiday_date LIMIT 5`)).rows;
@@ -1023,6 +1159,114 @@ async function runEchoTool(name, args, authCtx, role, sources, setPending, emitS
           emitStatus?.({ phase: 'tool_done', tool: 'get_org_configuration_health', message: 'Auditing org configuration health' });
         }
         return briefing;
+      }
+      case 'get_projects_overview': {
+        sources.push({ kind: 'live_data', label: 'Projects & milestones' });
+        const q = String(args.query || '').trim().toLowerCase();
+        const st = String(args.status || '').trim().toLowerCase();
+        const projects = (await db.query(
+          `SELECT pr.id, pr.name, pr.category, pr.description, pr.status, pr.progress, pr.deadline, o.name AS owner
+           FROM public.projects pr LEFT JOIN public.profiles o ON o.id = pr.owner_id
+           ORDER BY CASE WHEN pr.status = 'completed' THEN 1 ELSE 0 END, pr.deadline ASC LIMIT 25`
+        )).rows.filter((p) => (!q || `${p.name} ${p.category} ${p.description} ${p.owner}`.toLowerCase().includes(q)) && (!st || String(p.status).toLowerCase() === st));
+        const ids = projects.slice(0, 10).map((p) => p.id);
+        let milestones = [];
+        if (ids.length) {
+          const ph = ids.map((_, i) => `$${i + 1}::uuid`).join(',');
+          milestones = (await db.query(`SELECT project_id, title, date, status FROM public.project_milestones WHERE project_id IN (${ph}) ORDER BY date ASC LIMIT 20`, ids)).rows;
+        }
+        return {
+          total_active: projects.filter((p) => p.status !== 'completed').length,
+          projects: projects.slice(0, 10).map(({ id, ...rest }) => ({
+            ...rest,
+            description: String(rest.description || '').slice(0, 160),
+            milestones: milestones.filter((m) => m.project_id === id).map(({ project_id: _, ...m }) => m),
+          })),
+        };
+      }
+      case 'get_tasks_overview': {
+        const scope = String(args.scope || 'all');
+        if (scope === 'team' && !isMgr(role)) return { error: 'Forbidden: manager role required.' };
+        sources.push({ kind: 'live_data', label: 'Tasks queue' });
+        const st = String(args.status || '').trim().toLowerCase();
+        const pq = String(args.project_query || '').trim().toLowerCase();
+        const mineOnly = scope === 'mine' || (!isMgr(role) && scope === 'all');
+        const rows = (await db.query(
+          `SELECT t.title, t.priority, t.status, to_char(t.due_date, 'YYYY-MM-DD') AS due_date, pr.name AS project, a.name AS assignee, t.assignee_id
+           FROM public.tasks t
+           LEFT JOIN public.projects pr ON pr.id = t.project_id
+           LEFT JOIN public.profiles a ON a.id = t.assignee_id
+           ORDER BY t.due_date ASC LIMIT 40`
+        )).rows.filter((t) => {
+          if (mineOnly && t.assignee_id !== authCtx.sub) return false;
+          const rowSt = String(t.status).toLowerCase();
+          if (st === 'open' || st === 'pending' || st === 'active') {
+            if (rowSt === 'completed') return false;
+          } else if (st && rowSt !== st) {
+            return false;
+          }
+          if (pq && !String(t.project || '').toLowerCase().includes(pq)) return false;
+          return true;
+        });
+        return { scope: mineOnly ? 'mine' : scope, count: rows.length, tasks: rows.slice(0, 15).map(({ assignee_id: _, ...t }) => t) };
+      }
+      case 'get_workspace_updates': {
+        const kind = String(args.kind || 'all');
+        const out = {};
+        if (kind === 'all' || kind === 'announcements') {
+          sources.push({ kind: 'live_data', label: 'Announcements' });
+          out.announcements = (await db.query(`SELECT title, category, priority, LEFT(content, 180) AS summary, to_char(created_at, 'YYYY-MM-DD') AS posted_on FROM public.announcements ORDER BY created_at DESC LIMIT 6`)).rows;
+        }
+        if (kind === 'all' || kind === 'meetings') {
+          sources.push({ kind: 'live_data', label: 'Meetings' });
+          out.meetings = (await db.query(`SELECT title, date, time, duration, status, LEFT(COALESCE(summary, ''), 140) AS summary FROM public.meetings ORDER BY date DESC LIMIT 8`)).rows;
+        }
+        if (kind === 'all' || kind === 'decisions') {
+          sources.push({ kind: 'live_data', label: 'Decisions log' });
+          out.decisions = (await db.query(`SELECT code, title, status, LEFT(impact, 140) AS impact FROM public.decisions ORDER BY created_at DESC LIMIT 6`)).rows;
+        }
+        if (kind === 'all' || kind === 'calendar') {
+          sources.push({ kind: 'live_data', label: 'Calendar events' });
+          out.calendar_events = (await db.query(`SELECT title, event_type, start_date, end_date FROM public.calendar_events WHERE start_date >= CURRENT_DATE - 7 ORDER BY start_date ASC LIMIT 8`)).rows;
+        }
+        if ((kind === 'all' || kind === 'partners') && isMgr(role)) {
+          sources.push({ kind: 'live_data', label: 'Partners pipeline' });
+          out.partners = (await db.query(`SELECT name, tier, stage, next_action, next_action_date FROM public.partners ORDER BY updated_at DESC LIMIT 8`)).rows;
+        }
+        return out;
+      }
+      case 'get_org_directory': {
+        sources.push({ kind: 'live_data', label: 'Organisation directory' });
+        const q = String(args.query || '').trim().toLowerCase();
+        const section = String(args.section || 'all');
+        const out = {};
+        if (section === 'all' || section === 'people') {
+          const cols = isHr(role)
+            ? `p.name, p.title, p.role, p.email, p.location, p.status, d.name AS department`
+            : `p.name, p.title, p.role, p.location, p.status, d.name AS department`;
+          out.people = (await db.query(`SELECT ${cols} FROM public.profiles p LEFT JOIN public.departments d ON d.id = p.department_id WHERE p.account_status = 'active' ORDER BY p.name LIMIT 30`)).rows
+            .filter((r) => !q || `${r.name} ${r.title} ${r.role} ${r.department} ${r.location}`.toLowerCase().includes(q));
+        }
+        if (section === 'all' || section === 'departments') {
+          out.departments = (await db.query(`SELECT name, description FROM public.departments ORDER BY name LIMIT 20`)).rows;
+        }
+        if (section === 'all' || section === 'teams') {
+          out.teams = (await db.query(`SELECT t.name, d.name AS department FROM public.teams t LEFT JOIN public.departments d ON d.id = t.department_id ORDER BY t.name LIMIT 20`)).rows;
+        }
+        if (section === 'all' || section === 'branches') {
+          out.branches = (await db.query(`SELECT name, code, city, state, timezone FROM public.branches WHERE active = TRUE ORDER BY name LIMIT 20`)).rows;
+        }
+        if (section === 'all' || section === 'shifts') {
+          out.shifts = (await db.query(`SELECT name, code, shift_type, start_time, end_time FROM public.shifts WHERE active = TRUE LIMIT 10`)).rows;
+        }
+        return out;
+      }
+      case 'get_payroll_runs_summary': {
+        sources.push({ kind: 'live_data', label: 'Payroll runs summary' });
+        return {
+          runs: (await db.query(`SELECT period, pay_date, status, employees_count, gross_total, tax_total, net_total FROM public.payroll_runs ORDER BY pay_date DESC LIMIT 12`)).rows,
+          note: 'Authoritative Atlas Core payroll cycle totals (no individual employee salaries exposed).',
+        };
       }
       case 'get_my_leave_balances': {
         sources.push({ kind: 'live_data', label: 'Leave balances' });
@@ -1215,6 +1459,11 @@ async function handleEcho(req, res) {
   const toolLabel = (fn) => {
     const map = {
       get_workspace_briefing: 'Preparing your live briefing…',
+      get_projects_overview: 'Scanning active projects & milestones…',
+      get_tasks_overview: 'Checking tasks & deadlines…',
+      get_workspace_updates: 'Checking announcements, meetings & decisions…',
+      get_org_directory: 'Browsing directory, departments & shifts…',
+      get_payroll_runs_summary: 'Reading payroll cycle summaries…',
       get_my_leave_balances: 'Checking your leave balances…',
       get_my_attendance: 'Scanning your attendance logs…',
       get_upcoming_holidays: 'Checking upcoming holidays…',

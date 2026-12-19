@@ -11,8 +11,8 @@ interface EchoMarkdownProps {
  */
 function renderInline(text: string): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
-  // Matches **bold**, *italic*, `code`, ~~strike~~
-  const re = /(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|~~[^~]+~~)/g;
+  // Matches **bold**, *italic*, `code`, ~~strike~~, and safe <br> / <br/> tags from LLM tables
+  const re = /(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|~~[^~]+~~|<br\s*\/?>)/gi;
   let last = 0;
   let match: RegExpExecArray | null;
   let key = 0;
@@ -21,7 +21,9 @@ function renderInline(text: string): React.ReactNode[] {
       nodes.push(text.slice(last, match.index));
     }
     const token = match[0];
-    if (token.startsWith('**') && token.endsWith('**')) {
+    if (/^<br\s*\/?>$/i.test(token)) {
+      nodes.push(<br key={key++} />);
+    } else if (token.startsWith('**') && token.endsWith('**')) {
       nodes.push(<strong key={key++} style={{ fontWeight: 650, color: 'var(--text-primary)' }}>{token.slice(2, -2)}</strong>);
     } else if (token.startsWith('*') && token.endsWith('*')) {
       nodes.push(<em key={key++} style={{ fontStyle: 'italic', opacity: 0.9 }}>{token.slice(1, -1)}</em>);
