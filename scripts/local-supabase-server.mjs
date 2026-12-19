@@ -447,7 +447,11 @@ function setCors(req, res) {
   const origin = req.headers.origin || '*';
   res.setHeader('Access-Control-Allow-Origin', origin);
   res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Headers', 'authorization, x-client-info, apikey, content-type, prefer, range, accept-profile, content-profile, accept');
+  const reqHdrs = req.headers['access-control-request-headers'];
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    reqHdrs || 'authorization, x-client-info, x-supabase-api-version, apikey, content-type, prefer, range, accept-profile, content-profile, accept, x-upsert, cache-control'
+  );
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS');
   res.setHeader('Access-Control-Expose-Headers', 'content-range, x-total-count');
 }
