@@ -16,15 +16,21 @@ import {
   Copy,
   ChevronDown,
   ChevronRight,
+  ThumbsUp,
+  ThumbsDown,
+  SlidersHorizontal,
+  Download,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import {
   echoService,
   EchoConversation,
+  EchoFeedbackRow,
   EchoMessage,
   EchoPendingAction,
   EchoSource,
   EchoStatusEvent,
+  EchoUserPreferences,
 } from '../../services/echoService';
 import { EchoMarkdown } from './EchoMarkdown';
 
@@ -56,7 +62,9 @@ const PHASE_VERBS: Record<string, string[]> = {
   get_my_payslips: ['Reading validated payslips…', 'Comparing salary & LOP snapshots…'],
   get_my_requests_status: ['Checking your active requests…', 'Scanning workflow statuses…'],
   get_my_documents: ['Browsing your HR documents…', 'Checking signature statuses…'],
-  search_company_documents: ['Flipping through company policies…', 'Extracting relevant clauses…'],
+  search_company_documents: ['Running ranked policy search…', 'Matching handbook & SOP chunks…'],
+  prepare_task_creation: ['Preparing task creation card…'],
+  generate_hr_report_csv: ['Compiling live CSV report…'],
   get_team_absences_today: ['Checking the leave calendar…', 'Looking up today’s absences…'],
   get_team_attendance_summary: ['Aggregating team attendance…', 'Reviewing reporting-line punches…'],
   get_my_pending_approvals: ['Checking your approvals queue…', 'Gathering pending decisions…'],
@@ -182,9 +190,21 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
   const { user } = useAuth();
   const [expanded, setExpanded] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [showPrefs, setShowPrefs] = useState(false);
+  const [prefs, setPrefs] = useState<EchoUserPreferences>({
+    response_style: 'balanced',
+    preferred_format: 'auto',
+    remember_context: true,
+    notes: '',
+  });
+  const [prefsSaving, setPrefsSaving] = useState(false);
+  const [prefsNotice, setPrefsNotice] = useState<string | null>(null);
   const [conversations, setConversations] = useState<EchoConversation[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
   const [messages, setMessages] = useState<EchoMessage[]>([]);
+  const [feedbackMap, setFeedbackMap] = useState<Record<string, EchoFeedbackRow>>({});
+  const [commentTargetId, setCommentTargetId] = useState<string | null>(null);
+  const [commentDraft, setCommentDraft] = useState('');
   const [tracesByMsgId, setTracesByMsgId] = useState<Record<string, TraceStep[]>>({});
   const [openTraceIds, setOpenTraceIds] = useState<Record<string, boolean>>({});
   const [input, setInput] = useState('');
@@ -197,6 +217,10 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
   const streamStartRef = useRef<number>(0);
 
   const prompts = useMemo(() => getSuggestedPrompts(user?.role || 'employee', currentPath), [user?.role, currentPath]);
+  const entityContext = useMemo(() => {
+    const title = typeof document !== 'undefined' ? document.title.replace(/\s*·\s*Atlas.*$/i, '').trim() : '';
+    return title ? `${title} (${currentPath})` : currentPath;
+  }, [currentPath]);
 
   const loadConversations = async () => {
     try {
@@ -207,8 +231,13 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
   };
 
   useEffect(() => {
-    if (isOpen) void loadConversations();
-  }, [isOpen]);
+    if (isOpen) {
+      void loadConversations();
+      if (user?.id) {
+        void echoService.getUserPreferences(user.id).then(setPrefs).catch(() => {});
+      }
+    }
+  }, [isOpen, user?.id]);
 
   useEffect(() => {
     if (!streaming) return;
@@ -225,9 +254,15 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
   const openConversation = async (convId: string) => {
     setActiveConvId(convId);
     setShowHistory(false);
+    setShowPrefs(false);
     setError(null);
     try {
-      setMessages(await echoService.getMessages(convId));
+      const [msgs, fb] = await Promise.all([
+        echoService.getMessages(convId),
+        echoService.getFeedbackForConversation(convId),
+      ]);
+      setMessages(msgs);
+      setFeedbackMap(fb);
     } catch (e: any) {
       setError(e?.message || 'Could not load conversation history.');
     }
@@ -236,8 +271,54 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
   const startNewConversation = () => {
     setActiveConvId(null);
     setMessages([]);
+    setFeedbackMap({});
+    setCommentTargetId(null);
     setError(null);
     setShowHistory(false);
+    setShowPrefs(false);
+  };
+
+  const deleteSingleConversation = async (e: React.MouseEvent, convId: string) => {
+    e.stopPropagation();
+    try {
+      await echoService.deleteConversation(convId);
+      setConversations((prev) => prev.filter((c) => c.id !== convId));
+      if (activeConvId === convId) startNewConversation();
+    } catch (err: any) {
+      setError(err?.message || 'Could not delete conversation.');
+    }
+  };
+
+  const savePrefs = async () => {
+    if (!user?.id) return;
+    setPrefsSaving(true);
+    setPrefsNotice(null);
+    try {
+      const saved = await echoService.saveUserPreferences(user.id, prefs);
+      setPrefs(saved);
+      setPrefsNotice('Saved privately to your profile.');
+      window.setTimeout(() => setPrefsNotice(null), 2500);
+    } catch (err: any) {
+      setError(err?.message || 'Could not save preferences.');
+    } finally {
+      setPrefsSaving(false);
+    }
+  };
+
+  const rateMessage = async (msg: EchoMessage, rating: -1 | 1, comment?: string) => {
+    if (!user?.id || !activeConvId || msg.id.startsWith('tmp-')) return;
+    setFeedbackMap((prev) => ({ ...prev, [msg.id]: { message_id: msg.id, rating, comment: comment ?? prev[msg.id]?.comment ?? null } }));
+    try {
+      await echoService.submitFeedback({ userId: user.id, conversationId: activeConvId, messageId: msg.id, rating, comment });
+      if (rating === -1 && comment === undefined) {
+        setCommentTargetId(msg.id);
+        setCommentDraft(feedbackMap[msg.id]?.comment || '');
+      } else {
+        setCommentTargetId(null);
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Could not save feedback.');
+    }
   };
 
   const clearMyHistory = async () => {
@@ -321,6 +402,7 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
       await echoService.streamChat({
         conversationId: convId,
         contextRoute: currentPath,
+        entityContext,
         messages: historyForApi,
         onStatus: (ev: EchoStatusEvent) => {
           if (ev.phase === 'tool_start' && ev.tool) {
@@ -387,6 +469,7 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
     try {
       const outcome = await echoService.confirmPendingAction(msg.pending_action, user.id);
       await echoService.updateMessageActionStatus(msg.id, 'confirmed');
+      void echoService.logUsageEvent(user.id, 'action_confirmed', activeConvId, msg.pending_action.type);
       setMessages((prev) =>
         prev.map((m) => (m.id === msg.id ? { ...m, action_status: 'confirmed', content: `${m.content}\n\n**Confirmed:** ${outcome}` } : m))
       );
@@ -402,6 +485,7 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
     setActionBusyId(msg.id);
     try {
       await echoService.updateMessageActionStatus(msg.id, 'cancelled');
+      if (user?.id) void echoService.logUsageEvent(user.id, 'action_cancelled', activeConvId, msg.pending_action?.type);
       setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, action_status: 'cancelled' } : m)));
     } finally {
       setActionBusyId(null);
@@ -511,7 +595,10 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
               </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-              <button type="button" className="icon-btn" style={{ color: '#fff' }} title="Conversations" aria-label="Toggle conversations" onClick={() => setShowHistory((v) => !v)}>
+              <button type="button" className="icon-btn" style={{ color: '#fff' }} title="Memory & preferences" aria-label="Memory and preferences" onClick={() => { setShowPrefs((v) => !v); setShowHistory(false); }}>
+                <SlidersHorizontal size={14} />
+              </button>
+              <button type="button" className="icon-btn" style={{ color: '#fff' }} title="Conversations" aria-label="Toggle conversations" onClick={() => { setShowHistory((v) => !v); setShowPrefs(false); }}>
                 <MessageSquare size={15} />
               </button>
               <button type="button" className="icon-btn" style={{ color: '#fff' }} title="New conversation" aria-label="New conversation" onClick={startNewConversation}>
@@ -526,15 +613,18 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
             </div>
           </header>
 
-          <div style={{ flex: 1, display: 'flex', minHeight: 0, overflow: 'hidden' }}>
+          <div style={{ flex: 1, display: 'flex', minHeight: 0, overflow: 'hidden', position: 'relative' }}>
             {showHistory && (
               <aside
                 style={{
-                  width: 210,
+                  width: expanded ? 220 : '100%',
+                  position: expanded ? 'relative' : 'absolute',
+                  inset: expanded ? undefined : 0,
+                  zIndex: expanded ? undefined : 5,
                   flexShrink: 0,
-                  borderRight: '1px solid var(--border-subtle)',
-                  background: 'var(--surface-subtle)',
-                  padding: 10,
+                  borderRight: expanded ? '1px solid var(--border-subtle)' : 'none',
+                  background: 'var(--surface-card)',
+                  padding: 12,
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 6,
@@ -543,36 +633,135 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                   <span style={{ fontSize: '0.7rem', fontWeight: 700, letterSpacing: '0.04em', color: 'var(--text-muted)' }}>MY CHATS</span>
-                  <button type="button" className="icon-btn" aria-label="Clear all Echo history" title="Clear all" onClick={clearMyHistory}>
-                    <Trash2 size={12} />
-                  </button>
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    <button type="button" className="icon-btn" aria-label="Clear all Echo history" title="Clear all" onClick={clearMyHistory}>
+                      <Trash2 size={12} />
+                    </button>
+                    {!expanded && (
+                      <button type="button" className="icon-btn" aria-label="Close history" title="Back to chat" onClick={() => setShowHistory(false)}>
+                        <X size={13} />
+                      </button>
+                    )}
+                  </div>
                 </div>
                 {conversations.length === 0 ? (
                   <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>No saved chats yet.</div>
                 ) : (
                   conversations.map((c) => (
-                    <button
+                    <div
                       key={c.id}
-                      type="button"
-                      onClick={() => openConversation(c.id)}
                       style={{
-                        textAlign: 'left',
-                        padding: '6px 8px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 4,
                         borderRadius: 8,
-                        border: 'none',
                         background: c.id === activeConvId ? 'var(--surface-card)' : 'transparent',
-                        color: 'var(--text-primary)',
-                        fontSize: '0.78rem',
-                        cursor: 'pointer',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
+                        paddingRight: 4,
                       }}
                     >
-                      {c.title}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => openConversation(c.id)}
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          textAlign: 'left',
+                          padding: '6px 8px',
+                          borderRadius: 8,
+                          border: 'none',
+                          background: 'transparent',
+                          color: 'var(--text-primary)',
+                          fontSize: '0.78rem',
+                          cursor: 'pointer',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                        title={c.title}
+                      >
+                        {c.title}
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={`Delete conversation ${c.title}`}
+                        title="Delete chat"
+                        onClick={(e) => void deleteSingleConversation(e, c.id)}
+                        style={{ width: 22, height: 22, color: 'var(--text-muted)', flexShrink: 0 }}
+                      >
+                        <Trash2 size={11} />
+                      </button>
+                    </div>
                   ))
                 )}
+              </aside>
+            )}
+
+            {showPrefs && (
+              <aside
+                style={{
+                  width: expanded ? 250 : '100%',
+                  position: expanded ? 'relative' : 'absolute',
+                  inset: expanded ? undefined : 0,
+                  zIndex: expanded ? undefined : 5,
+                  flexShrink: 0,
+                  borderRight: expanded ? '1px solid var(--border-subtle)' : 'none',
+                  background: 'var(--surface-card)',
+                  padding: 14,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                  overflowY: 'auto',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
+                    MEMORY &amp; PREFERENCES
+                  </span>
+                  {!expanded && (
+                    <button type="button" className="icon-btn" aria-label="Close preferences" title="Back to chat" onClick={() => setShowPrefs(false)}>
+                      <X size={13} />
+                    </button>
+                  )}
+                </div>
+                <label style={{ fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>Response style</span>
+                  <select className="atlas-input" value={prefs.response_style} onChange={(e) => setPrefs((p) => ({ ...p, response_style: e.target.value as EchoUserPreferences['response_style'] }))}>
+                    <option value="concise">Concise</option>
+                    <option value="balanced">Balanced</option>
+                    <option value="detailed">Detailed</option>
+                  </select>
+                </label>
+                <label style={{ fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>Preferred format</span>
+                  <select className="atlas-input" value={prefs.preferred_format} onChange={(e) => setPrefs((p) => ({ ...p, preferred_format: e.target.value as EchoUserPreferences['preferred_format'] }))}>
+                    <option value="auto">Auto</option>
+                    <option value="bullets">Bullets</option>
+                    <option value="tables">Tables</option>
+                  </select>
+                </label>
+                <label style={{ fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                  <input type="checkbox" checked={prefs.remember_context} onChange={(e) => setPrefs((p) => ({ ...p, remember_context: e.target.checked }))} />
+                  <span>Remember chat context</span>
+                </label>
+                <label style={{ fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>Personal note (private)</span>
+                  <textarea
+                    className="atlas-input"
+                    rows={3}
+                    maxLength={600}
+                    placeholder="e.g. I lead Bengaluru Eng; prefer IST dates"
+                    value={prefs.notes}
+                    onChange={(e) => setPrefs((p) => ({ ...p, notes: e.target.value }))}
+                  />
+                </label>
+                <button type="button" className="btn btn-primary btn-sm" disabled={prefsSaving} onClick={() => void savePrefs()}>
+                  {prefsSaving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />} Save preferences
+                </button>
+                {prefsNotice && <div style={{ fontSize: '0.72rem', color: 'var(--kesar-500)' }}>{prefsNotice}</div>}
+                <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
+                  Strictly private — even admins cannot read your personal memory note.
+                </div>
               </aside>
             )}
 
@@ -582,6 +771,9 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
                   <div style={{ fontSize: '0.94rem', fontWeight: 650 }}>How can I help you today?</div>
                   <div style={{ fontSize: '0.77rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
                     Echo accesses only data permitted for your role ({user?.role?.replace(/_/g, ' ')}) and asks for confirmation before submitting changes.
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <span className="badge badge-outline" style={{ fontSize: '0.67rem' }}>Viewing: {entityContext}</span>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
                     {prompts.map((p) => (
@@ -733,6 +925,13 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
                               <Copy size={12} /> Copy draft
                             </button>
                           </div>
+                        ) : m.pending_action.type === 'report_export' ? (
+                          <div style={{ marginTop: 8, display: 'flex', gap: 6, alignItems: 'center' }}>
+                            <button type="button" className="btn btn-primary btn-sm" disabled={actionBusyId === m.id} onClick={() => handleConfirm(m)}>
+                              {actionBusyId === m.id ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />} Download CSV
+                            </button>
+                            {m.action_status === 'confirmed' && <span className="badge badge-success">downloaded</span>}
+                          </div>
                         ) : m.action_status === 'awaiting_confirmation' ? (
                           <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
                             <button type="button" className="btn btn-primary btn-sm" disabled={actionBusyId === m.id} onClick={() => handleConfirm(m)}>
@@ -747,6 +946,50 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
                             <span className={`badge ${m.action_status === 'confirmed' ? 'badge-success' : 'badge-outline'}`}>
                               {m.action_status}
                             </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {!isLastStreaming && !m.id.startsWith('tmp-') && m.content && (
+                      <div style={{ marginTop: 8, paddingTop: 6, borderTop: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span style={{ fontSize: '0.67rem', color: 'var(--text-muted)' }}>Helpful?</span>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            aria-label="Thumbs up"
+                            title="Helpful"
+                            onClick={() => void rateMessage(m, 1)}
+                            style={{ width: 24, height: 24, color: feedbackMap[m.id]?.rating === 1 ? 'var(--kesar-500)' : 'var(--text-muted)' }}
+                          >
+                            <ThumbsUp size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            aria-label="Thumbs down"
+                            title="Not helpful"
+                            onClick={() => void rateMessage(m, -1)}
+                            style={{ width: 24, height: 24, color: feedbackMap[m.id]?.rating === -1 ? '#ef4444' : 'var(--text-muted)' }}
+                          >
+                            <ThumbsDown size={12} />
+                          </button>
+                          {feedbackMap[m.id] && <span style={{ fontSize: '0.66rem', color: 'var(--text-muted)' }}>Feedback saved</span>}
+                        </div>
+                        {commentTargetId === m.id && (
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            <input
+                              type="text"
+                              className="atlas-input"
+                              placeholder="Optional note: what could be better?"
+                              value={commentDraft}
+                              onChange={(e) => setCommentDraft(e.target.value)}
+                              style={{ flex: 1, minHeight: 30, fontSize: '0.74rem' }}
+                            />
+                            <button type="button" className="btn btn-outline btn-sm" onClick={() => void rateMessage(m, -1, commentDraft)}>
+                              Send
+                            </button>
                           </div>
                         )}
                       </div>

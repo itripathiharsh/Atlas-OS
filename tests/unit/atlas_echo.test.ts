@@ -70,4 +70,39 @@ describe('Atlas Echo Add-on — Integration, Security & Entitlement Wiring', () 
     expect(fn).not.toContain('Reached lookup limit');
     expect(md).toContain('<br');
   });
+
+  it('All 12 Echo platform modules are wired end-to-end (delete, RAG, prefs, feedback, admin console, prompts, notifications)', () => {
+    const widget = read('src/components/echo/EchoWidget.tsx');
+    const svc = read('src/services/echoService.ts');
+    const consoleUi = read('src/components/echo/EchoAdminConsole.tsx');
+    const ext = read('src/screens/ExtensionsScreen.tsx');
+    const fn = read('supabase/functions/atlas-echo/index.ts');
+    const mig = read('supabase/migrations/038_atlas_echo_platform.sql');
+
+    expect(widget).toContain('deleteSingleConversation');
+    expect(widget).toContain('entityContext');
+    expect(widget).toContain('MEMORY &amp; PREFERENCES');
+    expect(widget).toContain('rateMessage');
+    expect(widget).toContain('ThumbsUp');
+    expect(widget).toContain('Download CSV');
+    expect(svc).toContain('task_creation');
+    expect(svc).toContain('report_export');
+    expect(svc).toContain('emitActionNotification');
+    expect(svc).toContain('logUsageEvent');
+    expect(consoleUi).toContain('Analytics & Costs');
+    expect(consoleUi).toContain('Models & Access');
+    expect(consoleUi).toContain('Prompts');
+    expect(consoleUi).toContain('Feedback & Errors');
+    expect(ext).toContain('EchoAdminConsole');
+    expect(ext).toContain('Configure Echo');
+    expect(fn).toContain('search_echo_knowledge');
+    expect(fn).toContain('get_active_echo_prompt');
+    expect(fn).toContain('echo_org_settings');
+    expect(fn).toContain('echo_user_preferences');
+    expect(fn).toContain('prepare_task_creation');
+    expect(fn).toContain('generate_hr_report_csv');
+    expect(mig).toContain('CREATE TABLE IF NOT EXISTS public.echo_document_chunks');
+    expect(mig).toContain('get_echo_analytics');
+    expect(mig).toContain('emit_echo_action_notification');
+  });
 });

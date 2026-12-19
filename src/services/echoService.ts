@@ -2,6 +2,7 @@
 import { supabase, isSupabaseConfigured, isLocalMock } from '../lib/supabase';
 import { leaveService } from './calendarLeaveService';
 import { expensesService } from './expensesService';
+import { tasksService } from './tasksService';
 
 export interface EchoSource {
   kind: 'live_data' | 'company_document';
@@ -16,7 +17,7 @@ export interface EchoStatusEvent {
 }
 
 export interface EchoPendingAction {
-  type: 'leave_request' | 'expense_claim' | 'draft_communication';
+  type: 'leave_request' | 'expense_claim' | 'task_creation' | 'report_export' | 'draft_communication';
   title: string;
   summary: string;
   payload: Record<string, any>;
@@ -40,6 +41,95 @@ export interface EchoMessage {
   action_status: 'none' | 'awaiting_confirmation' | 'confirmed' | 'cancelled' | 'failed';
   created_at: string;
 }
+
+export interface EchoUserPreferences {
+  response_style: 'concise' | 'balanced' | 'detailed';
+  preferred_format: 'auto' | 'bullets' | 'tables';
+  remember_context: boolean;
+  notes: string;
+}
+
+export interface EchoFeedbackRow {
+  message_id: string;
+  rating: -1 | 1;
+  comment?: string | null;
+}
+
+export interface EchoOrgSettings {
+  organisation_id?: string;
+  primary_model: string;
+  fallback_model: string;
+  daily_token_limit: number;
+  monthly_request_limit: number;
+  enabled_capabilities: Record<string, boolean>;
+  role_access: Record<string, boolean>;
+  notify_on_action: boolean;
+  cost_per_1k_input_usd: number;
+  cost_per_1k_output_usd: number;
+  updated_at?: string;
+}
+
+export interface EchoPromptVersion {
+  id: string;
+  version: number;
+  label: string;
+  prompt_text: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface EchoAnalytics {
+  days: number;
+  totals: {
+    chats: number;
+    tool_calls: number;
+    actions_confirmed: number;
+    actions_cancelled: number;
+    errors: number;
+    total_tokens: number;
+    total_cost_usd: number;
+    avg_latency_ms: number;
+    unique_users: number;
+    today_tokens: number;
+    month_chats: number;
+  };
+  daily: Array<{ day: string; chats: number; errors: number; tokens: number }>;
+  top_tools: Array<{ tool_name: string; calls: number }>;
+  recent_errors: Array<{ error_code: string; error_message: string; created_at: string }>;
+  feedback: {
+    positive: number;
+    negative: number;
+    recent: Array<{ id: string; rating: number; comment: string | null; created_at: string }>;
+  };
+}
+
+export const ECHO_MODEL_OPTIONS = [
+  { id: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B (Balanced / Primary)' },
+  { id: 'openai/gpt-oss-20b', label: 'GPT-OSS 20B (Fast / Low cost)' },
+  { id: 'qwen/qwen3.8-27b', label: 'Qwen 3.8 27B (Reasoning)' },
+];
+
+export const ECHO_CAPABILITY_LIST = [
+  { key: 'briefing', label: 'Workspace Briefing', desc: 'Single-call overview of projects, HR & approvals' },
+  { key: 'projects', label: 'Projects & Milestones', desc: 'Active projects, progress, owners & milestones' },
+  { key: 'tasks', label: 'Tasks & Deadlines', desc: 'Open, blocked, urgent & project tasks' },
+  { key: 'updates', label: 'Announcements & Meetings', desc: 'Announcements, meetings, decisions, calendar & partners' },
+  { key: 'directory', label: 'Org Directory & Health', desc: 'People, departments, teams, branches, shifts & setup' },
+  { key: 'hr', label: 'HR, Leave & Attendance', desc: 'Leave balances, attendance, holidays, tickets & audits' },
+  { key: 'payroll', label: 'Payroll & Payslips', desc: 'Own validated payslips & aggregate HR/admin run totals' },
+  { key: 'documents', label: 'Knowledge Base (RAG)', desc: 'Ranked search across policies & SOP chunks' },
+  { key: 'actions', label: 'Action Cards & Drafts', desc: 'Confirm-gated leave, expense, task cards & HR drafts' },
+  { key: 'reports', label: 'CSV Report Exports', desc: 'Manager/HR downloadable live CSV reports' },
+];
+
+export const ECHO_ROLE_LIST = ['employee', 'team_lead', 'manager', 'ceo', 'hr', 'admin', 'super_admin'];
+
+const DEFAULT_PREFS: EchoUserPreferences = {
+  response_style: 'balanced',
+  preferred_format: 'auto',
+  remember_context: true,
+  notes: '',
+};
 
 const ECHO_EVENT = 'atlas:echo-entitlement-changed';
 const MOCK_ECHO_KEY = 'atlas_dev_mock_echo_enabled';
@@ -134,9 +224,167 @@ export const echoService = {
     if (error) throw error;
   },
 
+  // --- Memory & Personalisation (strictly own-user RLS) ---
+  async getUserPreferences(userId: string): Promise<EchoUserPreferences> {
+    if (isLocalMock || !isSupabaseConfigured) return DEFAULT_PREFS;
+    const { data, error } = await supabase
+      .from('echo_user_preferences')
+      .select('response_style, preferred_format, remember_context, notes')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error || !data) return DEFAULT_PREFS;
+    return {
+      response_style: data.response_style || 'balanced',
+      preferred_format: data.preferred_format || 'auto',
+      remember_context: data.remember_context !== false,
+      notes: data.notes || '',
+    };
+  },
+
+  async saveUserPreferences(userId: string, prefs: EchoUserPreferences): Promise<EchoUserPreferences> {
+    if (isLocalMock) return prefs;
+    const { data, error } = await supabase
+      .from('echo_user_preferences')
+      .upsert({
+        user_id: userId,
+        response_style: prefs.response_style,
+        preferred_format: prefs.preferred_format,
+        remember_context: prefs.remember_context,
+        notes: prefs.notes.slice(0, 600),
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'organisation_id,user_id' })
+      .select('response_style, preferred_format, remember_context, notes')
+      .single();
+    if (error) throw error;
+    return data as EchoUserPreferences;
+  },
+
+  // --- Feedback System ---
+  async getFeedbackForConversation(conversationId: string): Promise<Record<string, EchoFeedbackRow>> {
+    if (isLocalMock) return {};
+    const { data, error } = await supabase
+      .from('echo_feedback')
+      .select('message_id, rating, comment')
+      .eq('conversation_id', conversationId);
+    if (error || !data) return {};
+    const map: Record<string, EchoFeedbackRow> = {};
+    for (const r of data) map[r.message_id] = r as EchoFeedbackRow;
+    return map;
+  },
+
+  async submitFeedback(params: {
+    userId: string;
+    conversationId: string;
+    messageId: string;
+    rating: -1 | 1;
+    comment?: string;
+  }): Promise<void> {
+    if (isLocalMock || params.messageId.startsWith('tmp-')) return;
+    const { error } = await supabase
+      .from('echo_feedback')
+      .upsert({
+        user_id: params.userId,
+        conversation_id: params.conversationId,
+        message_id: params.messageId,
+        rating: params.rating,
+        comment: params.comment ? params.comment.slice(0, 500) : null,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'message_id,user_id' });
+    if (error) throw error;
+  },
+
+  // --- Admin Console: Settings, Prompts & Analytics ---
+  async getOrgSettings(): Promise<EchoOrgSettings> {
+    const { data, error } = await supabase.from('echo_org_settings').select('*').limit(1).maybeSingle();
+    if (error) throw error;
+    return (data || {
+      primary_model: 'openai/gpt-oss-120b',
+      fallback_model: 'openai/gpt-oss-20b',
+      daily_token_limit: 250000,
+      monthly_request_limit: 5000,
+      enabled_capabilities: Object.fromEntries(ECHO_CAPABILITY_LIST.map((c) => [c.key, true])),
+      role_access: Object.fromEntries(ECHO_ROLE_LIST.map((r) => [r, true])),
+      notify_on_action: true,
+      cost_per_1k_input_usd: 0.00015,
+      cost_per_1k_output_usd: 0.0006,
+    }) as EchoOrgSettings;
+  },
+
+  async saveOrgSettings(settings: EchoOrgSettings): Promise<EchoOrgSettings> {
+    const { data, error } = await supabase
+      .from('echo_org_settings')
+      .update({
+        primary_model: settings.primary_model,
+        fallback_model: settings.fallback_model,
+        daily_token_limit: Number(settings.daily_token_limit),
+        monthly_request_limit: Number(settings.monthly_request_limit),
+        enabled_capabilities: settings.enabled_capabilities,
+        role_access: settings.role_access,
+        notify_on_action: settings.notify_on_action,
+        cost_per_1k_input_usd: Number(settings.cost_per_1k_input_usd),
+        cost_per_1k_output_usd: Number(settings.cost_per_1k_output_usd),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('organisation_id', settings.organisation_id)
+      .select('*')
+      .single();
+    if (error) throw error;
+    return data as EchoOrgSettings;
+  },
+
+  async getPromptVersions(): Promise<EchoPromptVersion[]> {
+    const { data, error } = await supabase
+      .from('echo_prompt_versions')
+      .select('id, version, label, prompt_text, is_active, created_at')
+      .order('version', { ascending: false });
+    if (error) throw error;
+    return (data || []) as EchoPromptVersion[];
+  },
+
+  async createPromptVersion(label: string, promptText: string, nextVersion: number, activateNow: boolean): Promise<EchoPromptVersion> {
+    const { data, error } = await supabase
+      .from('echo_prompt_versions')
+      .insert({ version: nextVersion, label: label.trim() || `Version ${nextVersion}`, prompt_text: promptText.trim(), is_active: false })
+      .select('id, version, label, prompt_text, is_active, created_at')
+      .single();
+    if (error) throw error;
+    if (activateNow) {
+      await this.activatePromptVersion(data.id);
+      return { ...(data as EchoPromptVersion), is_active: true };
+    }
+    return data as EchoPromptVersion;
+  },
+
+  async activatePromptVersion(versionId: string): Promise<void> {
+    const { error } = await supabase.rpc('activate_echo_prompt_version', { p_version_id: versionId });
+    if (error) throw error;
+  },
+
+  async getAnalytics(days = 30): Promise<EchoAnalytics> {
+    const { data, error } = await supabase.rpc('get_echo_analytics', { p_days: days });
+    if (error) throw error;
+    return data as EchoAnalytics;
+  },
+
+  async emitActionNotification(title: string, subtitle: string, linkUrl = '/my-work'): Promise<void> {
+    if (isLocalMock) return;
+    await supabase.rpc('emit_echo_action_notification', { p_title: title, p_subtitle: subtitle, p_link_url: linkUrl }).then(() => {}, () => {});
+  },
+
+  async logUsageEvent(userId: string, eventKind: 'action_confirmed' | 'action_cancelled', conversationId?: string | null, toolName?: string): Promise<void> {
+    if (isLocalMock) return;
+    await supabase.from('echo_usage_events').insert({
+      user_id: userId,
+      conversation_id: conversationId || null,
+      event_kind: eventKind,
+      tool_name: toolName || null,
+    }).then(() => {}, () => {});
+  },
+
   async streamChat(params: {
     conversationId: string | null;
     contextRoute: string;
+    entityContext?: string;
     messages: Array<{ role: 'user' | 'assistant'; content: string }>;
     onStatus?: (ev: EchoStatusEvent) => void;
     onSources?: (sources: EchoSource[]) => void;
@@ -160,6 +408,7 @@ export const echoService = {
       body: JSON.stringify({
         conversationId: params.conversationId,
         contextRoute: params.contextRoute,
+        entityContext: params.entityContext || '',
         messages: params.messages,
       }),
     });
@@ -195,8 +444,8 @@ export const echoService = {
   },
 
   /**
-   * Executes a user-CONFIRMED action strictly through existing Atlas Core services
-   * and RLS/workflow rules, then logs an immutable audit event.
+   * Executes a user-CONFIRMED action strictly through existing Atlas Core services,
+   * logs an immutable audit event, and emits an in-app notification when enabled.
    */
   async confirmPendingAction(action: EchoPendingAction, userId: string): Promise<string> {
     if (action.type === 'leave_request') {
@@ -214,6 +463,7 @@ export const echoService = {
           p_entity_id: res.request?.id || '',
           p_details: p,
         });
+        await this.emitActionNotification('Echo submitted leave request', `${p.leave_type} · ${p.start_date} to ${p.end_date}`, '/leave');
       }
       return 'Leave request submitted for approval through Atlas Core.';
     }
@@ -233,8 +483,54 @@ export const echoService = {
           p_entity_id: claim.id,
           p_details: p,
         });
+        await this.emitActionNotification('Echo submitted expense claim', `${p.title} · ₹${p.amount}`, '/expenses');
       }
       return 'Expense claim submitted for approval through Atlas Core.';
+    }
+    if (action.type === 'task_creation') {
+      const p = action.payload;
+      const created = await tasksService.createTask({
+        title: p.title,
+        priority: p.priority || 'medium',
+        dueDate: p.due_date,
+        projectId: p.project_id || undefined,
+        assigneeId: userId,
+        status: 'todo',
+      });
+      if (!isLocalMock) {
+        await supabase.rpc('log_echo_action_audit', {
+          p_action: 'task_created',
+          p_entity_type: 'task',
+          p_entity_id: created.id || '',
+          p_details: p,
+        });
+        await this.emitActionNotification('Echo created task', `${p.title} (Due ${p.due_date})`, '/my-work');
+      }
+      return `Task "${p.title}" created in Atlas Core.`;
+    }
+    if (action.type === 'report_export') {
+      const p = action.payload;
+      if (typeof window !== 'undefined' && p.csv) {
+        const blob = new Blob([String(p.csv)], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = String(p.filename || 'atlas-report.csv');
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }
+      if (!isLocalMock) {
+        await supabase.rpc('log_echo_action_audit', {
+          p_action: 'report_exported',
+          p_entity_type: 'report',
+          p_entity_id: String(p.filename || 'csv'),
+          p_details: { row_count: p.row_count },
+        });
+        await this.emitActionNotification('Echo report downloaded', `${p.filename} (${p.row_count} rows)`, '/reports');
+      }
+      return `Downloaded ${p.filename} (${p.row_count} rows).`;
     }
     return 'Draft is ready to copy or edit.';
   },

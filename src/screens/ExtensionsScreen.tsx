@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, ArrowUpRight, Check, CheckCircle2, KeyRound, Link2, Loader2, Lock, Plug, Sparkles, Unplug } from 'lucide-react';
+import { AlertCircle, ArrowUpRight, Check, CheckCircle2, KeyRound, Link2, Loader2, Lock, Plug, Settings2, Sparkles, Unplug } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { AtlasDialog } from '../components/AtlasDialog';
 import { ByHVT } from '../components/ByHVT';
@@ -13,6 +13,7 @@ import {
 } from '../services/extensionsService';
 import { ExtensionLogo } from '../components/extensions/ExtensionLogo';
 import { echoService } from '../services/echoService';
+import { EchoAdminConsole } from '../components/echo/EchoAdminConsole';
 
 interface ExtensionsScreenProps {
   navigate: (path: string) => void;
@@ -43,6 +44,7 @@ export const ExtensionsScreen: React.FC<ExtensionsScreenProps> = ({ navigate }) 
   const [echoLoading, setEchoLoading] = useState<boolean>(true);
   const [echoBusy, setEchoBusy] = useState<boolean>(false);
   const [confirmEchoOff, setConfirmEchoOff] = useState<boolean>(false);
+  const [echoConsoleOpen, setEchoConsoleOpen] = useState<boolean>(false);
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -200,9 +202,14 @@ export const ExtensionsScreen: React.FC<ExtensionsScreenProps> = ({ navigate }) 
             <div className="ext-actions">
               {echoEnabled ? (
                 isAdmin ? (
-                  <button type="button" className="btn btn-ghost btn-sm" disabled={echoBusy} onClick={() => setConfirmEchoOff(true)}>
-                    <Unplug size={13} /> Deactivate Echo
-                  </button>
+                  <>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => setEchoConsoleOpen(true)}>
+                      <Settings2 size={13} /> Configure Echo
+                    </button>
+                    <button type="button" className="btn btn-ghost btn-sm" disabled={echoBusy} onClick={() => setConfirmEchoOff(true)}>
+                      <Unplug size={13} /> Deactivate Echo
+                    </button>
+                  </>
                 ) : (
                   <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Active for your organisation.</span>
                 )
@@ -351,6 +358,7 @@ export const ExtensionsScreen: React.FC<ExtensionsScreenProps> = ({ navigate }) 
           </form>
         )}
       </AtlasDialog>
+      <EchoAdminConsole open={echoConsoleOpen} onClose={() => setEchoConsoleOpen(false)} />
     </div>
   );
 };
