@@ -9,6 +9,7 @@ import { Person } from '../data/atlasData';
 import { UserAvatar } from '../components/UserAvatar';
 import { CountUp, ProgressRing, formatISTTime, useISTClock } from '../components/motion';
 import { getLocalDateString } from '../lib/dateUtils';
+import { AttendanceOpsPanel } from '../components/attendance/AttendanceOpsPanel';
 
 interface AttendanceScreenProps {
   navigate: (path: string) => void;
@@ -21,11 +22,12 @@ const GRACE_MINUTES = 30;
 const WORK_MODES: { id: WorkMode; label: string; icon: React.ComponentType<{ size?: number }> }[] = [
   { id: 'office', label: 'Office', icon: Building2 },
   { id: 'remote', label: 'WFH', icon: Laptop },
+  { id: 'field', label: 'Field', icon: MapPin },
   { id: 'focus', label: 'Focus', icon: Sparkles },
 ];
 
-const MODE_BADGE: Record<WorkMode, string> = { office: 'badge-success', remote: 'badge-navy', focus: 'badge-indigo' };
-const MODE_LABEL: Record<WorkMode, string> = { office: 'Office', remote: 'WFH', focus: 'Focus' };
+const MODE_BADGE: Record<WorkMode, string> = { office: 'badge-success', remote: 'badge-navy', field: 'badge-yellow', focus: 'badge-indigo' };
+const MODE_LABEL: Record<WorkMode, string> = { office: 'Office', remote: 'WFH', field: 'Field', focus: 'Focus' };
 
 const toMinutes = (hhmm: string) => {
   const [h, m] = hhmm.split(':').map(Number);
@@ -500,6 +502,7 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({ navigate }) 
             </div>
           )}
         </div>
+        <AttendanceOpsPanel />
       </div>
     </div>
   );

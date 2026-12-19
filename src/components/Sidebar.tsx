@@ -155,6 +155,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { label: 'Attendance', icon: Clock, path: '/attendance' },
     { label: 'Leave', icon: Plane, path: '/leave' },
     { label: 'Approvals', icon: Inbox, path: '/approvals' },
+    ...(accessControlService.isManagerOrAbove(user?.role)
+      ? [{ label: 'My Team', icon: Users, path: '/my-team' }]
+      : []),
     { label: 'Payroll', icon: Wallet, path: '/payroll' },
     { label: 'Performance', icon: Target, path: '/performance' },
     { label: 'Hiring & Assets', icon: Briefcase, path: '/talent' },

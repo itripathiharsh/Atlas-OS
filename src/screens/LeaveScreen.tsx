@@ -19,6 +19,7 @@ import { leaveService, holidaysService, computeWorkingDays, leaveRangesOverlap, 
 import { hrms2026Service, LeaveBalanceItem } from '../services/hrms2026Service';
 import { useAuth } from '../context/AuthContext';
 import { AtlasDialog } from '../components/AtlasDialog';
+import { LeaveOpsPanel } from '../components/leave/LeaveOpsPanel';
 import { LeaveRequestRow, LeaveStatus, LeaveType, HolidayRow } from '../types/database';
 
 interface LeaveScreenProps {
@@ -752,6 +753,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
           </div>
         </form>
       </AtlasDialog>
+      <LeaveOpsPanel />
       </div>
     </div>
   );

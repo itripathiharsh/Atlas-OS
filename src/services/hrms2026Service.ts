@@ -2,7 +2,7 @@
 import { supabase } from '../lib/supabase';
 import { getLocalDateString } from '../lib/dateUtils';
 
-export type WorkMode = 'remote' | 'office' | 'focus';
+export type WorkMode = 'remote' | 'office' | 'focus' | 'field';
 export type CandidateStage = 'applied' | 'screening' | 'technical' | 'offer' | 'hired';
 
 export interface AttendanceLog {

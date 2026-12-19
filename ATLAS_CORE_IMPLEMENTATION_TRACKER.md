@@ -59,45 +59,45 @@
 | `EMP-3.1-04` | Bulk employee export | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `EMP-3.1-05` | Employee profile mgmt (CRUD/deactivate) | P0 | `BROKEN` | `IMPLEMENTED` | `VERIFIED` | src/screens/HROperationsScreen.tsx | 032_phase0_critical_fixes.sql | tests/db/phase0_migrations_rls.test.ts, tests/unit/phase0_fixes.test.ts | DB 12/12 pass, Unit 7/7 pass (HR account_status gated to admin/super_admin) | EMP-3.2-* (Phase 2) |
 | `EMP-3.2-01` | Full name & photo | P2 | `IMPLEMENTED` | `IMPLEMENTED` | `TESTED` | — | — | — | Baseline implemented pre-Phase 0; will re-verify in tenant/E2E tests | Pending scheduled phase |
-| `EMP-3.2-02` | DOB & gender | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `EMP-3.2-02` | DOB & gender | P1 | `MISSING` | `IMPLEMENTED` | `TESTED` | 034, employeeCoreService.ts | 034 | phase2_hr_attendance_leave.test.ts | dob/gender columns in restricted employee_personal_details | — |
 | `EMP-3.2-03` | Contact info (work/personal email, phone) | P2 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `EMP-3.2-04` | Residential address | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `EMP-3.2-05` | Emergency contacts | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `EMP-3.2-06` | Auto Employee ID (`emp_code`) | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `EMP-3.2-07` | Joining, probation, confirmation, type | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `EMP-3.2-08` | Salary structure & bank details | P0 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `EMP-3.2-09` | Indian statutory IDs (PAN, UAN, ESIC, PF) | P0 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `EMP-3.2-10` | Sensitive field masking & access audit | P0 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `EMP-3.3-01` | Onboarding workflow & checklists | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `EMP-3.2-04` | Residential address | P1 | `MISSING` | `IMPLEMENTED` | `TESTED` | 034, employeeCoreService.ts | 034 | phase2_hr_attendance_leave.test.ts | residential/permanent address in restricted table | — |
+| `EMP-3.2-05` | Emergency contacts | P1 | `MISSING` | `IMPLEMENTED` | `TESTED` | 034, employeeCoreService.ts | 034 | phase2_hr_attendance_leave.test.ts | emergency contact columns in restricted table | — |
+| `EMP-3.2-06` | Auto Employee ID (`emp_code`) | P1 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 034 employees auto code | 034 | phase2_employee_attendance_leave.test.ts | DB 5/5 pass (EMP-0001 auto code) | — |
+| `EMP-3.2-07` | Joining, probation, confirmation, type | P1 | `PARTIAL` | `IMPLEMENTED` | `TESTED` | 034 employees lifecycle cols | 034 | phase2_employee_attendance_leave.test.ts | employment_type/probation/confirmation/notice cols | — |
+| `EMP-3.2-08` | Salary structure & bank details | P0 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 034 employee_bank_accounts, employeeCoreService.ts | 034 | phase2_employee_attendance_leave.test.ts | Bank masked + own/HR/payroll RLS; salary structures in Phase 3 | — |
+| `EMP-3.2-09` | Indian statutory IDs (PAN, UAN, ESIC, PF) | P0 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 034 employee_statutory_ids | 034 | phase2_employee_attendance_leave.test.ts | PAN/UAN/ESIC/PF masked + strict RLS | — |
+| `EMP-3.2-10` | Sensitive field masking & access audit | P0 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 034 get_employee_sensitive_masked() | 034 | phase2_employee_attendance_leave.test.ts | Peer blocked + SENSITIVE_PII_VIEWED audit logged | — |
+| `EMP-3.3-01` | Onboarding workflow & checklists | P1 | `PARTIAL` | `IMPLEMENTED` | `TESTED` | 034 onboarding_templates | 034 | phase2_hr_attendance_leave.test.ts | Configurable templates table + service | — |
 | `EMP-3.3-02` | Offboarding / exit workflow | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `EMP-3.3-03` | Lifecycle events (promo/transfer/rev/rejoin) | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `EMP-3.3-03` | Lifecycle events (promo/transfer/rev/rejoin) | P1 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 034 employment_history + record_lifecycle_event() | 034 | phase2_employee_attendance_leave.test.ts | Immutable ledger DB-verified (delete/update rejected) | — |
 | `ATT-4.1-01` | Check-in / check-out | P0 | `BROKEN` | `IMPLEMENTED` | `VERIFIED` | src/services/hrms2026Service.ts, src/screens/AttendanceScreen.tsx, src/components/TodayPulse.tsx | 032_phase0_critical_fixes.sql | tests/db/phase0_migrations_rls.test.ts | DB 12/12 pass (server timestamps + tamper guard; errors thrown) | ATT-4.1-02..4.5-03 (Phase 2) |
-| `ATT-4.1-02` | Break tracking | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ATT-4.1-03` | Working hours calculation | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `ATT-4.1-02` | Break tracking | P2 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 034 attendance_breaks, attendanceOpsService.ts | 034 | phase2_employee_attendance_leave.test.ts | Break minutes deducted server-side | — |
+| `ATT-4.1-03` | Working hours calculation | P1 | `PARTIAL` | `IMPLEMENTED` | `VERIFIED` | 034 compute_daily_attendance() | 034 | phase2_employee_attendance_leave.test.ts | Server net hours verified (11h-1h=10h) | — |
 | `ATT-4.1-04` | Daily/weekly/monthly views & history | P2 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ATT-4.1-05` | Late arrival detection | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ATT-4.1-06` | Early departure / missing punch / half-day / absent | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ATT-4.2-01` | Office / WFH / Focus modes (+ Field) | P2 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ATT-4.3-01` | Attendance regularisation workflow | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ATT-4.4-01` | Shift management (multiple/rotating/night/flex) | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `ATT-4.1-05` | Late arrival detection | P1 | `PARTIAL` | `IMPLEMENTED` | `VERIFIED` | 034 compute_daily_attendance() | 034 | phase2_employee_attendance_leave.test.ts | Shift-driven late minutes verified (15m) | — |
+| `ATT-4.1-06` | Early departure / missing punch / half-day / absent | P1 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 034 compute_daily_attendance() | 034 | phase2_employee_attendance_leave.test.ts | half_day/absent/missing_punch/early_exit computed | — |
+| `ATT-4.2-01` | Office / WFH / Focus modes (+ Field) | P2 | `PARTIAL` | `IMPLEMENTED` | `TESTED` | 034, AttendanceScreen.tsx, hrms2026Service.ts | 034 | phase2_hr_attendance_leave.test.ts | Field mode + geo/ip/device_source columns added | — |
+| `ATT-4.3-01` | Attendance regularisation workflow | P1 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 034, AttendanceOpsPanel.tsx | 034 | phase2_employee_attendance_leave.test.ts | Anti-self-approval + AFTER UPDATE attendance sync verified | — |
+| `ATT-4.4-01` | Shift management (multiple/rotating/night/flex) | P1 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 034 shifts/shift_assignments, AttendanceOpsPanel.tsx | 034 | phase2_employee_attendance_leave.test.ts | Shift CRUD + assignment verified on Postgres | — |
 | `ATT-4.4-02` | Shift calendars & shift swaps | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ATT-4.5-01` | Overtime rules & auto-calculation | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ATT-4.5-02` | Overtime requests & approvals | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `ATT-4.5-01` | Overtime rules & auto-calculation | P1 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 034 overtime_rules + compute_daily_attendance() | 034 | phase2_employee_attendance_leave.test.ts | OT minutes verified (60m) | — |
+| `ATT-4.5-02` | Overtime requests & approvals | P1 | `MISSING` | `IMPLEMENTED` | `TESTED` | 034 overtime_requests, AttendanceOpsPanel.tsx | 034 | phase2_hr_attendance_leave.test.ts | OT request & approval UI wired | — |
 | `ATT-4.5-03` | Overtime reports & payroll sync | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `LEV-5.1-01` | Standard leave types | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `LEV-5.1-02` | Custom leave types | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `LEV-5.2-01` | Leave policies (accrual/carry-fwd/encash/probation/neg) | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `LEV-5.2-02` | Holiday & weekend exclusion (incl. sandwich rule) | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `LEV-5.3-01` | Apply for leave (incl. half-day/attachment) | P2 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `LEV-5.3-02` | Leave balance ledger & history | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `LEV-5.1-01` | Standard leave types | P1 | `PARTIAL` | `IMPLEMENTED` | `VERIFIED` | 034 leave_types (8 seeded Indian/global types) | 034 | phase2_employee_attendance_leave.test.ts | EL/CL/SL/LOP/Comp-off/Maternity/Paternity/Bereavement seeded | — |
+| `LEV-5.1-02` | Custom leave types | P1 | `MISSING` | `IMPLEMENTED` | `TESTED` | 034 leave_types, leaveOpsService.ts | 034 | phase2_hr_attendance_leave.test.ts | Custom leave types CRUD ready | — |
+| `LEV-5.2-01` | Leave policies (accrual/carry-fwd/encash/probation/neg) | P1 | `MISSING` | `IMPLEMENTED` | `TESTED` | 034 leave_policies, LeaveOpsPanel.tsx | 034 | phase2_hr_attendance_leave.test.ts | Policy rules engine + UI wired | — |
+| `LEV-5.2-02` | Holiday & weekend exclusion (incl. sandwich rule) | P1 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 034 calculate_leave_working_days() | 034 | phase2_employee_attendance_leave.test.ts | Excludes branch holidays & weekends (sandwich toggle) | — |
+| `LEV-5.3-01` | Apply for leave (incl. half-day/attachment) | P2 | `PARTIAL` | `IMPLEMENTED` | `TESTED` | 034 leave_requests half_day/attachment cols | 034 | phase2_hr_attendance_leave.test.ts | Half-day & attachment FK ready | — |
+| `LEV-5.3-02` | Leave balance ledger & history | P1 | `PARTIAL` | `IMPLEMENTED` | `VERIFIED` | 034 leave_balance_ledger + trigger | 034 | phase2_employee_attendance_leave.test.ts | Auto-debit verified (12 -> 4 used) | — |
 | `LEV-5.3-03` | Cancel leave | P2 | `IMPLEMENTED` | `IMPLEMENTED` | `TESTED` | — | — | — | Baseline implemented pre-Phase 0; will re-verify in tenant/E2E tests | Pending scheduled phase |
 | `LEV-5.3-04` | Single-step manager/HR approvals | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `LEV-5.3-05` | HR balance adjustments | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `LEV-5.3-06` | Team leave calendar (privacy-safe) | P2 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `LEV-5.3-05` | HR balance adjustments | P1 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 034 adjust_leave_balance(), LeaveOpsPanel.tsx | 034 | phase2_employee_attendance_leave.test.ts | Atomic HR adjustment + immutable ledger | — |
+| `LEV-5.3-06` | Team leave calendar (privacy-safe) | P2 | `PARTIAL` | `IMPLEMENTED` | `VERIFIED` | 034 get_team_leave_calendar() | 034 | phase2_employee_attendance_leave.test.ts | Privacy-safe RPC hides reason from peers | — |
 | `LEV-5.3-07` | Overlapping leave detection | — | `IMPLEMENTED` | `IMPLEMENTED` | `TESTED` | — | — | — | Baseline implemented pre-Phase 0; will re-verify in tenant/E2E tests | Pending scheduled phase |
 | `LEV-5.3-08` | Leave reports & exports | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `LEV-5.4-01` | Org holiday calendar CRUD | P0 | `BROKEN` | `IMPLEMENTED` | `VERIFIED` | src/types/database.ts, src/screens/AttendanceScreen.tsx, src/components/TodayPulse.tsx | 032_phase0_critical_fixes.sql | tests/db/phase0_migrations_rls.test.ts | DB 12/12 pass (holidays.region added, HR RLS fixed, Attendance uses DB holidays) | LEV-5.4-02 (Phase 2) |
-| `LEV-5.4-02` | Branch/regional/optional/recurring holidays & import | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `LEV-5.4-02` | Branch/regional/optional/recurring holidays & import | P1 | `MISSING` | `IMPLEMENTED` | `TESTED` | 034 holidays cols + optional_holiday_selections | 034 | phase2_hr_attendance_leave.test.ts | Branch/regional/optional/recurring cols ready | — |
 | `PAY-6.1-01` | Configurable salary structures & components | P0 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `PAY-6.1-02` | Salary revisions & effective dates | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `PAY-6.2-01` | Create monthly payroll runs & calculation engine | P0 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
@@ -115,10 +115,10 @@
 | `ESS-7.2-01` | Update permitted personal info only | P0 | `BROKEN` | `IMPLEMENTED` | `VERIFIED` | src/services/authService.ts, src/screens/SystemScreens.tsx | 032_phase0_critical_fixes.sql | tests/db/phase0_migrations_rls.test.ts, tests/unit/phase0_fixes.test.ts | DB 12/12 pass (dept/team/manager/title/joined_date/work_hours self-edit blocked + cycle guard) | EMP-3.2-04/05 (Phase 2) |
 | `ESS-7.2-02` | Apply leave / view attendance / download payslips | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `ESS-7.2-03` | Track requests & approvals | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ESS-7.3-01` | Manager team attendance | P2 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ESS-7.3-02` | Manager team leave calendar | P2 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ESS-7.3-03` | Manager unified approvals inbox | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ESS-7.3-04` | Manager direct report management | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `ESS-7.3-01` | Manager team attendance | P2 | `PARTIAL` | `IMPLEMENTED` | `TESTED` | MyTeamScreen.tsx | 033 | phase2_hr_attendance_leave.test.ts | Subtree-scoped team attendance view | — |
+| `ESS-7.3-02` | Manager team leave calendar | P2 | `PARTIAL` | `IMPLEMENTED` | `TESTED` | MyTeamScreen.tsx | 034 | phase2_hr_attendance_leave.test.ts | Privacy-safe team leave calendar in /my-team | — |
+| `ESS-7.3-03` | Manager unified approvals inbox | P1 | `MISSING` | `IMPLEMENTED` | `TESTED` | ApprovalsScreen.tsx | 033 | phase1_foundations.test.ts | Unified /approvals inbox | — |
+| `ESS-7.3-04` | Manager direct report management | P2 | `MISSING` | `IMPLEMENTED` | `TESTED` | MyTeamScreen.tsx | 033 | phase2_hr_attendance_leave.test.ts | Dedicated /my-team Manager Workspace | — |
 | `DOC-8.1-01` | Structured employee doc types (ID/contract/letters) | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `DOC-8.2-01` | Private file upload / signed download | P1 | `IMPLEMENTED` | `IMPLEMENTED` | `TESTED` | — | — | — | Baseline implemented pre-Phase 0; will re-verify in tenant/E2E tests | Pending scheduled phase |
 | `DOC-8.2-02` | Configurable doc categories | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |

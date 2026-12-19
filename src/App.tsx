@@ -42,6 +42,7 @@ const NotificationsScreen = lazy(() => import('./screens/NotificationsScreen').t
 const InsightsScreen = lazy(() => import('./screens/InsightsScreen').then((m) => ({ default: m.InsightsScreen })));
 const AdminScreen = lazy(() => import('./screens/AdminScreen').then((m) => ({ default: m.AdminScreen })));
 const ApprovalsScreen = lazy(() => import('./screens/ApprovalsScreen').then((m) => ({ default: m.ApprovalsScreen })));
+const MyTeamScreen = lazy(() => import('./screens/MyTeamScreen').then((m) => ({ default: m.MyTeamScreen })));
 const SearchScreen = lazy(() => import('./screens/SearchScreen').then((m) => ({ default: m.SearchScreen })));
 
 const queryClient = new QueryClient({
@@ -389,6 +390,9 @@ function AppContent() {
     }
     if (currentPath === '/approvals' || currentPath.startsWith('/approvals/')) {
       return <ApprovalsScreen navigate={navigate} />;
+    }
+    if (currentPath === '/my-team' || currentPath.startsWith('/my-team/')) {
+      return <MyTeamScreen navigate={navigate} />;
     }
     if (currentPath === '/admin' || currentPath.startsWith('/admin/')) {
       if (user && !accessControlService.canAccessRoute(user, 'admin')) {
