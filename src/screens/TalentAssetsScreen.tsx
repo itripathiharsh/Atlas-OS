@@ -62,25 +62,32 @@ export const TalentAssetsScreen: React.FC<TalentAssetsScreenProps> = () => {
   const [expTitle, setExpTitle] = useState('');
   const [expCat, setExpCat] = useState('Travel');
   const [expAmount, setExpAmount] = useState('150');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const isHR = accessControlService.isHR(user);
+  const canDecideExpense = isHR || accessControlService.isManagerOrAbove(user?.role);
 
   const loadData = async () => {
     if (!user?.id) return;
-    const [j, c, e, a, d, p] = await Promise.all([
-      hrms2026Service.getJobOpenings(),
-      hrms2026Service.getCandidates(),
-      hrms2026Service.getExpenses(),
-      hrms2026Service.getITAssets(),
-      hrms2026Service.getHRDocuments(user.id),
-      usersService.getPeopleDirectory().catch(() => []),
-    ]);
-    setJobs(j);
-    setCandidates(c);
-    setExpenses(e);
-    setAssets(a);
-    setHrDocs(d);
-    setPeople(p);
+    setErrorMsg(null);
+    try {
+      const [j, c, e, a, d, p] = await Promise.all([
+        hrms2026Service.getJobOpenings().catch(() => []),
+        hrms2026Service.getCandidates().catch(() => []),
+        hrms2026Service.getExpenses(),
+        hrms2026Service.getITAssets().catch(() => []),
+        hrms2026Service.getHRDocuments(user.id),
+        usersService.getPeopleDirectory().catch(() => []),
+      ]);
+      setJobs(j);
+      setCandidates(c);
+      setExpenses(e);
+      setAssets(a);
+      setHrDocs(d);
+      setPeople(p);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to load data');
+    }
   };
 
   useEffect(() => {
@@ -99,15 +106,20 @@ export const TalentAssetsScreen: React.FC<TalentAssetsScreenProps> = () => {
   const handleSubmitExpense = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user?.id || !expTitle.trim()) return;
-    await hrms2026Service.submitExpense({
-      user_id: user.id,
-      title: expTitle.trim(),
-      category: expCat,
-      amount: Math.max(1, Number(expAmount) || 0),
-    });
-    setExpTitle('');
-    setExpenseModalOpen(false);
-    await loadData();
+    setErrorMsg(null);
+    try {
+      await hrms2026Service.submitExpense({
+        user_id: user.id,
+        title: expTitle.trim(),
+        category: expCat,
+        amount: Math.max(1, Number(expAmount) || 0),
+      });
+      setExpTitle('');
+      setExpenseModalOpen(false);
+      await loadData();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to submit expense claim');
+    }
   };
 
   return (
@@ -131,6 +143,11 @@ export const TalentAssetsScreen: React.FC<TalentAssetsScreenProps> = () => {
       </section>
 
       <div className="page-container">
+        {errorMsg && (
+          <div role="alert" className="list-row tone-danger" style={{ marginBottom: 14 }}>
+            <span className="list-row-main"><span className="list-row-title" style={{ whiteSpace: 'normal' }}>{errorMsg}</span></span>
+          </div>
+        )}
         <div className="atlas-tabs" role="tablist" aria-label="Talent and asset workflows">
           <button type="button" role="tab" aria-selected={tab === 'ats'} className="atlas-tab" onClick={() => setTab('ats')}>
             <Briefcase size={15} />
@@ -252,7 +269,7 @@ export const TalentAssetsScreen: React.FC<TalentAssetsScreenProps> = () => {
                       <th scope="col">Receipt</th>
                       <th scope="col">Amount</th>
                       <th scope="col">Status</th>
-                      {isHR && <th scope="col">Actions</th>}
+                      {canDecideExpense && <th scope="col">Actions</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -270,17 +287,19 @@ export const TalentAssetsScreen: React.FC<TalentAssetsScreenProps> = () => {
                               {exp.status}
                             </span>
                           </td>
-                          {isHR && (
+                          {canDecideExpense && (
                             <td>
-                              {exp.status === 'pending' ? (
+                              {exp.status === 'pending' && exp.user_id !== user?.id ? (
                                 <div style={{ display: 'flex', gap: 6 }}>
-                                  <button type="button" className="btn btn-primary btn-sm" onClick={async () => { await hrms2026Service.decideExpense(exp.id, 'approved'); await loadData(); }}>
+                                  <button type="button" className="btn btn-primary btn-sm" onClick={async () => { try { setErrorMsg(null); await hrms2026Service.decideExpense(exp.id, 'approved'); await loadData(); } catch (err: any) { setErrorMsg(err?.message || 'Could not approve claim'); } }}>
                                     Approve
                                   </button>
-                                  <button type="button" className="btn btn-outline btn-sm" onClick={async () => { await hrms2026Service.decideExpense(exp.id, 'rejected'); await loadData(); }}>
+                                  <button type="button" className="btn btn-outline btn-sm" onClick={async () => { const reason = window.prompt('Rejection reason (optional):') ?? undefined; try { setErrorMsg(null); await hrms2026Service.decideExpense(exp.id, 'rejected', reason); await loadData(); } catch (err: any) { setErrorMsg(err?.message || 'Could not reject claim'); } }}>
                                     Reject
                                   </button>
                                 </div>
+                              ) : exp.status === 'pending' ? (
+                                <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>Self (awaiting review)</span>
                               ) : (
                                 <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>Settled</span>
                               )}
@@ -375,8 +394,13 @@ export const TalentAssetsScreen: React.FC<TalentAssetsScreenProps> = () => {
                         type="button"
                         className="btn btn-primary btn-sm"
                         onClick={async () => {
-                          await hrms2026Service.acknowledgeHRDocument(doc.id);
-                          await loadData();
+                          try {
+                            setErrorMsg(null);
+                            await hrms2026Service.acknowledgeHRDocument(doc.id);
+                            await loadData();
+                          } catch (err: any) {
+                            setErrorMsg(err?.message || 'Could not acknowledge document');
+                          }
                         }}
                       >
                         Acknowledge &amp; Sign

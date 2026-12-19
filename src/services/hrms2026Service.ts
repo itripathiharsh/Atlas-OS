@@ -162,30 +162,32 @@ export const hrms2026Service = {
       .from('attendance_logs')
       .select('*')
       .order('work_date', { ascending: false });
-    if (error) return [];
+    if (error) throw new Error(error.message || 'Failed to load attendance logs');
     return (data || []) as AttendanceLog[];
   },
 
-  async clockIn(userId: string, workMode: WorkMode, location = 'Remote'): Promise<AttendanceLog | null> {
+  async clockIn(userId: string, workMode: WorkMode, location = 'Remote'): Promise<AttendanceLog> {
     const today = getLocalDateString();
-    const { data: existing } = await supabase
+    const { data: existing, error: lookupErr } = await supabase
       .from('attendance_logs')
       .select('*')
       .eq('user_id', userId)
       .eq('work_date', today)
       .maybeSingle();
+    if (lookupErr) throw new Error(lookupErr.message || 'Failed to check today attendance');
 
     if (existing) {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('attendance_logs')
         .update({ status: 'clocked_in', work_mode: workMode, clock_out: null, location })
         .eq('id', existing.id)
         .select()
         .single();
+      if (error || !data) throw new Error(error?.message || 'Failed to resume shift');
       return data as AttendanceLog;
     }
 
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('attendance_logs')
       .insert({
         user_id: userId,
@@ -199,13 +201,19 @@ export const hrms2026Service = {
       })
       .select()
       .single();
+    if (error || !data) throw new Error(error?.message || 'Failed to clock in');
     return data as AttendanceLog;
   },
 
   async clockOut(logId: string): Promise<void> {
-    const { data: log } = await supabase.from('attendance_logs').select('clock_in').eq('id', logId).maybeSingle();
+    const { data: log, error: lookupErr } = await supabase
+      .from('attendance_logs')
+      .select('clock_in')
+      .eq('id', logId)
+      .maybeSingle();
+    if (lookupErr) throw new Error(lookupErr.message || 'Failed to load attendance entry');
     const out = nowHHMM();
-    await supabase
+    const { error } = await supabase
       .from('attendance_logs')
       .update({
         clock_out: out,
@@ -213,10 +221,12 @@ export const hrms2026Service = {
         hours_worked: log?.clock_in ? hoursBetween(log.clock_in, out) : 0,
       })
       .eq('id', logId);
+    if (error) throw new Error(error.message || 'Failed to clock out');
   },
 
   async switchWorkMode(logId: string, workMode: WorkMode): Promise<void> {
-    await supabase.from('attendance_logs').update({ work_mode: workMode }).eq('id', logId);
+    const { error } = await supabase.from('attendance_logs').update({ work_mode: workMode }).eq('id', logId);
+    if (error) throw new Error(error.message || 'Failed to update work mode');
   },
 
   async getLeaveBalances(userId: string): Promise<LeaveBalanceItem[]> {
@@ -224,16 +234,13 @@ export const hrms2026Service = {
       supabase.from('leave_balances').select('*').eq('user_id', userId),
       supabase.from('leave_requests').select('leave_type, total_days, status').eq('user_id', userId),
     ]);
+    if (balRes.error) throw new Error(balRes.error.message || 'Failed to load leave balances');
+    if (reqRes.error) throw new Error(reqRes.error.message || 'Failed to load leave requests');
 
     const base: LeaveBalanceItem[] =
       balRes.data && balRes.data.length > 0
         ? (balRes.data as LeaveBalanceItem[])
-        : [
-            { id: 'def-1', user_id: userId, leave_type: 'annual', total_days: 22, used_days: 0, pending_days: 0 },
-            { id: 'def-2', user_id: userId, leave_type: 'sick', total_days: 12, used_days: 0, pending_days: 0 },
-            { id: 'def-3', user_id: userId, leave_type: 'casual', total_days: 8, used_days: 0, pending_days: 0 },
-            { id: 'def-4', user_id: userId, leave_type: 'unpaid', total_days: 10, used_days: 0, pending_days: 0 },
-          ];
+        : [];
 
     const reqs = (reqRes.data || []) as any[];
     return base.map((b) => {
@@ -241,27 +248,23 @@ export const hrms2026Service = {
         reqs
           .filter((r) => r.leave_type === b.leave_type && r.status === status)
           .reduce((sum, r) => sum + Number(r.total_days || 0), 0);
-      const pending = sumFor('pending');
-      // Default (unseeded) balances have no ledger, so derive usage from approved requests.
-      const used = b.id.startsWith('def-') ? sumFor('approved') : b.used_days;
-      return { ...b, used_days: used, pending_days: pending };
+      return { ...b, pending_days: sumFor('pending') };
     });
   },
 
   async getPayrollRuns(): Promise<PayrollRunItem[]> {
     const { data, error } = await supabase.from('payroll_runs').select('*').order('pay_date', { ascending: false });
-    if (error) return [];
+    if (error) throw new Error(error.message || 'Failed to load payroll runs');
     return (data || []) as PayrollRunItem[];
   },
 
   async getMyPayslips(userId: string): Promise<PayslipItem[]> {
-    // Never fall back to other employees' payslips: salary data is strictly per-user.
     const { data, error } = await supabase
       .from('payslips')
       .select('*')
       .eq('user_id', userId)
       .order('pay_date', { ascending: false });
-    if (error) return [];
+    if (error) throw new Error(error.message || 'Failed to load payslips');
     return (data || []) as PayslipItem[];
   },
 
@@ -270,15 +273,28 @@ export const hrms2026Service = {
       .from('payroll_runs')
       .update({ status: 'disbursed', approved_by: approverName })
       .eq('id', runId)
-      .select('period')
+      .select('id, period')
       .single();
     if (error || !run) throw new Error(error?.message || 'Payroll run not found');
-    // Only settle payslips belonging to this run's period — not every scheduled slip.
-    await supabase.from('payslips').update({ status: 'paid' }).eq('period', run.period).eq('status', 'scheduled');
+    const { error: slipErr } = await supabase
+      .from('payslips')
+      .update({ status: 'paid' })
+      .eq('payroll_run_id', run.id)
+      .eq('status', 'scheduled');
+    if (slipErr) {
+      // Fall back to period only if legacy rows lack payroll_run_id
+      const { error: legacyErr } = await supabase
+        .from('payslips')
+        .update({ status: 'paid' })
+        .eq('period', run.period)
+        .eq('status', 'scheduled');
+      if (legacyErr) throw new Error(legacyErr.message || 'Failed to settle payslips');
+    }
   },
 
   async getPerformanceGoals(): Promise<PerformanceGoal[]> {
-    const { data } = await supabase.from('performance_goals').select('*');
+    const { data, error } = await supabase.from('performance_goals').select('*');
+    if (error) throw new Error(error.message || 'Failed to load performance goals');
     return (data || []) as PerformanceGoal[];
   },
 
@@ -289,55 +305,64 @@ export const hrms2026Service = {
     scope: string;
     key_results: string[];
   }): Promise<void> {
-    await supabase.from('performance_goals').insert({
+    const { error } = await supabase.from('performance_goals').insert({
       ...input,
       progress: 0,
       status: 'on_track',
     });
+    if (error) throw new Error(error.message || 'Failed to create goal');
   },
 
   async updateGoalProgress(goalId: string, progress: number): Promise<void> {
     const clamped = Math.max(0, Math.min(100, progress));
     const status = clamped >= 100 ? 'completed' : clamped < 45 ? 'at_risk' : 'on_track';
-    await supabase.from('performance_goals').update({ progress: clamped, status }).eq('id', goalId);
+    const { error } = await supabase.from('performance_goals').update({ progress: clamped, status }).eq('id', goalId);
+    if (error) throw new Error(error.message || 'Failed to update goal progress');
   },
 
   async getPerformanceReviews(): Promise<PerformanceReview[]> {
-    const { data } = await supabase.from('performance_reviews').select('*');
+    const { data, error } = await supabase.from('performance_reviews').select('*');
+    if (error) throw new Error(error.message || 'Failed to load performance reviews');
     return (data || []) as PerformanceReview[];
   },
 
   async getKudos(): Promise<KudosItem[]> {
-    const { data } = await supabase.from('kudos').select('*').order('created_at', { ascending: false });
+    const { data, error } = await supabase.from('kudos').select('*').order('created_at', { ascending: false });
+    if (error) throw new Error(error.message || 'Failed to load kudos');
     return (data || []) as KudosItem[];
   },
 
   async sendKudos(fromId: string, toId: string, badge: string, message: string): Promise<void> {
-    await supabase.from('kudos').insert({
+    const { error } = await supabase.from('kudos').insert({
       from_id: fromId,
       to_id: toId,
       badge,
       message,
       created_at: new Date().toISOString(),
     });
+    if (error) throw new Error(error.message || 'Failed to send kudos');
   },
 
   async getJobOpenings(): Promise<JobOpening[]> {
-    const { data } = await supabase.from('job_openings').select('*');
+    const { data, error } = await supabase.from('job_openings').select('*');
+    if (error) throw new Error(error.message || 'Failed to load job openings');
     return (data || []) as JobOpening[];
   },
 
   async getCandidates(): Promise<CandidateItem[]> {
-    const { data } = await supabase.from('candidates').select('*');
+    const { data, error } = await supabase.from('candidates').select('*');
+    if (error) throw new Error(error.message || 'Failed to load candidates');
     return (data || []) as CandidateItem[];
   },
 
   async moveCandidateStage(candidateId: string, stage: CandidateStage): Promise<void> {
-    await supabase.from('candidates').update({ stage }).eq('id', candidateId);
+    const { error } = await supabase.from('candidates').update({ stage }).eq('id', candidateId);
+    if (error) throw new Error(error.message || 'Failed to move candidate stage');
   },
 
   async getExpenses(): Promise<ExpenseClaim[]> {
-    const { data } = await supabase.from('expense_claims').select('*').order('submitted_at', { ascending: false });
+    const { data, error } = await supabase.from('expense_claims').select('*').order('submitted_at', { ascending: false });
+    if (error) throw new Error(error.message || 'Failed to load expense claims');
     return (data || []) as ExpenseClaim[];
   },
 
@@ -346,39 +371,48 @@ export const hrms2026Service = {
     title: string;
     category: string;
     amount: number;
+    receipt_ref?: string;
   }): Promise<void> {
-    await supabase.from('expense_claims').insert({
+    const { error } = await supabase.from('expense_claims').insert({
       ...input,
       currency: 'INR',
       submitted_at: getLocalDateString(),
       status: 'pending',
-      receipt_ref: `REC-${Math.floor(1000 + Math.random() * 9000)}`,
+      receipt_ref: input.receipt_ref || `REC-${Math.floor(1000 + Math.random() * 9000)}`,
     });
+    if (error) throw new Error(error.message || 'Failed to submit expense claim');
   },
 
-  async decideExpense(expenseId: string, status: 'approved' | 'rejected'): Promise<void> {
-    await supabase.from('expense_claims').update({ status }).eq('id', expenseId);
+  async decideExpense(expenseId: string, status: 'approved' | 'rejected', reviewComment?: string): Promise<void> {
+    const { error } = await supabase
+      .from('expense_claims')
+      .update({ status, review_comment: reviewComment?.trim() || null })
+      .eq('id', expenseId);
+    if (error) throw new Error(error.message || 'Failed to record expense decision');
   },
 
   async getITAssets(): Promise<ITAsset[]> {
-    const { data } = await supabase.from('it_assets').select('*');
+    const { data, error } = await supabase.from('it_assets').select('*');
+    if (error) throw new Error(error.message || 'Failed to load IT assets');
     return (data || []) as ITAsset[];
   },
 
   async assignAsset(assetId: string, userId: string | null): Promise<void> {
-    await supabase
+    const { error } = await supabase
       .from('it_assets')
       .update({ assigned_to: userId, status: userId ? 'assigned' : 'in_stock' })
       .eq('id', assetId);
+    if (error) throw new Error(error.message || 'Failed to assign asset');
   },
 
   async getHRDocuments(userId: string): Promise<HRDocumentItem[]> {
-    // Personal HR documents only — no cross-employee fallback.
-    const { data } = await supabase.from('hr_documents').select('*').eq('user_id', userId);
+    const { data, error } = await supabase.from('hr_documents').select('*').eq('user_id', userId);
+    if (error) throw new Error(error.message || 'Failed to load HR documents');
     return (data || []) as HRDocumentItem[];
   },
 
   async acknowledgeHRDocument(docId: string): Promise<void> {
-    await supabase.from('hr_documents').update({ status: 'acknowledged' }).eq('id', docId);
+    const { error } = await supabase.from('hr_documents').update({ status: 'acknowledged' }).eq('id', docId);
+    if (error) throw new Error(error.message || 'Failed to acknowledge document');
   },
 };

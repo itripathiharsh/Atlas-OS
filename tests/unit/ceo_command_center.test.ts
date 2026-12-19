@@ -17,10 +17,10 @@ describe('CEO Command Center & Executive Telemetry Test Suite (§₹0 First)', (
       expect(accessControlService.canAccessCEOWorkspace(user)).toBe(true);
     });
 
-    it('grants CEO access to executive leadership titles (CEO, Chief Executive, Founder, Managing Director)', () => {
-      expect(accessControlService.isCEO({ role: 'admin', title: 'Chief Executive Officer' } as any)).toBe(true);
-      expect(accessControlService.isCEO({ role: 'manager', title: 'Co-Founder & CEO' } as any)).toBe(true);
-      expect(accessControlService.isCEO({ role: 'employee', title: 'Managing Director' } as any)).toBe(true);
+    it('denies CEO access based purely on free-text title (BUG-06 remediation)', () => {
+      expect(accessControlService.isCEO({ role: 'admin', title: 'Chief Executive Officer' } as any)).toBe(false);
+      expect(accessControlService.isCEO({ role: 'manager', title: 'Co-Founder & CEO' } as any)).toBe(false);
+      expect(accessControlService.isCEO({ role: 'employee', title: 'Managing Director' } as any)).toBe(false);
     });
 
     it('strictly denies CEO access to normal employees, team leads, standard managers, and interns', () => {

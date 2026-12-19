@@ -48,8 +48,12 @@ DROP POLICY IF EXISTS "Allow update decisions" ON decisions;
 DROP POLICY IF EXISTS "Allow select announcements" ON announcements;
 DROP POLICY IF EXISTS "Allow insert announcements" ON announcements;
 DROP POLICY IF EXISTS "Allow update announcements" ON announcements;
-DROP POLICY IF EXISTS "Allow anon read on project_doubts" ON project_doubts;
-DROP POLICY IF EXISTS "Allow authenticated full access on project_doubts" ON project_doubts;
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'project_doubts') THEN
+    DROP POLICY IF EXISTS "Allow anon read on project_doubts" ON project_doubts;
+    DROP POLICY IF EXISTS "Allow authenticated full access on project_doubts" ON project_doubts;
+  END IF;
+END $$;
 
 -- --------------------------------------------------------------------------
 -- 2. HELPER FUNCTIONS — authoritative, SECURITY DEFINER, no client input
@@ -509,15 +513,18 @@ CREATE POLICY "Leads and admins can create announcements"
   ON announcements FOR ALL TO authenticated
   USING (public.is_team_lead_or_above() OR public.is_admin_or_super());
 
-DROP POLICY IF EXISTS "Active users can view project doubts" ON project_doubts;
-DROP POLICY IF EXISTS "Active users can create and answer project doubts" ON project_doubts;
-CREATE POLICY "Active users can view project doubts"
-  ON project_doubts FOR SELECT TO authenticated
-  USING (public.is_active_user());
-
-CREATE POLICY "Active users can create and answer project doubts"
-  ON project_doubts FOR ALL TO authenticated
-  USING (public.is_active_user());
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'project_doubts') THEN
+    DROP POLICY IF EXISTS "Active users can view project doubts" ON project_doubts;
+    DROP POLICY IF EXISTS "Active users can create and answer project doubts" ON project_doubts;
+    CREATE POLICY "Active users can view project doubts"
+      ON project_doubts FOR SELECT TO authenticated
+      USING (public.is_active_user());
+    CREATE POLICY "Active users can create and answer project doubts"
+      ON project_doubts FOR ALL TO authenticated
+      USING (public.is_active_user());
+  END IF;
+END $$;
 
 -- --------------------------------------------------------------------------
 -- 10. NOTIFICATIONS, AUDIT LOGS — keep strict scoping

@@ -57,7 +57,7 @@ const GOOGLE_CALLBACK_MESSAGES: Record<string, { type: 'success' | 'error'; text
   denied: { type: 'error', text: 'Google authorization was cancelled.' },
   invalid_state: { type: 'error', text: 'Security validation failed. Please try connecting again.' },
   invalid_response: { type: 'error', text: 'Google returned an unexpected response. Please try again.' },
-  no_refresh_token: { type: 'error', text: 'Google did not grant offline access. Remove “Sentio Mind” from your Google Account permissions (myaccount.google.com/permissions), then reconnect.' },
+  no_refresh_token: { type: 'error', text: 'Google did not grant offline access. Remove “Atlas OS” from your Google Account permissions (myaccount.google.com/permissions), then reconnect.' },
   exchange_failed: { type: 'error', text: 'Could not complete sign-in with Google. Please try again.' },
   storage_error: { type: 'error', text: 'The connection was authorized but could not be saved. Please try again.' }
 };

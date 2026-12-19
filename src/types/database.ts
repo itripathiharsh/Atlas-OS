@@ -362,6 +362,7 @@ export interface HolidayRow {
   name: string;
   holiday_date: string;
   description?: string | null;
+  region?: string | null;
   created_at: string;
 }
 

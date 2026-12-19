@@ -18,27 +18,18 @@ export const auditService = {
     return data || [];
   },
 
-  async logAuditEvent(event: {
+  /**
+   * Client-side audit insertion is intentionally disabled (BUG-13 remediation).
+   * Audit entries are written exclusively by server-side SECURITY DEFINER
+   * database triggers and trusted Edge Functions so clients cannot forge logs
+   * or spoof IP addresses. Kept as a safe no-op for backward compatibility.
+   */
+  async logAuditEvent(_event: {
     action: string;
     entityType: string;
     entityId: string;
     details?: Record<string, any>;
   }): Promise<void> {
-    if (!isSupabaseConfigured) return;
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      const { error } = await supabase.from('audit_logs').insert({
-        actor_id: user?.id || null,
-        action: event.action,
-        entity_type: event.entityType,
-        entity_id: event.entityId,
-        details: event.details || null,
-        ip_address: '127.0.0.1'
-      });
-      if (error) throw error;
-    } catch (e) {
-      // Audit is best-effort; log but do not throw to caller to avoid hiding main operation success
-      console.warn('[AuditService] logAuditEvent failed:', e);
-    }
+    // No-op: authoritative audit records are emitted by DB triggers.
   }
 };

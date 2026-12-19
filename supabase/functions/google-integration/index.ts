@@ -147,7 +147,7 @@ async function handleSyncMeeting(userId: string, caller: ReturnType<typeof calle
   if (Array.isArray(meeting.agenda) && meeting.agenda.length > 0) {
     descriptionLines.push('', ...meeting.agenda.map((a: string) => `• ${a}`));
   }
-  descriptionLines.push('', 'Scheduled via Sentio Mind.');
+  descriptionLines.push('', 'Scheduled via Atlas OS.');
 
   try {
     const { accessToken } = await getFreshAccessToken(vaultClient(), userId);

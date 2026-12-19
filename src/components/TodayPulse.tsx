@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { LogIn, LogOut, MapPin, Palmtree } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { hrms2026Service, AttendanceLog, LeaveBalanceItem, hoursBetween } from '../services/hrms2026Service';
+import { holidaysService } from '../services/calendarLeaveService';
 import { getLocalDateString } from '../lib/dateUtils';
-import { upcomingHolidays } from '../lib/indiaLocale';
 import { formatISTTime, ProgressRing, useISTClock } from './motion';
 
 /**
@@ -15,14 +15,29 @@ export const TodayPulse: React.FC<{ navigate: (path: string) => void }> = ({ nav
   const now = useISTClock(1000);
   const [log, setLog] = useState<AttendanceLog | null>(null);
   const [balances, setBalances] = useState<LeaveBalanceItem[]>([]);
+  const [nextHoliday, setNextHoliday] = useState<{ name: string; daysAway: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
 
   const load = async () => {
     if (!user?.id) return;
     const today = getLocalDateString();
-    const [logs, bal] = await Promise.all([hrms2026Service.getAttendanceLogs(), hrms2026Service.getLeaveBalances(user.id)]);
+    const [logs, bal, hols] = await Promise.all([
+      hrms2026Service.getAttendanceLogs().catch(() => [] as AttendanceLog[]),
+      hrms2026Service.getLeaveBalances(user.id).catch(() => [] as LeaveBalanceItem[]),
+      holidaysService.getHolidays().catch(() => []),
+    ]);
     setLog(logs.find((l) => l.user_id === user.id && l.work_date === today) || null);
     setBalances(bal);
+    const startMs = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()).getTime();
+    const next = hols
+      .map((h) => {
+        const [y, m, d] = h.holiday_date.split('-').map(Number);
+        return { name: h.name, daysAway: Math.round((new Date(y, m - 1, d).getTime() - startMs) / 86_400_000) };
+      })
+      .filter((h) => h.daysAway >= 0)
+      .sort((a, b) => a.daysAway - b.daysAway)[0] || null;
+    setNextHoliday(next);
   };
 
   useEffect(() => {
@@ -37,15 +52,18 @@ export const TodayPulse: React.FC<{ navigate: (path: string) => void }> = ({ nav
   const leaveLeft = balances
     .filter((b) => b.leave_type !== 'unpaid')
     .reduce((s, b) => s + (Number(b.total_days) - Number(b.used_days) - Number(b.pending_days)), 0);
-  const holiday = upcomingHolidays(now, 1)[0];
+  const holiday = nextHoliday;
 
   const toggle = async () => {
     if (!user?.id || busy) return;
     setBusy(true);
+    setErr(null);
     try {
       if (clockedIn && log) await hrms2026Service.clockOut(log.id);
-      else await hrms2026Service.clockIn(user.id, 'office', user.location || 'Bengaluru, IN');
+      else await hrms2026Service.clockIn(user.id, 'office', user.location || 'India');
       await load();
+    } catch (e: any) {
+      setErr(e?.message || 'Could not update attendance');
     } finally {
       setBusy(false);
     }
@@ -100,6 +118,7 @@ export const TodayPulse: React.FC<{ navigate: (path: string) => void }> = ({ nav
         {clockedIn ? <LogOut size={15} /> : <LogIn size={15} />}
         {busy ? 'Saving…' : clockedIn ? 'Clock out' : log ? 'Resume shift' : 'Clock in'}
       </button>
+      {err && <div role="alert" style={{ fontSize: '0.72rem', color: '#FCA5A5' }}>{err}</div>}
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
         <button
@@ -137,7 +156,7 @@ export const TodayPulse: React.FC<{ navigate: (path: string) => void }> = ({ nav
           }}
         >
           <span style={{ display: 'block', fontSize: '0.68rem', color: 'rgba(255,255,255,0.55)' }}>
-            {holiday ? `${holiday.emoji} in ${holiday.daysAway}d` : 'Holidays'}
+            {holiday ? `🎉 in ${holiday.daysAway}d` : 'Holidays'}
           </span>
           <span style={{ display: 'block', fontSize: '0.86rem', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {holiday?.name || '—'}

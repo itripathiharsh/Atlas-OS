@@ -2,12 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Building2, CalendarDays, Clock, Laptop, LogIn, LogOut, MapPin, Sparkles, Timer, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { hrms2026Service, AttendanceLog, WorkMode, hoursBetween } from '../services/hrms2026Service';
+import { holidaysService } from '../services/calendarLeaveService';
+import { HolidayRow } from '../types/database';
 import { usersService } from '../services/usersService';
 import { Person } from '../data/atlasData';
 import { UserAvatar } from '../components/UserAvatar';
 import { CountUp, ProgressRing, formatISTTime, useISTClock } from '../components/motion';
 import { getLocalDateString } from '../lib/dateUtils';
-import { INDIAN_HOLIDAYS } from '../lib/indiaLocale';
 
 interface AttendanceScreenProps {
   navigate: (path: string) => void;
@@ -39,18 +40,25 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({ navigate }) 
   const now = useISTClock(1000);
   const [logs, setLogs] = useState<AttendanceLog[]>([]);
   const [people, setPeople] = useState<Person[]>([]);
+  const [holidays, setHolidays] = useState<HolidayRow[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [mutating, setMutating] = useState(false);
   const [selectedMode, setSelectedMode] = useState<WorkMode>('office');
 
   const loadData = async () => {
+    setError(null);
     try {
-      const [attList, dir] = await Promise.all([
+      const [attList, dir, holList] = await Promise.all([
         hrms2026Service.getAttendanceLogs(),
         usersService.getPeopleDirectory().catch(() => [] as Person[]),
+        holidaysService.getHolidays().catch(() => [] as HolidayRow[]),
       ]);
       setLogs(attList);
       setPeople(dir);
+      setHolidays(holList);
+    } catch (e: any) {
+      setError(e?.message || 'Failed to load attendance data');
     } finally {
       setLoading(false);
     }
@@ -86,11 +94,11 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({ navigate }) 
         hours: log ? liveHours(log) : 0,
         isToday: key === todayStr,
         isFuture: key > todayStr,
-        holiday: INDIAN_HOLIDAYS.find((h) => h.date === key),
+        holiday: holidays.find((h) => h.holiday_date === key),
       };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [myLogs, todayStr, nowHHMM]);
+  }, [myLogs, todayStr, nowHHMM, holidays]);
   const weekHours = week.reduce((s, d) => s + d.hours, 0);
 
   /** Last 5 weeks heatmap (Mon-aligned). */
@@ -106,13 +114,13 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({ navigate }) 
         day,
         hours: log ? liveHours(log) : 0,
         weekend: day.getDay() === 0 || day.getDay() === 6,
-        holiday: INDIAN_HOLIDAYS.find((h) => h.date === key),
+        holiday: holidays.find((h) => h.holiday_date === key),
         future: key > todayStr,
         late: log ? isLate(log.clock_in) : false,
       };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [myLogs, todayStr]);
+  }, [myLogs, todayStr, holidays]);
 
   const completedLogs = myLogs.filter((l) => l.clock_in);
   const avgCheckIn = completedLogs.length
@@ -129,10 +137,13 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({ navigate }) 
   const handleToggleClock = async () => {
     if (!user?.id || mutating) return;
     setMutating(true);
+    setError(null);
     try {
       if (isClockedIn && myTodayLog) await hrms2026Service.clockOut(myTodayLog.id);
       else await hrms2026Service.clockIn(user.id, selectedMode, user.location || 'India');
       await loadData();
+    } catch (e: any) {
+      setError(e?.message || 'Could not update attendance');
     } finally {
       setMutating(false);
     }
@@ -141,8 +152,13 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({ navigate }) 
   const handleModeChange = async (mode: WorkMode) => {
     setSelectedMode(mode);
     if (isClockedIn && myTodayLog) {
-      await hrms2026Service.switchWorkMode(myTodayLog.id, mode);
-      await loadData();
+      setError(null);
+      try {
+        await hrms2026Service.switchWorkMode(myTodayLog.id, mode);
+        await loadData();
+      } catch (e: any) {
+        setError(e?.message || 'Could not update work mode');
+      }
     }
   };
 
@@ -235,6 +251,11 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({ navigate }) 
       </section>
 
       <div className="page-container">
+        {error && (
+          <div role="alert" className="list-row tone-danger" style={{ marginBottom: 14 }}>
+            <span className="list-row-main"><span className="list-row-title" style={{ whiteSpace: 'normal' }}>{error}</span></span>
+          </div>
+        )}
         <div className="kpi-grid">
           <div className="kpi-card">
             <div className="kpi-label">
@@ -361,7 +382,7 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({ navigate }) 
                         animation: `popIn 420ms var(--ease-spring) ${i * 12}ms both`,
                       }}
                     >
-                      {c.holiday ? c.holiday.emoji : c.day.getDate()}
+                      {c.holiday ? '🎉' : c.day.getDate()}
                     </span>
                   );
                 })}

@@ -36,13 +36,11 @@ export const accessControlService = {
   },
 
   /**
-   * Check if user has CEO / Executive authority
+   * Check if user has CEO / Executive authority (strictly role-based; never free-text title).
    */
   isCEO(user?: ProfileRow | { role?: string; title?: string } | null): boolean {
     if (!user) return false;
-    if (user.role === 'super_admin' || user.role === 'ceo') return true;
-    if (/CEO|Chief Executive|Founder|Managing Director/i.test((user as any).title || '')) return true;
-    return false;
+    return user.role === 'super_admin' || user.role === 'ceo';
   },
 
   /**
@@ -53,17 +51,12 @@ export const accessControlService = {
   },
 
   /**
-   * Check if user has HR operational permissions (HR role, People Operations dept, or Admin/SuperAdmin)
+   * Check if user has HR operational permissions (strictly role-based; never free-text department).
    */
   isHR(user?: ProfileRow | { role?: string; department?: string; department_name?: string } | null): boolean {
     if (!user) return false;
     const role = user.role;
-    if (role === 'super_admin' || role === 'admin' || role === 'hr') return true;
-    const dept = (user as any).department_name || (user as any).department || '';
-    if (/People Operations|Human Resources|People & Talent|People/i.test(dept)) {
-      return role === 'manager' || role === 'team_lead' || role === 'employee' || role === 'hr';
-    }
-    return false;
+    return role === 'super_admin' || role === 'admin' || role === 'hr';
   },
 
   /**

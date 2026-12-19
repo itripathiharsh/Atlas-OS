@@ -188,12 +188,12 @@ export const ceoService = {
         .select('*, author:profiles!author_id(name), project:projects!project_id(name)')
         .order('created_at', { ascending: false }),
 
-      // 5. Meetings with outcomes
+      // 5. Meetings with outcomes (uses canonical starts_at / date columns from migration 013)
       supabase
         .from('meetings')
         .select('*, project:projects(name), lead:profiles!lead_id(name), decisions(*)')
-        .gte('scheduled_at', today)
-        .order('scheduled_at', { ascending: true })
+        .gte('date', today)
+        .order('date', { ascending: true })
         .limit(10),
 
       // 6. Profiles (People Signal)
@@ -364,19 +364,19 @@ export const ceoService = {
     // Process Meetings with Outcomes
     const meetingsList: CEOMeetingItem[] = (meetingsRes.data || []).map((m: any) => {
       const decs = m.decisions || [];
-      const notes = m.notes || '';
-      const hasMom = !!m.notes || decs.length > 0;
+      const hasMom = !!m.summary || (Array.isArray(m.agenda) && m.agenda.length > 0) || decs.length > 0;
+      const startIso = m.starts_at || (m.date ? `${m.date}T00:00:00` : '');
       return {
         id: m.id,
         title: m.title,
-        startDate: m.scheduled_at,
-        endDate: m.end_time,
+        startDate: startIso,
+        endDate: undefined,
         projectName: m.project?.name,
         leadName: m.lead?.name,
         hasMom,
         decisionsMadeCount: decs.length,
-        actionItemsCount: (m.action_items || []).length,
-        actionItemsSummary: (m.action_items || []).map((ai: any) => ai.title || ai.text).slice(0, 3)
+        actionItemsCount: 0,
+        actionItemsSummary: []
       };
     });
 

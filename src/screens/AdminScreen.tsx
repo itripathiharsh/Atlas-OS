@@ -509,7 +509,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ navigate }) => {
               </table>
             </div>
             <div className="card-body" style={{ fontSize: '0.76rem', color: 'var(--text-muted)', borderTop: '1px solid var(--border-subtle)' }}>
-              HR Operations is also open to managers, leads and employees in the People Operations department. Anyone whose title says CEO, founder or MD gets the Command Centre.
+              Access is strictly role-based and enforced at both the API and PostgreSQL Row Level Security layers. Free-text job titles and department names never grant elevated privileges.
             </div>
           </div>
         )}

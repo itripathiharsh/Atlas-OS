@@ -29,6 +29,7 @@ import {
 } from '../services/hrService';
 import { usersService } from '../services/usersService';
 import { holidaysService } from '../services/calendarLeaveService';
+import { useAuth } from '../context/AuthContext';
 import { DepartmentRow, TeamRow, EmployeeLifecycleStatus, HolidayRow } from '../types/database';
 import { getLocalDateString } from '../lib/dateUtils';
 import { UserAvatar } from '../components/UserAvatar';
@@ -43,6 +44,8 @@ interface HROperationsScreenProps {
 export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
   initialTab = 'overview',
 }) => {
+  const { user: currentUser } = useAuth();
+  const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'super_admin';
   const baseId = useId();
   const [activeTab, setActiveTab] = useState<'overview' | 'people' | 'leave' | 'calendar' | 'onboarding' | 'offboarding' | 'activity'>(initialTab);
 
@@ -276,7 +279,7 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
         teamId: editTeamId || null,
         managerId: editManagerId || null,
         lifecycleStatus: editLifecycle,
-        accountStatus: editAccountStatus,
+        ...(isAdmin ? { accountStatus: editAccountStatus } : {}),
         phone: editPhone,
       });
       setEditingProfile(false);
@@ -1124,11 +1127,12 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
                   </div>
                   <div>
                     <label htmlFor={`${baseId}-edit-acc`} className="atlas-label">Account Status</label>
-                    <select id={`${baseId}-edit-acc`} className="atlas-select" value={editAccountStatus} onChange={(e) => setEditAccountStatus(e.target.value)}>
+                    <select id={`${baseId}-edit-acc`} className="atlas-select" value={editAccountStatus} disabled={!isAdmin} onChange={(e) => setEditAccountStatus(e.target.value)}>
                       <option value="active">Active</option>
                       <option value="pending">Pending</option>
                       <option value="deactivated">Deactivated</option>
                     </select>
+                    {!isAdmin && <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Only Admins may change account status.</span>}
                   </div>
                 </div>
                 <div>

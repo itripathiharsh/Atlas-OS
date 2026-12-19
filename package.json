@@ -9,6 +9,7 @@
     "lint": "oxlint",
     "check-secrets": "node scripts/check-secrets.js",
     "test:unit": "vitest run",
+    "test:db": "vitest run --config vitest.db.config.ts",
     "test:unit:watch": "vitest",
     "test:e2e": "playwright test",
     "preview": "vite preview"
@@ -22,6 +23,7 @@
     "react-dom": "^19.2.8"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@playwright/test": "^1.62.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",

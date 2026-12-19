@@ -92,8 +92,8 @@ export async function disconnectGoogle(): Promise<GoogleConnectionInfo> {
 }
 
 /**
- * Creates or updates the Google Calendar event (+ real Meet conference) for a
- * Sentio Mind meeting. Server-side the caller's JWT enforces every RLS rule;
+ * Creates or updates the Google Calendar event (+ real Meet conference) for an
+ * Atlas meeting. Server-side the caller's JWT enforces every RLS rule;
  * on failure the meeting's integration_status is set to 'failed'.
  */
 export async function syncMeetingToGoogle(meetingId: string): Promise<SyncMeetingToGoogleResult> {

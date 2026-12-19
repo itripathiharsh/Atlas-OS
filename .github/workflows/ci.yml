@@ -2,7 +2,7 @@ name: Atlas CI / CD Quality Gate
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, 'feat/**', 'fix/**', 'redesign-*']
   pull_request:
     branches: [main, master]
 
@@ -37,3 +37,6 @@ jobs:
 
       - name: Run Unit & Service Test Suites
         run: npm run test:unit
+
+      - name: Run PostgreSQL Migration & RLS Security Tests
+        run: npm run test:db

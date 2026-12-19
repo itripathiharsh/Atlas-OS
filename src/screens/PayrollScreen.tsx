@@ -68,19 +68,26 @@ export const PayrollScreen: React.FC<PayrollScreenProps> = () => {
   const [runs, setRuns] = useState<PayrollRunItem[]>([]);
   const [selectedSlip, setSelectedSlip] = useState<PayslipItem | null>(null);
   const [disbursing, setDisbursing] = useState<string | null>(null);
+  const [payError, setPayError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const canManagePayroll = accessControlService.isHR(user) || accessControlService.isCEO(user);
 
   const loadData = async () => {
     if (!user?.id) return;
-    const [slips, batchRuns] = await Promise.all([
-      hrms2026Service.getMyPayslips(user.id),
-      canManagePayroll ? hrms2026Service.getPayrollRuns() : Promise.resolve([] as PayrollRunItem[]),
-    ]);
-    setPayslips([...slips].sort((a, b) => b.pay_date.localeCompare(a.pay_date)));
-    setRuns(batchRuns);
-    setLoading(false);
+    setPayError(null);
+    try {
+      const [slips, batchRuns] = await Promise.all([
+        hrms2026Service.getMyPayslips(user.id),
+        canManagePayroll ? hrms2026Service.getPayrollRuns() : Promise.resolve([] as PayrollRunItem[]),
+      ]);
+      setPayslips([...slips].sort((a, b) => b.pay_date.localeCompare(a.pay_date)));
+      setRuns(batchRuns);
+    } catch (err: any) {
+      setPayError(err?.message || 'Failed to load payroll data');
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -112,9 +119,12 @@ export const PayrollScreen: React.FC<PayrollScreenProps> = () => {
 
   const handleDisburseRun = async (runId: string) => {
     setDisbursing(runId);
+    setPayError(null);
     try {
       await hrms2026Service.disbursePayrollRun(runId, user?.name || 'Payroll Admin');
       await loadData();
+    } catch (err: any) {
+      setPayError(err?.message || 'Failed to disburse payroll run');
     } finally {
       setDisbursing(null);
     }
@@ -197,6 +207,11 @@ export const PayrollScreen: React.FC<PayrollScreenProps> = () => {
       </section>
 
       <div className="page-container">
+        {payError && (
+          <div role="alert" className="list-row tone-danger" style={{ marginBottom: 14 }}>
+            <span className="list-row-main"><span className="list-row-title" style={{ whiteSpace: 'normal' }}>{payError}</span></span>
+          </div>
+        )}
         <div className="kpi-grid">
           <div className="kpi-card">
             <div className="kpi-label">

@@ -13,16 +13,16 @@ describe('People Operations (HR) Workspace Test Suite (§₹0 First)', () => {
       expect(accessControlService.isHR({ role: 'hr' as UserRole } as any)).toBe(true);
     });
 
-    it('grants HR access to staff in People Operations or Human Resources departments', () => {
+    it('denies HR access based purely on free-text department name (BUG-05 remediation)', () => {
       expect(accessControlService.isHR({
         role: 'manager',
         department_name: 'People Operations'
-      } as any)).toBe(true);
+      } as any)).toBe(false);
 
       expect(accessControlService.isHR({
         role: 'employee',
         department: 'Human Resources & Talent'
-      } as any)).toBe(true);
+      } as any)).toBe(false);
     });
 
     it('strictly denies HR access to normal employees, team leads, and standard managers in other departments', () => {

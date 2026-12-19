@@ -372,9 +372,9 @@ export function buildSeedDb(): Record<string, any[]> {
       { id: 'il-1', user_id: 'u-int-05', log_date: dayOffsetDate(-1), summary: 'Added tests for leave overlap with holidays and fixed a date bug around IST midnight.', blockers: 'None', hours_logged: 7.5, mood: 'energized', created_at: dayOffsetIso(-1) },
     ],
     notifications: [
-      { id: 'n-1', user_id: 'u-admin-01', title: 'New leave request', message: 'Ananya Deshpande requested 4 days of earned leave.', is_read: false, type: 'leave', link: '/people/hr', created_at: dayOffsetIso(-1) },
-      { id: 'n-2', user_id: 'u-admin-01', title: 'Milestone completed', message: 'New Regime TDS slabs marked done in Payroll Engine v3.', is_read: true, type: 'project', link: '/projects', created_at: dayOffsetIso(-3) },
-      { id: 'n-3', user_id: 'u-admin-01', title: 'Payroll ready for approval', message: 'December 2026 payroll (12 employees, ₹38.6 L net) is staged.', is_read: false, type: 'system', link: '/payroll', created_at: nowIso() },
+      { id: 'n-1', user_id: 'u-admin-01', title: 'New leave request', subtitle: 'Ananya Deshpande requested 4 days of earned leave.', is_read: false, type: 'leave', link_url: '/people/hr', created_at: dayOffsetIso(-1) },
+      { id: 'n-2', user_id: 'u-admin-01', title: 'Milestone completed', subtitle: 'New Regime TDS slabs marked done in Payroll Engine v3.', is_read: true, type: 'project', link_url: '/projects', created_at: dayOffsetIso(-3) },
+      { id: 'n-3', user_id: 'u-admin-01', title: 'Payroll ready for approval', subtitle: 'December 2026 payroll (12 employees, ₹38.6 L net) is staged.', is_read: false, type: 'system', link_url: '/payroll', created_at: nowIso() },
     ],
     audit_logs: [
       { id: 'al-1', actor_id: 'u-admin-01', action: 'WORKSPACE_INITIALIZED', entity_type: 'system', entity_id: 'atlas-os', details: { environment: 'local' }, created_at: nowIso() },

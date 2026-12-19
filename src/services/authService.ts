@@ -41,9 +41,13 @@ const PRIVILEGED_PROFILE_FIELDS = [
   'email',
   'role',
   'account_status',
+  'lifecycle_status',
   'department_id',
   'team_id',
   'manager_id',
+  'title',
+  'joined_date',
+  'work_hours',
   'created_at'
 ] as const;
 
@@ -54,7 +58,17 @@ export type AuthResolution =
   | { state: 'profile_missing'; userId: string; email: string }
   | { state: 'authenticated'; profile: ProfileRow };
 
-const VALID_ROLES: UserRole[] = ['super_admin', 'admin', 'manager', 'team_lead', 'employee', 'guest'];
+const VALID_ROLES: UserRole[] = [
+  'super_admin',
+  'ceo',
+  'admin',
+  'hr',
+  'manager',
+  'team_lead',
+  'employee',
+  'intern',
+  'guest'
+];
 const VALID_STATUSES: AccountStatus[] = ['pending', 'active', 'rejected', 'deactivated'];
 
 /**
@@ -234,6 +248,32 @@ export const authService = {
       return { error: null };
     } catch (err: any) {
       return { error: err?.message || 'Failed to resend verification email.' };
+    }
+  },
+
+  async sendPasswordReset(email: string): Promise<{ error: string | null }> {
+    if (!isSupabaseConfigured) return { error: AUTH_NOT_CONFIGURED_MESSAGE };
+    try {
+      const redirectTo = typeof window !== 'undefined' ? `${window.location.origin}/reset` : undefined;
+      const { error } = await supabase.auth.resetPasswordForEmail(email, redirectTo ? { redirectTo } : undefined);
+      if (error) return { error: error.message };
+      return { error: null };
+    } catch (err: any) {
+      return { error: err?.message || 'Failed to send password reset email.' };
+    }
+  },
+
+  async updatePassword(newPassword: string): Promise<{ error: string | null }> {
+    if (!isSupabaseConfigured) return { error: AUTH_NOT_CONFIGURED_MESSAGE };
+    if (!newPassword || newPassword.length < 8) {
+      return { error: 'Password must be at least 8 characters.' };
+    }
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) return { error: error.message };
+      return { error: null };
+    } catch (err: any) {
+      return { error: err?.message || 'Failed to update password.' };
     }
   },
 

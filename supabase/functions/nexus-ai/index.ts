@@ -64,7 +64,7 @@ serve(async (req) => {
       supabase.from('projects').select('name, status, progress, deadline').limit(5),
       supabase.from('tasks').select('title, priority, status, due_date').limit(8),
       supabase.from('decisions').select('code, title, impact').order('created_at', { ascending: false }).limit(5),
-      supabase.from('knowledge_documents').select('code, title, category, version').limit(5)
+      supabase.from('knowledge_documents').select('code, title, version, category:knowledge_categories(name)').limit(5)
     ]);
 
     // 3. Isolate untrusted operational data to defend against prompt-injection (§Pillar 8)

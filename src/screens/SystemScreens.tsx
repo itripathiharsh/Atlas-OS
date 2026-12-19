@@ -97,12 +97,9 @@ export const SystemScreens: React.FC<SystemScreensProps> = ({ type, navigate }) 
 
     const updates: Partial<ProfileRow> = {
       name: name.trim() || user?.name || 'Teammate',
-      title: title.trim() || 'Team Member',
       phone: phone.trim(),
-      work_hours: workHours.trim(),
       timezone: timezone.trim(),
       location: location.trim(),
-      joined_date: joinedDate,
       avatar_url: avatarUrl,
       notification_preferences: notifications
     };
@@ -234,7 +231,8 @@ export const SystemScreens: React.FC<SystemScreensProps> = ({ type, navigate }) 
                   </div>
                   <div>
                     <label htmlFor="settings-job-title" className="atlas-label">Job title</label>
-                    <input id="settings-job-title" className="atlas-input" type="text" required placeholder="e.g. Senior Backend Engineer" value={title} onChange={(e) => setTitle(e.target.value)} />
+                    <input id="settings-job-title" className="atlas-input" type="text" disabled value={title} />
+                    <span className="settings-hint"><Lock size={11} /> Managed by HR</span>
                   </div>
                   <div>
                     <label htmlFor="settings-email" className="atlas-label">Work email</label>
@@ -262,7 +260,8 @@ export const SystemScreens: React.FC<SystemScreensProps> = ({ type, navigate }) 
                 <div className="card-body settings-grid">
                   <div>
                     <label htmlFor="settings-work-hours" className="atlas-label">Working hours</label>
-                    <input id="settings-work-hours" className="atlas-input" type="text" placeholder="09:30 AM – 06:30 PM" value={workHours} onChange={(e) => setWorkHours(e.target.value)} />
+                    <input id="settings-work-hours" className="atlas-input" type="text" disabled value={workHours} />
+                    <span className="settings-hint"><Lock size={11} /> Managed by HR</span>
                   </div>
                   <div>
                     <label htmlFor="settings-timezone" className="atlas-label">Time zone</label>
@@ -281,7 +280,8 @@ export const SystemScreens: React.FC<SystemScreensProps> = ({ type, navigate }) 
                   </div>
                   <div>
                     <label htmlFor="settings-joined-date" className="atlas-label">Date of joining</label>
-                    <input id="settings-joined-date" className="atlas-input" type="date" value={joinedDate} onChange={(e) => setJoinedDate(e.target.value)} />
+                    <input id="settings-joined-date" className="atlas-input" type="date" disabled value={joinedDate} />
+                    <span className="settings-hint"><Lock size={11} /> Managed by HR</span>
                   </div>
                 </div>
               </section>

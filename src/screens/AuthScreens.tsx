@@ -190,6 +190,155 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({ screenType, initialMod
     }
   };
 
+  // Dedicated recovery, setup, and invite flows (BUG-04 remediation)
+  if (screenType === 'forgot') {
+    const handleForgot = async (e: React.FormEvent) => {
+      e.preventDefault();
+      setError(null);
+      setSuccessInfo(null);
+      if (!email.trim()) {
+        setError('Please enter your work email address.');
+        return;
+      }
+      setLoading(true);
+      const res = await authService.sendPasswordReset(email.trim());
+      setLoading(false);
+      if (res.error) setError(res.error);
+      else setSuccessInfo(`If an account exists for ${email.trim()}, a password reset link has been sent.`);
+    };
+    return (
+      <div className="auth-shell">
+        <ToastContainer toasts={toasts} removeToast={removeToast} />
+        <LeftBrandPanel onHome={() => navigate('/')} />
+        <main className="auth-form-panel">
+          <div className="auth-form-wrap">
+            <div className="auth-head">
+              <h2 className="auth-title">Reset <span className="font-serif-accent">password</span></h2>
+              <p className="auth-sub">Enter your work email and we will send a secure reset link.</p>
+            </div>
+            {error && <div className="auth-alert danger" role="alert"><AlertCircle size={16} /><span>{error}</span></div>}
+            {successInfo && <div className="auth-alert ok" role="status"><CheckCircle2 size={16} /><span>{successInfo}</span></div>}
+            <form onSubmit={handleForgot} className="auth-form" noValidate>
+              <div className="auth-field">
+                <label htmlFor="forgot-email">Work email</label>
+                <div className="auth-input-wrap">
+                  <Mail size={16} className="auth-input-icon" aria-hidden />
+                  <input id="forgot-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.in" required />
+                </div>
+              </div>
+              <button type="submit" className="auth-submit" disabled={loading || !isSupabaseConfigured}>
+                {loading ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+                <span>{loading ? 'Sending…' : 'Send reset link'}</span>
+              </button>
+            </form>
+            <button type="button" className="auth-ghost" onClick={() => navigate('/login')}>Back to sign in</button>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (screenType === 'reset') {
+    const handleReset = async (e: React.FormEvent) => {
+      e.preventDefault();
+      setError(null);
+      setSuccessInfo(null);
+      setLoading(true);
+      const res = await authService.updatePassword(password);
+      setLoading(false);
+      if (res.error) setError(res.error);
+      else {
+        setSuccessInfo('Password updated. You can now sign in with your new password.');
+        setPassword('');
+      }
+    };
+    return (
+      <div className="auth-shell">
+        <ToastContainer toasts={toasts} removeToast={removeToast} />
+        <LeftBrandPanel onHome={() => navigate('/')} />
+        <main className="auth-form-panel">
+          <div className="auth-form-wrap">
+            <div className="auth-head">
+              <h2 className="auth-title">Choose a new <span className="font-serif-accent">password</span></h2>
+              <p className="auth-sub">Use at least 8 characters. Open this page directly from your reset email link.</p>
+            </div>
+            {error && <div className="auth-alert danger" role="alert"><AlertCircle size={16} /><span>{error}</span></div>}
+            {successInfo && <div className="auth-alert ok" role="status"><CheckCircle2 size={16} /><span>{successInfo}</span></div>}
+            <form onSubmit={handleReset} className="auth-form" noValidate>
+              <div className="auth-field">
+                <label htmlFor="reset-password">New password</label>
+                <div className="auth-input-wrap">
+                  <Lock size={16} className="auth-input-icon" aria-hidden />
+                  <input id="reset-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Minimum 8 characters" minLength={8} required />
+                  <button type="button" className="auth-eye" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+              </div>
+              <button type="submit" className="auth-submit" disabled={loading || !isSupabaseConfigured}>
+                {loading ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+                <span>{loading ? 'Updating…' : 'Update password'}</span>
+              </button>
+            </form>
+            <button type="button" className="auth-ghost" onClick={() => navigate('/login')}>Back to sign in</button>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (screenType === 'invite' || screenType === 'setup') {
+    const isInvite = screenType === 'invite';
+    const handleComplete = async (e: React.FormEvent) => {
+      e.preventDefault();
+      setError(null);
+      if (!name.trim() || password.length < 8) {
+        setError('Enter your full name and a password of at least 8 characters.');
+        return;
+      }
+      setLoading(true);
+      const res = await signUp(email.trim(), password, name.trim());
+      setLoading(false);
+      if (res.error) setError(res.error);
+      else if (res.needsConfirmation) setConfirmationSent(true);
+      else navigate('/my-work');
+    };
+    return (
+      <div className="auth-shell">
+        <ToastContainer toasts={toasts} removeToast={removeToast} />
+        <LeftBrandPanel onHome={() => navigate('/')} />
+        <main className="auth-form-panel">
+          <div className="auth-form-wrap">
+            <div className="auth-head">
+              <h2 className="auth-title">{isInvite ? <>Accept <span className="font-serif-accent">invite</span></> : <>Set up <span className="font-serif-accent">account</span></>}</h2>
+              <p className="auth-sub">{isInvite ? 'Complete your profile to join your organisation. Your admin approves access.' : 'Create your Atlas OS account. After verification, your admin configures organisation placement.'}</p>
+            </div>
+            {error && <div className="auth-alert danger" role="alert"><AlertCircle size={16} /><span>{error}</span></div>}
+            <form onSubmit={handleComplete} className="auth-form" noValidate>
+              <div className="auth-field">
+                <label htmlFor="setup-name">Full name</label>
+                <div className="auth-input-wrap"><User size={16} className="auth-input-icon" aria-hidden /><input id="setup-name" type="text" value={name} onChange={(e) => setName(e.target.value)} required /></div>
+              </div>
+              <div className="auth-field">
+                <label htmlFor="setup-email">Work email</label>
+                <div className="auth-input-wrap"><Mail size={16} className="auth-input-icon" aria-hidden /><input id="setup-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
+              </div>
+              <div className="auth-field">
+                <label htmlFor="setup-password">Password</label>
+                <div className="auth-input-wrap"><Lock size={16} className="auth-input-icon" aria-hidden /><input id="setup-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} placeholder="At least 8 characters" required /></div>
+              </div>
+              <button type="submit" className="auth-submit" disabled={loading || !isSupabaseConfigured}>
+                {loading ? <Loader2 size={16} className="animate-spin" /> : <ArrowRight size={16} />}
+                <span>{loading ? 'Submitting…' : isInvite ? 'Accept & continue' : 'Create account'}</span>
+              </button>
+            </form>
+            <button type="button" className="auth-ghost" onClick={() => navigate('/login')}>Already have an account? Sign in</button>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   // Confirmation email view
   if (confirmationSent) {
     return (

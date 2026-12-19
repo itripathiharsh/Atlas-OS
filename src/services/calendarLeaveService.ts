@@ -328,6 +328,8 @@ export const leaveService = {
             subtitle: `${request.leave_type.charAt(0).toUpperCase()}${request.leave_type.slice(1)} · ${request.start_date} → ${request.end_date} (${request.total_days} day${request.total_days === 1 ? '' : 's'})`,
             linkUrl: '/leave',
             type: 'leave_requested',
+            contextType: 'leave_requested',
+            contextId: request.id,
             dedupeKey: `leave_submitted:${request.id}:${reviewer.id}`
           });
           notifiedReviewers++;

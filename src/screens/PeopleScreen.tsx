@@ -626,120 +626,99 @@ const VisualOrgTreeCanvas: React.FC<{
     );
   }
 
-  // Pure dynamic tiers from all 9 roles
-  const tier1Members = people.filter(p => p.role === 'super_admin' || p.role === 'ceo' || p.role === 'admin');
-  const tier2Members = people.filter(p => p.role === 'manager' || p.role === 'hr');
-  const tier3Members = people.filter(p => p.role === 'team_lead');
-  const tier4Members = people.filter(p => p.role === 'employee');
-  const tier5Members = people.filter(p => p.role === 'intern' || p.role === 'guest');
+  // Real reporting hierarchy derived strictly from profiles.manager_id (BUG-14 fix)
+  const byId = new Map(people.map((p) => [p.id, p]));
+  const childrenMap = new Map<string, Person[]>();
+  const roots: Person[] = [];
 
-  // If all people have default role without top-tier leadership, put first member in top tier
-  const effectiveTier1 = tier1Members.length > 0 ? tier1Members : (people.length > 0 ? [people[0]] : []);
-  const effectiveTier4 = tier1Members.length === 0 && people.length > 0 ? tier4Members.filter(p => p.id !== people[0].id) : tier4Members;
+  people.forEach((p) => {
+    const mid = p.managerId && p.managerId !== p.id && byId.has(p.managerId) ? p.managerId : null;
+    if (!mid) {
+      roots.push(p);
+    } else {
+      const list = childrenMap.get(mid) || [];
+      list.push(p);
+      childrenMap.set(mid, list);
+    }
+  });
 
-  const canvasWidth = 1100;
-  const activeTiers: { level: 1 | 2 | 3 | 4 | 5; members: Person[]; title: string; badgeBg: string; badgeBorder: string; badgeColor: string }[] = [];
+  // Fallback if circular data left zero roots
+  if (roots.length === 0 && people.length > 0) roots.push(people[0]);
 
-  if (effectiveTier1.length > 0) {
-    activeTiers.push({
-      level: 1,
-      members: effectiveTier1,
-      title: 'Owner / CEO',
-      badgeBg: 'var(--accent-gold-soft)',
-      badgeBorder: 'var(--accent-gold)',
-      badgeColor: 'var(--atlas-warning-strong)'
-    });
-  }
-  if (tier2Members.length > 0) {
-    activeTiers.push({
-      level: 2,
-      members: tier2Members,
-      title: 'Management / HR',
-      badgeBg: 'var(--status-info-bg)',
-      badgeBorder: 'var(--status-info)',
-      badgeColor: 'var(--atlas-info-strong)'
-    });
-  }
-  if (tier3Members.length > 0) {
-    activeTiers.push({
-      level: 3,
-      members: tier3Members,
-      title: 'Team Lead',
-      badgeBg: 'var(--status-active-bg)',
-      badgeBorder: 'var(--status-active)',
-      badgeColor: 'var(--atlas-success-strong)'
-    });
-  }
-  if (effectiveTier4.length > 0) {
-    activeTiers.push({
-      level: 4,
-      members: effectiveTier4,
-      title: 'Employee',
-      badgeBg: 'var(--accent-indigo-soft)',
-      badgeBorder: 'var(--accent-indigo)',
-      badgeColor: 'var(--accent-indigo)'
-    });
-  }
-  if (tier5Members.length > 0) {
-    activeTiers.push({
-      level: 5,
-      members: tier5Members,
-      title: 'Intern / Guest',
-      badgeBg: 'var(--status-warning-bg)',
-      badgeBorder: 'var(--status-warning)',
-      badgeColor: 'var(--atlas-warning-strong)'
-    });
-  }
+  // Cycle-safe BFS computing real depth levels
+  const tierColors = [
+    { bg: 'var(--accent-gold-soft)', border: 'var(--accent-gold)', color: 'var(--atlas-warning-strong)' },
+    { bg: 'var(--status-info-bg)', border: 'var(--status-info)', color: 'var(--atlas-info-strong)' },
+    { bg: 'var(--status-active-bg)', border: 'var(--status-active)', color: 'var(--atlas-success-strong)' },
+    { bg: 'var(--accent-indigo-soft)', border: 'var(--accent-indigo)', color: 'var(--accent-indigo)' },
+    { bg: 'var(--status-warning-bg)', border: 'var(--status-warning)', color: 'var(--atlas-warning-strong)' },
+  ];
 
+  const visited = new Set<string>();
+  const depthMap = new Map<string, number>();
+  const queue: { person: Person; depth: number }[] = roots.map((r) => ({ person: r, depth: 0 }));
+  roots.forEach((r) => visited.add(r.id));
+
+  while (queue.length > 0) {
+    const { person, depth } = queue.shift()!;
+    depthMap.set(person.id, depth);
+    const kids = childrenMap.get(person.id) || [];
+    kids.forEach((k) => {
+      if (!visited.has(k.id)) {
+        visited.add(k.id);
+        queue.push({ person: k, depth: depth + 1 });
+      }
+    });
+  }
+  // Attach any unreachable nodes (cycle residuals) cleanly at depth 0
+  people.forEach((p) => {
+    if (!depthMap.has(p.id)) depthMap.set(p.id, 0);
+  });
+
+  const maxDepth = Math.max(0, ...Array.from(depthMap.values()));
   const nodes: OrgNodeDef[] = [];
   const edges: { from: string; to: string }[] = [];
-  const tierYSpacing = 180;
+  const tierYSpacing = 185;
   const startY = 70;
+  let maxRowCount = 1;
+  const byDepth: Person[][] = Array.from({ length: maxDepth + 1 }, () => []);
+  people.forEach((p) => byDepth[depthMap.get(p.id) || 0].push(p));
+  byDepth.forEach((row) => {
+    if (row.length > maxRowCount) maxRowCount = row.length;
+  });
+  const canvasWidth = Math.max(1100, maxRowCount * 220);
 
-  activeTiers.forEach((tier, tierIdx) => {
-    const y = startY + tierIdx * tierYSpacing;
-    const count = tier.members.length;
-    tier.members.forEach((person, idx) => {
-      const x = (canvasWidth / (count + 1)) * (idx + 1);
-      const key = person.id || `node-${tier.level}-${idx}`;
+  byDepth.forEach((row, depth) => {
+    const y = startY + depth * tierYSpacing;
+    const style = tierColors[Math.min(depth, tierColors.length - 1)];
+    const level = (Math.min(depth + 1, 5) as 1 | 2 | 3 | 4 | 5);
+    row.forEach((person, idx) => {
+      const x = (canvasWidth / (row.length + 1)) * (idx + 1);
       nodes.push({
-        key,
+        key: person.id,
         x,
         y,
         person,
-        tierRole: person.role.replace('_', ' ').toUpperCase(),
-        tierLevel: tier.level,
-        badgeBg: tier.badgeBg,
-        badgeBorder: tier.badgeBorder,
-        badgeColor: tier.badgeColor
+        tierRole: person.role.replace(/_/g, ' ').toUpperCase(),
+        tierLevel: level,
+        badgeBg: style.bg,
+        badgeBorder: style.border,
+        badgeColor: style.color,
       });
     });
   });
 
-  // Dynamically generate connecting lines between adjacent tiers
-  for (let t = 0; t < activeTiers.length - 1; t++) {
-    const parentTierNodes = nodes.filter(n => n.tierLevel === activeTiers[t].level);
-    const childTierNodes = nodes.filter(n => n.tierLevel === activeTiers[t + 1].level);
-
-    if (parentTierNodes.length > 0 && childTierNodes.length > 0) {
-      childTierNodes.forEach((childNode, cIdx) => {
-        // Connect to closest parent node horizontally
-        const closestParent = parentTierNodes.reduce((prev, curr) =>
-          Math.abs(curr.x - childNode.x) < Math.abs(prev.x - childNode.x) ? curr : prev
-        , parentTierNodes[0]);
-
-        edges.push({
-          from: closestParent.key,
-          to: childNode.key
-        });
-      });
+  // Connect strictly child -> actual manager_id
+  people.forEach((p) => {
+    if (p.managerId && p.managerId !== p.id && byId.has(p.managerId)) {
+      edges.push({ from: p.managerId, to: p.id });
     }
-  }
+  });
 
-  const nodeMap = new Map(nodes.map(n => [n.key, n]));
+  const nodeMap = new Map(nodes.map((n) => [n.key, n]));
   const getNodeAnchorTop = (n: OrgNodeDef) => ({ x: n.x, y: n.y - 36 });
   const getNodeAnchorBottom = (n: OrgNodeDef) => ({ x: n.x, y: n.y + 60 });
-  const canvasHeight = Math.max(500, startY + activeTiers.length * tierYSpacing);
+  const canvasHeight = Math.max(500, startY + (maxDepth + 1) * tierYSpacing);
 
   return (
     <div

@@ -98,7 +98,7 @@ export const notificationsService = {
     linkUrl?: string;
     type?: string;
     /** Workflow linkage enabling per-event sender authorization inside the RPC. */
-    contextType?: 'meeting' | 'task' | 'project' | 'leave' | 'announcement';
+    contextType?: 'meeting' | 'task' | 'project' | 'leave' | 'leave_requested' | 'expense' | 'hr' | 'announcement';
     contextId?: string;
     /** Stable per-event key; guarantees one notification per recipient per event. */
     dedupeKey?: string;

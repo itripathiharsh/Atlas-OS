@@ -33,21 +33,27 @@ export const PerformanceScreen: React.FC<PerformanceScreenProps> = () => {
   const [kudosTo, setKudosTo] = useState('');
   const [kudosBadge, setKudosBadge] = useState('Craftsmanship');
   const [kudosMsg, setKudosMsg] = useState('');
+  const [perfError, setPerfError] = useState<string | null>(null);
 
   const loadData = async () => {
-    const [g, r, k, p] = await Promise.all([
-      hrms2026Service.getPerformanceGoals(),
-      hrms2026Service.getPerformanceReviews(),
-      hrms2026Service.getKudos(),
-      usersService.getPeopleDirectory().catch(() => []),
-    ]);
-    setGoals(g);
-    setReviews(r);
-    setKudosList(k);
-    setPeople(p);
-    if (!kudosTo && p.length > 0) {
-      const other = p.find((person) => person.id !== user?.id) || p[0];
-      setKudosTo(other.id);
+    setPerfError(null);
+    try {
+      const [g, r, k, p] = await Promise.all([
+        hrms2026Service.getPerformanceGoals(),
+        hrms2026Service.getPerformanceReviews(),
+        hrms2026Service.getKudos(),
+        usersService.getPeopleDirectory().catch(() => []),
+      ]);
+      setGoals(g);
+      setReviews(r);
+      setKudosList(k);
+      setPeople(p);
+      if (!kudosTo && p.length > 0) {
+        const other = p.find((person) => person.id !== user?.id) || p[0];
+        setKudosTo(other.id);
+      }
+    } catch (err: any) {
+      setPerfError(err?.message || 'Failed to load performance data');
     }
   };
 
@@ -56,35 +62,50 @@ export const PerformanceScreen: React.FC<PerformanceScreenProps> = () => {
   }, []);
 
   const handleProgressChange = async (goalId: string, progress: number) => {
-    await hrms2026Service.updateGoalProgress(goalId, progress);
-    await loadData();
+    setPerfError(null);
+    try {
+      await hrms2026Service.updateGoalProgress(goalId, progress);
+      await loadData();
+    } catch (err: any) {
+      setPerfError(err?.message || 'Could not update goal progress');
+    }
   };
 
   const handleCreateOKR = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!okrTitle.trim() || !user?.id) return;
-    await hrms2026Service.createPerformanceGoal({
-      owner_id: user.id,
-      title: okrTitle.trim(),
-      cycle: 'Q4 2026',
-      scope: okrScope,
-      key_results: okrKrs
-        .split('\n')
-        .map((s) => s.trim())
-        .filter(Boolean),
-    });
-    setOkrTitle('');
-    setOkrKrs('');
-    setNewOkrOpen(false);
-    await loadData();
+    setPerfError(null);
+    try {
+      await hrms2026Service.createPerformanceGoal({
+        owner_id: user.id,
+        title: okrTitle.trim(),
+        cycle: 'Q4 2026',
+        scope: okrScope,
+        key_results: okrKrs
+          .split('\n')
+          .map((s) => s.trim())
+          .filter(Boolean),
+      });
+      setOkrTitle('');
+      setOkrKrs('');
+      setNewOkrOpen(false);
+      await loadData();
+    } catch (err: any) {
+      setPerfError(err?.message || 'Could not create objective');
+    }
   };
 
   const handleSendKudos = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user?.id || !kudosTo || !kudosMsg.trim()) return;
-    await hrms2026Service.sendKudos(user.id, kudosTo, kudosBadge, kudosMsg.trim());
-    setKudosMsg('');
-    await loadData();
+    setPerfError(null);
+    try {
+      await hrms2026Service.sendKudos(user.id, kudosTo, kudosBadge, kudosMsg.trim());
+      setKudosMsg('');
+      await loadData();
+    } catch (err: any) {
+      setPerfError(err?.message || 'Could not send kudos');
+    }
   };
 
   const avgOKR = goals.length > 0 ? Math.round(goals.reduce((s, g) => s + g.progress, 0) / goals.length) : 0;
@@ -112,6 +133,11 @@ export const PerformanceScreen: React.FC<PerformanceScreenProps> = () => {
       </section>
 
       <div className="page-container">
+        {perfError && (
+          <div role="alert" className="list-row tone-danger" style={{ marginBottom: 14 }}>
+            <span className="list-row-main"><span className="list-row-title" style={{ whiteSpace: 'normal' }}>{perfError}</span></span>
+          </div>
+        )}
         <div className="kpi-grid">
           <div className="kpi-card">
             <div className="kpi-label">
