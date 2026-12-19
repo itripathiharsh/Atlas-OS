@@ -31,7 +31,8 @@ All tenant data is scoped by `organisation_id` with PostgreSQL `AS RESTRICTIVE` 
 | `WEBHOOK_DISPATCHER_SECRET` | `webhooks-dispatcher` | Shared secret header (`x-worker-secret`) for webhook retry worker. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | `google-integration` | Optional Google Calendar/Meet OAuth credentials. |
 | `EXTENSIONS_ENCRYPTION_KEY` | `extensions` | 32-byte base64 AES-256-GCM key for outbound connector secrets. |
-| `GROQ_API_KEY` | `nexus-ai` | Optional AI assistant provider key. |
+| `GROQ_API_KEY` | `atlas-echo`, `nexus-ai` | Optional Groq AI provider key (strictly server-side). |
+| `GROQ_MODEL` | `atlas-echo` | Optional Groq model override (defaults to `llama-3.3-70b-versatile`). |
 
 ---
 
@@ -48,6 +49,7 @@ All tenant data is scoped by `organisation_id` with PostgreSQL `AS RESTRICTIVE` 
    supabase functions deploy webhooks-dispatcher
    supabase functions deploy google-integration
    supabase functions deploy extensions
+   supabase functions deploy atlas-echo
    supabase functions deploy nexus-ai
    ```
 3. **Configure Scheduled Jobs (`pg_cron` or external scheduler):**

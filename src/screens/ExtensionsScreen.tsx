@@ -12,6 +12,7 @@ import {
   extensionsService,
 } from '../services/extensionsService';
 import { ExtensionLogo } from '../components/extensions/ExtensionLogo';
+import { echoService } from '../services/echoService';
 
 interface ExtensionsScreenProps {
   navigate: (path: string) => void;
@@ -38,16 +39,31 @@ export const ExtensionsScreen: React.FC<ExtensionsScreenProps> = ({ navigate }) 
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [echoEnabled, setEchoEnabled] = useState<boolean>(false);
+  const [echoLoading, setEchoLoading] = useState<boolean>(true);
+  const [echoBusy, setEchoBusy] = useState<boolean>(false);
+  const [confirmEchoOff, setConfirmEchoOff] = useState<boolean>(false);
 
   const load = useCallback(async () => {
     setLoadError(null);
+    setEchoLoading(true);
     try {
-      setStatus(await extensionsService.getStatus());
-    } catch (e) {
-      setLoadError(e instanceof ExtensionError && e.code === 'NOT_CONFIGURED'
-        ? 'Add-ons need the "extensions" server function to be deployed.'
-        : (e as Error).message || 'Could not load add-ons.');
-      setStatus({ leadwise: undefined, recap: undefined });
+      const [extRes, echoOn] = await Promise.allSettled([
+        extensionsService.getStatus(),
+        echoService.isEnabled(),
+      ]);
+      if (extRes.status === 'fulfilled') {
+        setStatus(extRes.value);
+      } else {
+        const e = extRes.reason;
+        setLoadError(e instanceof ExtensionError && e.code === 'NOT_CONFIGURED'
+          ? 'External integrations need the "extensions" server function to be deployed.'
+          : (e as Error)?.message || 'Could not load integrations.');
+        setStatus({ leadwise: undefined, recap: undefined });
+      }
+      setEchoEnabled(echoOn.status === 'fulfilled' ? echoOn.value : false);
+    } finally {
+      setEchoLoading(false);
     }
   }, []);
 
@@ -96,7 +112,22 @@ export const ExtensionsScreen: React.FC<ExtensionsScreenProps> = ({ navigate }) 
     }
   };
 
-  const connectedCount = EXTENSIONS.filter((x) => status?.[x.id]?.enabled).length;
+  const toggleEcho = async (next: boolean) => {
+    setEchoBusy(true);
+    setNotice(null);
+    try {
+      const saved = await echoService.toggleEnabled(next);
+      setEchoEnabled(saved);
+      setConfirmEchoOff(false);
+      setNotice(saved ? 'Atlas Echo is now active for your organisation.' : 'Atlas Echo has been deactivated and hidden across Atlas.');
+    } catch (err) {
+      setLoadError((err as Error).message || 'Could not update Atlas Echo status.');
+    } finally {
+      setEchoBusy(false);
+    }
+  };
+
+  const connectedCount = EXTENSIONS.filter((x) => status?.[x.id]?.enabled).length + (echoEnabled ? 1 : 0);
 
   return (
     <div>
@@ -105,7 +136,7 @@ export const ExtensionsScreen: React.FC<ExtensionsScreenProps> = ({ navigate }) 
           <div style={{ flex: '1 1 420px' }}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <span className="badge badge-yellow"><Sparkles size={11} /> Premium add-ons</span>
-              <span className="badge">{connectedCount} of {EXTENSIONS.length} connected</span>
+              <span className="badge">{connectedCount} of {EXTENSIONS.length + 1} connected</span>
             </div>
             <h1 className="hero-title">Plug in <em>more</em></h1>
             <p className="hero-subtitle">
@@ -131,6 +162,60 @@ export const ExtensionsScreen: React.FC<ExtensionsScreenProps> = ({ navigate }) 
         )}
 
         <div className="panel-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 440px), 1fr))' }}>
+          {/* Atlas Echo optional add-on (disabled by default; manual dev-stage entitlement) */}
+          <article className={`atlas-card ext-card${echoEnabled ? ' is-on' : ''}`}>
+            <div className="ext-card-head">
+              <div style={{ width: 44, height: 44, borderRadius: 12, background: 'var(--surface-stage)', color: '#FFB070', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+                <Sparkles size={20} />
+              </div>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <h2 style={{ fontSize: '1.15rem', letterSpacing: '-0.02em' }}>Atlas Echo</h2>
+                  <span className="badge badge-yellow" style={{ fontSize: '0.64rem' }}>Optional add-on</span>
+                </div>
+                <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+                  AI-powered workplace assistant with Groq streaming &amp; confirmed actions
+                </div>
+              </div>
+              {echoLoading ? (
+                <span className="skeleton" style={{ width: 90, height: 24, borderRadius: 99 }} />
+              ) : echoEnabled ? (
+                <span className="health-pill ok"><span className="live-dot" /> Active</span>
+              ) : (
+                <span className="health-pill">Disabled</span>
+              )}
+            </div>
+
+            <ul className="ext-adds">
+              <li><Check size={14} /> Role-scoped employee, manager, HR &amp; admin queries</li>
+              <li><Check size={14} /> Company document &amp; policy intelligence with citations</li>
+              <li><Check size={14} /> Streaming floating chat replaces Ask Atlas when active</li>
+              <li><Check size={14} /> Confirmation-gated leave, expense &amp; draft actions</li>
+            </ul>
+
+            <div className="ext-meta">
+              <span>Development-stage entitlement · Server-side GROQ_API_KEY required</span>
+            </div>
+
+            <div className="ext-actions">
+              {echoEnabled ? (
+                isAdmin ? (
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={echoBusy} onClick={() => setConfirmEchoOff(true)}>
+                    <Unplug size={13} /> Deactivate Echo
+                  </button>
+                ) : (
+                  <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Active for your organisation.</span>
+                )
+              ) : isAdmin ? (
+                <button type="button" className="btn btn-primary btn-sm" disabled={echoBusy || echoLoading} onClick={() => toggleEcho(true)}>
+                  {echoBusy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={13} />} Activate Atlas Echo
+                </button>
+              ) : (
+                <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>An admin can activate this add-on.</span>
+              )}
+            </div>
+          </article>
+
           {EXTENSIONS.map((ext) => {
             const row = status?.[ext.id];
             const on = !!row?.enabled;
@@ -212,6 +297,21 @@ export const ExtensionsScreen: React.FC<ExtensionsScreenProps> = ({ navigate }) 
           <ByHVT height={30} />
         </div>
       </div>
+
+      <AtlasDialog
+        isOpen={confirmEchoOff}
+        onClose={() => !echoBusy && setConfirmEchoOff(false)}
+        title="Deactivate Atlas Echo?"
+        subtitle="Its floating chatbot button and Ask Atlas entry point will disappear for everyone in your organisation until re-activated."
+        maxWidth={440}
+      >
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          <button type="button" className="btn btn-outline btn-sm" disabled={echoBusy} onClick={() => setConfirmEchoOff(false)}>Cancel</button>
+          <button type="button" className="btn btn-primary btn-sm" disabled={echoBusy} onClick={() => toggleEcho(false)}>
+            {echoBusy ? <Loader2 size={14} className="animate-spin" /> : <Unplug size={13} />} Deactivate
+          </button>
+        </div>
+      </AtlasDialog>
 
       <AtlasDialog
         isOpen={!!connecting}

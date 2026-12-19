@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
-import { AtlasAIAssistantDrawer } from './components/AtlasAIAssistantDrawer';
+import { EchoWidget } from './components/echo/EchoWidget';
+import { echoService, onEchoEntitlementChange } from './services/echoService';
 import { QuickCreateModal } from './components/QuickCreateModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './context/ToastContext';
@@ -114,6 +115,7 @@ function AppContent() {
   const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [aiOpen, setAiOpen] = useState<boolean>(false);
+  const [echoEnabled, setEchoEnabled] = useState<boolean>(false);
   const [createOpen, setCreateOpen] = useState<boolean>(false);
   const [initialCreateType, setInitialCreateType] = useState<'task' | 'project' | 'meeting' | 'doc' | 'announcement'>('task');
 
@@ -171,6 +173,31 @@ function AppContent() {
   }, []);
 
   const accessGranted = !!user && user.account_status === 'active';
+
+  useEffect(() => {
+    if (!accessGranted) {
+      setEchoEnabled(false);
+      setAiOpen(false);
+      return;
+    }
+    let cancelled = false;
+    const syncEcho = () => {
+      echoService.isEnabled().then((on) => {
+        if (!cancelled) {
+          setEchoEnabled(on);
+          if (!on) setAiOpen(false);
+        }
+      }).catch(() => {
+        if (!cancelled) setEchoEnabled(false);
+      });
+    };
+    syncEcho();
+    const unsub = onEchoEntitlementChange(syncEcho);
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [accessGranted, user?.id]);
   useEffect(() => {
     const target = accessGranted && AUTH_PATHS.includes(currentPath) ? '/my-work' : SINGULAR_REDIRECTS[currentPath];
     if (target) {
@@ -426,13 +453,22 @@ function AppContent() {
       }
       return <AdminScreen navigate={navigate} />;
     }
-    if (
-      currentPath === '/search' ||
-      currentPath.startsWith('/search/') ||
-      currentPath === '/assistant' ||
-      currentPath.startsWith('/assistant/')
-    ) {
+    if (currentPath === '/assistant' || currentPath.startsWith('/assistant/')) {
+      if (!echoEnabled) {
+        return (
+          <div className="page-container">
+            <div className="atlas-card card-body stack" style={{ maxWidth: 520, margin: '40px auto', textAlign: 'center' }}>
+              <h2>Atlas Echo is not enabled</h2>
+              <p className="card-sub">An organisation administrator can activate the Atlas Echo add-on from the Add-ons page.</p>
+              <div><button type="button" className="btn btn-primary btn-sm" onClick={() => navigate('/add-ons')}>Go to Add-ons</button></div>
+            </div>
+          </div>
+        );
+      }
       return <SearchScreen navigate={navigate} openAI={() => setAiOpen(true)} />;
+    }
+    if (currentPath === '/search' || currentPath.startsWith('/search/')) {
+      return <SearchScreen navigate={navigate} openAI={echoEnabled ? () => setAiOpen(true) : () => navigate('/add-ons')} />;
     }
     if (currentPath === '/settings') {
       return <SystemScreens type="settings" navigate={navigate} />;
@@ -468,7 +504,8 @@ function AppContent() {
           currentPath={currentPath}
           navigate={navigate}
           openSearch={() => setSearchOpen(true)}
-          openAI={() => setAiOpen(true)}
+          openAI={echoEnabled ? () => setAiOpen(true) : undefined}
+          echoEnabled={echoEnabled}
           openCreate={() => setCreateOpen(true)}
           mobileNavOpen={mobileNavOpen}
           onToggleMobileNav={() => setMobileNavOpen((prev) => !prev)}
@@ -482,7 +519,9 @@ function AppContent() {
       </div>
 
       <CommandPaletteModal isOpen={searchOpen} onClose={() => setSearchOpen(false)} navigate={navigate} />
-      <AtlasAIAssistantDrawer isOpen={aiOpen} onClose={() => setAiOpen(false)} navigate={navigate} />
+      {echoEnabled && (
+        <EchoWidget isOpen={aiOpen} onOpen={() => setAiOpen(true)} onClose={() => setAiOpen(false)} currentPath={currentPath} />
+      )}
       <QuickCreateModal
         key={`${initialCreateType}-${createOpen}`}
         isOpen={createOpen}

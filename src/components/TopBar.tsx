@@ -7,7 +7,8 @@ interface TopBarProps {
   currentPath: string;
   navigate: (path: string) => void;
   openSearch: () => void;
-  openAI: () => void;
+  openAI?: () => void;
+  echoEnabled?: boolean;
   openCreate?: () => void;
   mobileNavOpen?: boolean;
   onToggleMobileNav?: () => void;
@@ -32,6 +33,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   navigate,
   openSearch,
   openAI,
+  echoEnabled = false,
   openCreate,
   mobileNavOpen = false,
   onToggleMobileNav,
@@ -134,10 +136,12 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
         )}
 
-        <button type="button" className="topbar-ai-btn" onClick={openAI} aria-label="Open Atlas AI Assistant">
-          <Sparkles size={14} color="#FFB070" />
-          <span>Ask Atlas</span>
-        </button>
+        {echoEnabled && openAI && (
+          <button type="button" className="topbar-ai-btn" onClick={openAI} aria-label="Open Atlas Echo">
+            <Sparkles size={14} color="#FFB070" />
+            <span>Atlas Echo</span>
+          </button>
+        )}
       </div>
     </header>
   );

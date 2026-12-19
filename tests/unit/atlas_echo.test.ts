@@ -1,0 +1,54 @@
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const read = (rel: string) => fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
+
+describe('Atlas Echo Add-on — Integration, Security & Entitlement Wiring', () => {
+  it('atlas-echo Edge Function enforces JWT, is_echo_enabled(), server-side GROQ_API_KEY & role-gated tools', () => {
+    const fn = read('supabase/functions/atlas-echo/index.ts');
+    expect(fn).toContain("supabase.rpc('is_echo_enabled')");
+    expect(fn).toContain("Deno.env.get('GROQ_API_KEY')");
+    expect(fn).not.toContain('SUPABASE_SERVICE_ROLE_KEY');
+    expect(fn).toContain('Forbidden: manager role required.');
+    expect(fn).toContain('Forbidden: HR role required.');
+    expect(fn).toContain('Forbidden: administrator role required.');
+    expect(fn).toContain('text/event-stream');
+    expect(fn).toContain('prepare_leave_request');
+    expect(fn).toContain('prepare_expense_claim');
+    expect(fn).toContain('draft_hr_communication');
+  });
+
+  it('TopBar replaces Ask Atlas with Atlas Echo and hides it completely when disabled', () => {
+    const topbar = read('src/components/TopBar.tsx');
+    expect(topbar).not.toContain('Ask Atlas');
+    expect(topbar).toContain('echoEnabled && openAI');
+    expect(topbar).toContain('Atlas Echo');
+  });
+
+  it('App gates EchoWidget and /assistant behind echoEnabled entitlement (no fallback Ask Atlas drawer)', () => {
+    const app = read('src/App.tsx');
+    expect(app).not.toContain('AtlasAIAssistantDrawer');
+    expect(app).toContain('{echoEnabled && (');
+    expect(app).toContain('<EchoWidget');
+    expect(app).toContain('Atlas Echo is not enabled');
+  });
+
+  it('ExtensionsScreen shows Atlas Echo optional add-on with admin-only manual activation and zero payment hardcoding', () => {
+    const ext = read('src/screens/ExtensionsScreen.tsx');
+    expect(ext).toContain('Atlas Echo');
+    expect(ext).toContain('Optional add-on');
+    expect(ext).toContain('Development-stage entitlement');
+    expect(ext).toContain('Activate Atlas Echo');
+    expect(ext).toContain('Deactivate Echo');
+    expect(ext).not.toMatch(/razorpay|stripe|checkout|\$\d+|₹\d+/i);
+  });
+
+  it('Frontend never references GROQ_API_KEY secret value or exposes it in client bundles', () => {
+    const svc = read('src/services/echoService.ts');
+    const widget = read('src/components/echo/EchoWidget.tsx');
+    expect(svc).not.toContain('VITE_GROQ');
+    expect(widget).not.toContain('VITE_GROQ');
+    expect(svc).not.toContain('api.groq.com');
+  });
+});
