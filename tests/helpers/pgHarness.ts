@@ -122,6 +122,18 @@ export async function createAtlasTestDb(maxMigration = 999): Promise<PGlite> {
       IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'google_oauth_tokens') THEN
         REVOKE ALL ON public.google_oauth_tokens FROM anon, authenticated;
       END IF;
+      IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'workflow_instances') THEN
+        REVOKE INSERT, UPDATE, DELETE ON public.workflow_instances FROM authenticated;
+      END IF;
+      IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'workflow_step_actions') THEN
+        REVOKE INSERT, UPDATE, DELETE ON public.workflow_step_actions FROM authenticated;
+      END IF;
+      IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'domain_events') THEN
+        REVOKE INSERT, UPDATE, DELETE ON public.domain_events FROM anon, authenticated;
+      END IF;
+      IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'notification_deliveries') THEN
+        REVOKE INSERT, UPDATE, DELETE ON public.notification_deliveries FROM anon, authenticated;
+      END IF;
     END $$;
   `);
 
@@ -129,33 +141,44 @@ export async function createAtlasTestDb(maxMigration = 999): Promise<PGlite> {
 }
 
 /** Runs a SQL callback impersonating an authenticated Supabase user (RLS + auth.uid() active). */
-export async function asUser<T>(db: PGlite, userId: string, fn: () => Promise<T>): Promise<T> {
-  await db.exec(`RESET ROLE; SELECT set_config('request.jwt.claim.sub', '${userId}', false); SELECT set_config('request.jwt.claim.role', 'authenticated', false); SET ROLE authenticated;`);
+export async function asUser<T>(db: PGlite, userId: string, fn: () => Promise<T>, orgId = ''): Promise<T> {
+  await db.exec(`RESET ROLE; SELECT set_config('request.jwt.claim.sub', '${userId}', false); SELECT set_config('request.jwt.claim.role', 'authenticated', false); SELECT set_config('request.jwt.claim.org_id', '${orgId}', false); SET ROLE authenticated;`);
   try {
     return await fn();
   } finally {
-    await db.exec(`RESET ROLE; SELECT set_config('request.jwt.claim.sub', '', false); SELECT set_config('request.jwt.claim.role', '', false);`);
+    await db.exec(`RESET ROLE; SELECT set_config('request.jwt.claim.sub', '', false); SELECT set_config('request.jwt.claim.role', '', false); SELECT set_config('request.jwt.claim.org_id', '', false);`);
   }
 }
 
 /** Runs a SQL callback as trusted service/migration context (no JWT). */
 export async function asService<T>(db: PGlite, fn: () => Promise<T>): Promise<T> {
-  await db.exec(`RESET ROLE; SELECT set_config('request.jwt.claim.sub', '', false); SELECT set_config('request.jwt.claim.role', 'service_role', false);`);
+  await db.exec(`RESET ROLE; SELECT set_config('request.jwt.claim.sub', '', false); SELECT set_config('request.jwt.claim.role', 'service_role', false); SELECT set_config('request.jwt.claim.org_id', '', false);`);
   return fn();
 }
 
 export async function seedAuthUser(
   db: PGlite,
-  u: { id: string; email: string; name: string; role: string; status?: string; deptId?: string | null; managerId?: string | null }
+  u: { id: string; email: string; name: string; role: string; status?: string; deptId?: string | null; managerId?: string | null; orgId?: string }
 ): Promise<void> {
   await db.query(
     `INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES ($1, $2, $3::jsonb) ON CONFLICT (id) DO NOTHING`,
     [u.id, u.email, JSON.stringify({ name: u.name })]
   );
-  await db.query(
-    `INSERT INTO public.profiles (id, email, name, role, account_status, department_id, manager_id, timezone, location, status, status_text)
-     VALUES ($1, $2, $3, $4::user_role, $5::account_status, $6, $7, 'Asia/Kolkata', 'Bengaluru', 'available', 'Available')
-     ON CONFLICT (id) DO UPDATE SET role = EXCLUDED.role, account_status = EXCLUDED.account_status, department_id = EXCLUDED.department_id, manager_id = EXCLUDED.manager_id`,
-    [u.id, u.email, u.name, u.role, u.status ?? 'active', u.deptId ?? null, u.managerId ?? null]
-  );
+  const hasOrgCol = (await db.query(`SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='profiles' AND column_name='organisation_id'`)).rows.length > 0;
+  if (hasOrgCol) {
+    const orgId = u.orgId ?? '00000000-0000-4000-8000-000000000001';
+    await db.query(
+      `INSERT INTO public.profiles (id, email, name, role, account_status, department_id, manager_id, organisation_id, timezone, location, status, status_text)
+       VALUES ($1, $2, $3, $4::user_role, $5::account_status, $6, $7, $8::uuid, 'Asia/Kolkata', 'Bengaluru', 'available', 'Available')
+       ON CONFLICT (id) DO UPDATE SET role = EXCLUDED.role, account_status = EXCLUDED.account_status, department_id = EXCLUDED.department_id, manager_id = EXCLUDED.manager_id, organisation_id = EXCLUDED.organisation_id`,
+      [u.id, u.email, u.name, u.role, u.status ?? 'active', u.deptId ?? null, u.managerId ?? null, orgId]
+    );
+  } else {
+    await db.query(
+      `INSERT INTO public.profiles (id, email, name, role, account_status, department_id, manager_id, timezone, location, status, status_text)
+       VALUES ($1, $2, $3, $4::user_role, $5::account_status, $6, $7, 'Asia/Kolkata', 'Bengaluru', 'available', 'Available')
+       ON CONFLICT (id) DO UPDATE SET role = EXCLUDED.role, account_status = EXCLUDED.account_status, department_id = EXCLUDED.department_id, manager_id = EXCLUDED.manager_id`,
+      [u.id, u.email, u.name, u.role, u.status ?? 'active', u.deptId ?? null, u.managerId ?? null]
+    );
+  }
 }

@@ -41,6 +41,7 @@ const LandingScreen = lazy(() => import('./screens/LandingScreen'));
 const NotificationsScreen = lazy(() => import('./screens/NotificationsScreen').then((m) => ({ default: m.NotificationsScreen })));
 const InsightsScreen = lazy(() => import('./screens/InsightsScreen').then((m) => ({ default: m.InsightsScreen })));
 const AdminScreen = lazy(() => import('./screens/AdminScreen').then((m) => ({ default: m.AdminScreen })));
+const ApprovalsScreen = lazy(() => import('./screens/ApprovalsScreen').then((m) => ({ default: m.ApprovalsScreen })));
 const SearchScreen = lazy(() => import('./screens/SearchScreen').then((m) => ({ default: m.SearchScreen })));
 
 const queryClient = new QueryClient({
@@ -385,6 +386,9 @@ function AppContent() {
         return <SystemScreens type="denied" navigate={navigate} />;
       }
       return <InsightsScreen navigate={navigate} />;
+    }
+    if (currentPath === '/approvals' || currentPath.startsWith('/approvals/')) {
+      return <ApprovalsScreen navigate={navigate} />;
     }
     if (currentPath === '/admin' || currentPath.startsWith('/admin/')) {
       if (user && !accessControlService.canAccessRoute(user, 'admin')) {

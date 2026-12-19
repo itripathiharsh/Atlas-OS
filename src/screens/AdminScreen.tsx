@@ -13,8 +13,15 @@ import {
   X,
   FileText,
   Ban,
-  RotateCcw
+  RotateCcw,
+  Building2,
+  GitMerge,
+  Bell
 } from 'lucide-react';
+import { OrgStructureTab } from '../components/admin/OrgStructureTab';
+import { CustomRolesTab } from '../components/admin/CustomRolesTab';
+import { WorkflowsTab } from '../components/admin/WorkflowsTab';
+import { NotificationOpsTab } from '../components/admin/NotificationOpsTab';
 import { useAuth } from '../context/AuthContext';
 import { accessControlService } from '../services/accessControlService';
 import { CountUp } from '../components/motion';
@@ -30,7 +37,7 @@ interface AdminScreenProps {
 
 export const AdminScreen: React.FC<AdminScreenProps> = ({ navigate }) => {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<'users' | 'roles' | 'audit' | 'org'>('users');
+  const [activeTab, setActiveTab] = useState<'users' | 'org' | 'roles' | 'workflows' | 'notifications' | 'audit'>('users');
   const [usersList, setUsersList] = useState<UserManagementItem[]>([]);
   const [departments, setDepartments] = useState<DepartmentRow[]>([]);
   const [teams, setTeams] = useState<TeamRow[]>([]);
@@ -312,8 +319,17 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ navigate }) => {
             <Users size={14} /> People &amp; sign-ups
             {pendingCount > 0 && <span className="tabular-nums" style={{ fontSize: '0.68rem', padding: '0 6px', borderRadius: 99, background: 'var(--kesar-500)', color: '#fff' }}>{pendingCount}</span>}
           </button>
+          <button type="button" role="tab" aria-selected={activeTab === 'org'} onClick={() => setActiveTab('org')}>
+            <Building2 size={14} /> Organisation
+          </button>
           <button type="button" role="tab" aria-selected={activeTab === 'roles'} onClick={() => setActiveTab('roles')}>
             <ShieldCheck size={14} /> Roles &amp; permissions
+          </button>
+          <button type="button" role="tab" aria-selected={activeTab === 'workflows'} onClick={() => setActiveTab('workflows')}>
+            <GitMerge size={14} /> Workflows
+          </button>
+          <button type="button" role="tab" aria-selected={activeTab === 'notifications'} onClick={() => setActiveTab('notifications')}>
+            <Bell size={14} /> Notifications
           </button>
           <button type="button" role="tab" aria-selected={activeTab === 'audit'} onClick={() => setActiveTab('audit')}>
             <FileText size={14} /> Audit log
@@ -455,8 +471,25 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ navigate }) => {
           </>
         )}
 
+        {/* ORGANISATION STRUCTURE */}
+        {activeTab === 'org' && (
+          <OrgStructureTab departments={departments} teams={teams} usersList={usersList} onRefresh={loadData} />
+        )}
+
+        {/* WORKFLOWS */}
+        {activeTab === 'workflows' && (
+          <WorkflowsTab usersList={usersList} />
+        )}
+
+        {/* NOTIFICATION OPS */}
+        {activeTab === 'notifications' && (
+          <NotificationOpsTab />
+        )}
+
         {/* ROLES & PERMISSIONS */}
         {activeTab === 'roles' && (
+          <div className="stack">
+          <CustomRolesTab usersList={usersList} />
           <div className="atlas-card" style={{ overflow: 'hidden' }}>
             <div className="card-header">
               <div>
@@ -511,6 +544,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ navigate }) => {
             <div className="card-body" style={{ fontSize: '0.76rem', color: 'var(--text-muted)', borderTop: '1px solid var(--border-subtle)' }}>
               Access is strictly role-based and enforced at both the API and PostgreSQL Row Level Security layers. Free-text job titles and department names never grant elevated privileges.
             </div>
+          </div>
           </div>
         )}
 

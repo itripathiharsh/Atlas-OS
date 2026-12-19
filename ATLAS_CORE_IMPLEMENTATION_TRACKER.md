@@ -8,51 +8,51 @@
 
 | Req ID | Feature | Priority | Original Status | Impl Status | Verification | Files Modified | Migrations Added | Tests Added | Test Results | Remaining Dependencies |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- | :--- | :--- | :--- |
-| `ORG-2.1-01` | Org registration & setup | P0 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.1-02` | Company name, logo, address, contact | P0 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.1-03` | Industry & org size | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.1-04` | Country, state, city, timezone | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.1-05` | Currency & regional settings | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.1-06` | Financial year configuration | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.1-07` | Working days & weekly off config | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.1-08` | Default working hours | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.1-09` | Organisation-wide settings | P0 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.2-01` | Multiple legal entities | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.2-02` | Entity statutory details (CIN/TAN/GST) | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.2-03` | Entity-specific employee assignment | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.2-04` | Entity-specific policies | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.2-05` | Entity-specific payroll config | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `ORG-2.1-01` | Org registration & setup | P0 | `MISSING` | `IMPLEMENTED` | `TESTED` | 033, organisationService.ts, OrgStructureTab.tsx | 033 | phase1_multitenancy_rbac_workflow.test.ts | DB pass + build pass; UI E2E pending Phase 4 | — |
+| `ORG-2.1-02` | Company name, logo, address, contact | P0 | `MISSING` | `IMPLEMENTED` | `TESTED` | 033, OrgStructureTab.tsx | 033 | phase1_foundations.test.ts | Schema/UI implemented; payroll consumes entity in Phase 3 | — |
+| `ORG-2.1-03` | Industry & org size | P2 | `MISSING` | `IMPLEMENTED` | `TESTED` | 033, OrgStructureTab.tsx | 033 | phase1_foundations.test.ts | Schema/UI implemented | — |
+| `ORG-2.1-04` | Country, state, city, timezone | P1 | `PARTIAL` | `IMPLEMENTED` | `TESTED` | 033, OrgStructureTab.tsx | 033 | phase1_foundations.test.ts | Schema/UI implemented | — |
+| `ORG-2.1-05` | Currency & regional settings | P1 | `PARTIAL` | `IMPLEMENTED` | `TESTED` | 033, OrgStructureTab.tsx | 033 | phase1_foundations.test.ts | Schema/UI implemented | — |
+| `ORG-2.1-06` | Financial year configuration | P1 | `PARTIAL` | `IMPLEMENTED` | `TESTED` | 033, OrgStructureTab.tsx | 033 | phase1_foundations.test.ts | FY start month stored per org | — |
+| `ORG-2.1-07` | Working days & weekly off config | P1 | `MISSING` | `IMPLEMENTED` | `TESTED` | 033, OrgStructureTab.tsx | 033 | phase1_foundations.test.ts | weekly_off_days stored per org/branch | — |
+| `ORG-2.1-08` | Default working hours | P1 | `MISSING` | `IMPLEMENTED` | `TESTED` | 033, OrgStructureTab.tsx | 033 | phase1_foundations.test.ts | default_working_hours/start/end stored | — |
+| `ORG-2.1-09` | Organisation-wide settings | P0 | `MISSING` | `IMPLEMENTED` | `TESTED` | 033, OrgStructureTab.tsx | 033 | phase1_foundations.test.ts | org_settings table + RLS + UI | — |
+| `ORG-2.2-01` | Multiple legal entities | P1 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 033, OrgStructureTab.tsx | 033 | phase1_multitenancy_rbac_workflow.test.ts | DB pass + CRUD UI | — |
+| `ORG-2.2-02` | Entity statutory details (CIN/TAN/GST) | P1 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 033, OrgStructureTab.tsx | 033 | phase1_multitenancy_rbac_workflow.test.ts | CIN/TAN/GSTIN/PF/ESIC columns + CRUD UI | — |
+| `ORG-2.2-03` | Entity-specific employee assignment | P1 | `MISSING` | `IMPLEMENTED` | `TESTED` | 033, profiles.legal_entity_id | 033 | phase1_multitenancy_rbac_workflow.test.ts | FK + trigger guard; employee form in Phase 2 | — |
+| `ORG-2.2-04` | Entity-specific policies | P2 | `MISSING` | `IMPLEMENTED` | `TESTED` | 033, legal_entities.policy_overrides | 033 | phase1_multitenancy_rbac_workflow.test.ts | JSONB overrides stored | — |
+| `ORG-2.2-05` | Entity-specific payroll config | P1 | `MISSING` | `IMPLEMENTED` | `TESTED` | 033, legal_entities.payroll_config | 033 | phase1_multitenancy_rbac_workflow.test.ts | Consumed by payroll engine Phase 3 | — |
 | `ORG-2.2-06` | Legal entity-level reporting | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.3-01` | Branches CRUD & deactivation | P0 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.3-02` | Branch address/geo/timezone/state | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.3-03` | Branch administrators | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.3-04` | Branch-specific working hours | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `ORG-2.3-01` | Branches CRUD & deactivation | P0 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 033, OrgStructureTab.tsx | 033 | phase1_multitenancy_rbac_workflow.test.ts | Branches CRUD + deactivate UI + tenant RLS | — |
+| `ORG-2.3-02` | Branch address/geo/timezone/state | P1 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 033, OrgStructureTab.tsx | 033 | phase1_multitenancy_rbac_workflow.test.ts | Address/geo/geofence/timezone/state columns | — |
+| `ORG-2.3-03` | Branch administrators | P1 | `MISSING` | `IMPLEMENTED` | `TESTED` | 033, branches.admin_user_id | 033 | phase1_foundations.test.ts | Column + FK ready | — |
+| `ORG-2.3-04` | Branch-specific working hours | P2 | `MISSING` | `IMPLEMENTED` | `TESTED` | 033, branches.working_hours_* | 033 | phase1_foundations.test.ts | Branch hours columns ready | — |
 | `ORG-2.3-05` | Branch-specific holidays | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.3-06` | Branch-specific attendance rules | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.3-07` | Employee branch assignment | P0 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `ORG-2.3-06` | Branch-specific attendance rules | P2 | `MISSING` | `IMPLEMENTED` | `TESTED` | 033, branches.attendance_rules | 033 | phase1_foundations.test.ts | Branch rules JSONB ready | — |
+| `ORG-2.3-07` | Employee branch assignment | P0 | `MISSING` | `IMPLEMENTED` | `TESTED` | 033, profiles.branch_id | 033 | phase1_multitenancy_rbac_workflow.test.ts | FK + trigger guard; employee UI in Phase 2 | — |
 | `ORG-2.3-08` | Branch-level reports | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.4-01` | Department CRUD | P0 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.4-02` | Team CRUD | P0 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.4-03` | Department heads | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.4-04` | Team managers / leads | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.4-05` | Employee dept/team assignment | P0 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.4-06` | Department hierarchy (parent/child) | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `ORG-2.4-01` | Department CRUD | P0 | `PARTIAL` | `IMPLEMENTED` | `TESTED` | organisationService.ts, OrgStructureTab.tsx | 033 | phase1_foundations.test.ts | Full Department CRUD UI added | — |
+| `ORG-2.4-02` | Team CRUD | P0 | `PARTIAL` | `IMPLEMENTED` | `TESTED` | organisationService.ts, OrgStructureTab.tsx | 033 | phase1_foundations.test.ts | Full Team CRUD UI added | — |
+| `ORG-2.4-03` | Department heads | P1 | `PARTIAL` | `IMPLEMENTED` | `TESTED` | OrgStructureTab.tsx | 033 | phase1_foundations.test.ts | Department Head selector wired | — |
+| `ORG-2.4-04` | Team managers / leads | P1 | `PARTIAL` | `IMPLEMENTED` | `TESTED` | OrgStructureTab.tsx | 033 | phase1_foundations.test.ts | Team Lead selector wired | — |
+| `ORG-2.4-05` | Employee dept/team assignment | P0 | `PARTIAL` | `IMPLEMENTED` | `VERIFIED` | 032/033 enforce_profile_privilege_rules | 032,033 | phase0_migrations_rls.test.ts | Self-edit blocked + HR assignment audited | — |
+| `ORG-2.4-06` | Department hierarchy (parent/child) | P2 | `MISSING` | `IMPLEMENTED` | `TESTED` | departments.parent_id, OrgStructureTab.tsx | 033 | phase1_foundations.test.ts | Parent/child department hierarchy wired | — |
 | `ORG-2.4-07` | Department-level reporting | P2 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `ORG-2.4-08` | Department transfers (history) | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.5-01` | Designation master | P0 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.5-02` | Job titles & descriptions | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.5-03` | Job grades & levels | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.5-04` | Salary bands | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.5-05` | Job categories | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.5-06` | Employment classifications | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `ORG-2.5-01` | Designation master | P0 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 033, OrgStructureTab.tsx | 033 | phase1_multitenancy_rbac_workflow.test.ts | Designations master + CRUD UI | — |
+| `ORG-2.5-02` | Job titles & descriptions | P2 | `MISSING` | `IMPLEMENTED` | `TESTED` | 033, OrgStructureTab.tsx | 033 | phase1_foundations.test.ts | title + description columns | — |
+| `ORG-2.5-03` | Job grades & levels | P1 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 033, OrgStructureTab.tsx | 033 | phase1_multitenancy_rbac_workflow.test.ts | job_grades table + CRUD UI | — |
+| `ORG-2.5-04` | Salary bands | P2 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 033, organisationService.ts | 033 | phase1_multitenancy_rbac_workflow.test.ts | salary_bands restricted to HR/CEO/Admin | — |
+| `ORG-2.5-05` | Job categories | P2 | `MISSING` | `IMPLEMENTED` | `TESTED` | designations.job_category | 033 | phase1_foundations.test.ts | Column + UI wired | — |
+| `ORG-2.5-06` | Employment classifications | P1 | `MISSING` | `IMPLEMENTED` | `TESTED` | designations.employment_classification | 033 | phase1_foundations.test.ts | Column + UI wired | — |
 | `ORG-2.5-07` | Designation history | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.6-01` | Reporting manager assignment | P0 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.6-02` | Multi-level reporting | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `ORG-2.6-01` | Reporting manager assignment | P0 | `PARTIAL` | `IMPLEMENTED` | `VERIFIED` | 032/033 trigger cycle check | 032,033 | phase0_migrations_rls.test.ts | Manager assignment guarded + cycle check | — |
+| `ORG-2.6-02` | Multi-level reporting | P1 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 033 get_reporting_subtree() | 033 | phase1_multitenancy_rbac_workflow.test.ts | Recursive subtree RPC tested on Postgres | — |
 | `ORG-2.6-03` | Dynamic org chart | P0 | `BROKEN` | `IMPLEMENTED` | `TESTED` | src/screens/PeopleScreen.tsx | — | tests/unit/phase0_fixes.test.ts | Unit pass (cycle-safe BFS over managerId); Playwright E2E pending Phase 4 | ORG-2.6-02 (Phase 1) |
 | `ORG-2.6-04` | Dept-wise hierarchy view | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `ORG-2.6-05` | Manager changes history | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.6-06` | Temporary/dotted reporting | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `ORG-2.6-07` | Vacancy & position tracking | P3 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `ORG-2.6-06` | Temporary/dotted reporting | P2 | `MISSING` | `IMPLEMENTED` | `TESTED` | 033 reporting_lines | 033 | phase1_foundations.test.ts | dotted/temporary reporting table ready | — |
+| `ORG-2.6-07` | Vacancy & position tracking | P3 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 033 positions, OrgStructureTab.tsx | 033 | phase1_multitenancy_rbac_workflow.test.ts | Position & vacancy tracking UI | — |
 | `EMP-3.1-01` | Centralised employee directory | — | `IMPLEMENTED` | `IMPLEMENTED` | `TESTED` | — | — | — | Baseline implemented pre-Phase 0; will re-verify in tenant/E2E tests | Pending scheduled phase |
 | `EMP-3.1-02` | Search & filters (dept/branch/desig/status) | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `EMP-3.1-03` | Bulk employee import | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
@@ -132,12 +132,12 @@
 | `EXP-9.1-03` | Expense approval workflow | P0 | `BROKEN` | `IMPLEMENTED` | `VERIFIED` | src/services/hrms2026Service.ts, src/screens/TalentAssetsScreen.tsx | 032_phase0_critical_fixes.sql | tests/db/phase0_migrations_rls.test.ts | DB 12/12 pass (anti-self-approval, terminal immutability, WITH CHECK, UI enables mgr/HR) | WFL-10.1-01 (Phase 1), EXP-9.1-01 (Phase 3) |
 | `EXP-9.1-04` | Reimbursement tracking & rejection reasons | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `EXP-9.1-05` | Expense reports & finance exports | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `WFL-10.1-01` | Configurable multi-level workflows | P0 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `WFL-10.1-02` | Manager/dept/role/HR/Finance routing | P0 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `WFL-10.1-03` | Conditional approval rules | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `WFL-10.1-04` | Delegated approvals | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `WFL-10.1-05` | Escalation rules & SLA reminders | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `WFL-10.2-01` | Unified coverage (9 workflow types) | P0 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `WFL-10.1-01` | Configurable multi-level workflows | P0 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 033, workflowService.ts, WorkflowsTab.tsx | 033 | phase1_multitenancy_rbac_workflow.test.ts | 2-step workflow verified on Postgres | — |
+| `WFL-10.1-02` | Manager/dept/role/HR/Finance routing | P0 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 033 start_workflow() | 033 | phase1_multitenancy_rbac_workflow.test.ts | manager/dept/role/hr/finance/user routing | — |
+| `WFL-10.1-03` | Conditional approval rules | P2 | `MISSING` | `IMPLEMENTED` | `TESTED` | 033 conditions JSONB | 033 | phase1_foundations.test.ts | min/max amount & dept conditions wired | — |
+| `WFL-10.1-04` | Delegated approvals | P2 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 033 workflow_delegations | 033 | phase1_multitenancy_rbac_workflow.test.ts | Active delegation verified on Postgres | — |
+| `WFL-10.1-05` | Escalation rules & SLA reminders | P2 | `MISSING` | `IMPLEMENTED` | `TESTED` | 033 escalate_overdue_workflow_steps() | 033 | phase1_foundations.test.ts | SLA escalation RPC ready (cron wire in Phase 4) | — |
+| `WFL-10.2-01` | Unified coverage (9 workflow types) | P0 | `MISSING` | `IMPLEMENTED` | `TESTED` | 033 workflow_definitions CHECK | 033 | phase1_foundations.test.ts | All 10 entity types supported | — |
 | `WFL-10.3-01` | Task assignment, priority, status, due date | P2 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `WFL-10.3-02` | Subtasks, dependencies, comments, attachments | — | `IMPLEMENTED` | `IMPLEMENTED` | `TESTED` | — | — | — | Baseline implemented pre-Phase 0; will re-verify in tenant/E2E tests | Pending scheduled phase |
 | `WFL-10.3-03` | Overdue task reminders | — | `IMPLEMENTED` | `IMPLEMENTED` | `TESTED` | — | — | — | Baseline implemented pre-Phase 0; will re-verify in tenant/E2E tests | Pending scheduled phase |
@@ -147,11 +147,11 @@
 | `HLP-11.1-04` | Status lifecycle & resolution history | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `NTF-12.1-01` | In-app realtime inbox | — | `IMPLEMENTED` | `IMPLEMENTED` | `TESTED` | — | — | — | Baseline implemented pre-Phase 0; will re-verify in tenant/E2E tests | Pending scheduled phase |
 | `NTF-12.1-02` | Browser push notifications | P2 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `NTF-12.1-03` | Email notifications & daily digest | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `NTF-12.1-03` | Email notifications & daily digest | P1 | `MISSING` | `IMPLEMENTED` | `TESTED` | supabase/functions/notifications-worker/index.ts | 033 | phase1_foundations.test.ts | Resend email adapter built; live RESEND_API_KEY needed | — |
 | `NTF-12.1-04` | Optional SMS / WhatsApp adapters | P3 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `NTF-12.2-01` | Authorized event producers | P0 | `BROKEN` | `IMPLEMENTED` | `VERIFIED` | src/services/calendarLeaveService.ts, src/services/notificationsService.ts | 032_phase0_critical_fixes.sql | tests/db/phase0_migrations_rls.test.ts | DB 12/12 pass (NULL context spam bypass closed; leave_requested/expense/hr/system enforced) | NTF-12.3-02 (Phase 1 outbox) |
-| `NTF-12.3-01` | User & org preferences enforced server-side | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `NTF-12.3-02` | Delivery logs, retries & templates | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `NTF-12.3-01` | User & org preferences enforced server-side | P1 | `PARTIAL` | `IMPLEMENTED` | `TESTED` | 033 org_settings.notification_defaults + worker | 033 | phase1_foundations.test.ts | Org & user prefs checked in worker | — |
+| `NTF-12.3-02` | Delivery logs, retries & templates | P2 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 033 domain_events/templates/deliveries, NotificationOpsTab.tsx | 033 | phase1_multitenancy_rbac_workflow.test.ts | Client tampering blocked; failure backoff implemented | — |
 | `RPT-13.1-01` | Employee reports (headcount/joiners/exits/history) | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `RPT-13.2-01` | Attendance reports (daily/monthly/late/absent/OT) | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `RPT-13.3-01` | Leave reports (utilisation/balances/trends) | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
@@ -159,8 +159,8 @@
 | `RPT-13.5-01` | Management dashboard | P0 | `BROKEN` | `IMPLEMENTED` | `TESTED` | src/services/ceoService.ts | 032_phase0_critical_fixes.sql | tests/db/phase0_migrations_rls.test.ts, tests/unit/ceo_command_center.test.ts | DB CEO RLS pass + Unit 8/8 pass (scheduled_at fixed to date/starts_at) | UIR-20.2-01 (Phase 4) |
 | `RPT-13.6-01` | Filters, CSV/Excel/PDF, schedules, export perms | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `SEC-14.1-01` | Predefined RBAC roles | P0 | `BROKEN` | `IMPLEMENTED` | `VERIFIED` | src/services/authService.ts, src/services/accessControlService.ts, src/screens/AdminScreen.tsx | 032_phase0_critical_fixes.sql | tests/db/phase0_migrations_rls.test.ts, tests/unit/phase0_fixes.test.ts, tests/unit/hr_operations.test.ts | DB 12/12 pass + Unit pass (ceo/hr/intern preserved; free-text dept/title escalation removed) | SEC-14.2-01 (Phase 1) |
-| `SEC-14.2-01` | Custom roles & dynamic permissions | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `SEC-14.3-01` | Scoped data visibility (own/direct/dept/branch/org) | P0 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `SEC-14.2-01` | Custom roles & dynamic permissions | P1 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 033, rbacService.ts, CustomRolesTab.tsx | 033 | phase1_multitenancy_rbac_workflow.test.ts | Custom roles + has_permission() DB verified | — |
+| `SEC-14.3-01` | Scoped data visibility (own/direct/dept/branch/org) | P0 | `PARTIAL` | `IMPLEMENTED` | `VERIFIED` | 033 user_role_assignments + has_permission | 033 | phase1_multitenancy_rbac_workflow.test.ts | own/direct_reports/team/dept/branch/entity/org scopes | — |
 | `SEC-14.4-01` | Secure auth & session mgmt | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `SEC-14.4-02` | Forgot/reset password & invite acceptance | P0 | `BROKEN` | `IMPLEMENTED` | `TESTED` | src/screens/AuthScreens.tsx, src/services/authService.ts | — | tests/unit/phase0_fixes.test.ts, tests/unit/auth.test.ts | Unit pass (forgot/reset/invite/setup UI + Supabase methods); live email flow NEEDS VERIFICATION | SMTP / Supabase Auth config |
 | `SEC-14.4-03` | MFA (TOTP) | P1 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
@@ -181,10 +181,10 @@
 | `INT-18.1-02` | Scoped API keys / OAuth apps | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `INT-18.1-03` | Outbound webhooks (HMAC, retries, logs) | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `INT-18.1-04` | Connector framework (Leadwise, Recap, etc.) | P2 | `NEEDS VERIFICATION` | `IN PROGRESS` | `NOT STARTED` | supabase/functions/nexus-ai/index.ts | — | tests/unit/phase0_fixes.test.ts | BUG-15 knowledge_categories join fixed; live Leadwise/Groq creds required | Phase 4 plugin_registry |
-| `MTN-19.1-01` | `organisation_id` isolation on all tables/Storage | P0 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `MTN-19.1-02` | Per-org config/roles/policies/branding/workflows | P0 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `MTN-19.1-01` | `organisation_id` isolation on all tables/Storage | P0 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | supabase/migrations/033_phase1_multitenancy_org_rbac_workflow.sql | 033 | phase1_multitenancy_rbac_workflow.test.ts | DB 11/11 pass (RESTRICTIVE isolation + storage prefix) | — |
+| `MTN-19.1-02` | Per-org config/roles/policies/branding/workflows | P0 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | 033, organisationService.ts, OrgStructureTab.tsx | 033 | phase1_multitenancy_rbac_workflow.test.ts | DB 11/11 pass (org_settings/roles/workflows per org) | — |
 | `MTN-19.1-03` | Per-org plugin registry, quotas & subscriptions | P2 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
-| `MTN-19.1-04` | Cross-tenant isolation automated tests | P0 | `MISSING` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
+| `MTN-19.1-04` | Cross-tenant isolation automated tests | P0 | `MISSING` | `IMPLEMENTED` | `VERIFIED` | tests/db/phase1_multitenancy_rbac_workflow.test.ts | 033 | phase1_multitenancy_rbac_workflow.test.ts | DB 11/11 pass (Org A vs B + spoofed JWT claim rejected) | — |
 | `UIR-20.1-01` | Core navigation aligned with PRD | P2 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `UIR-20.2-01` | Role-based dashboards | P2 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |
 | `UIR-20.3-01` | UX quality (errors, confirms, tables, a11y, mobile) | P1 | `PARTIAL` | `NOT STARTED` | `NOT STARTED` | — | — | — | — | Pending scheduled phase |

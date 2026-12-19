@@ -31,6 +31,7 @@ import {
   Briefcase,
   X,
   ChevronDown,
+  Inbox,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -153,6 +154,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       : []),
     { label: 'Attendance', icon: Clock, path: '/attendance' },
     { label: 'Leave', icon: Plane, path: '/leave' },
+    { label: 'Approvals', icon: Inbox, path: '/approvals' },
     { label: 'Payroll', icon: Wallet, path: '/payroll' },
     { label: 'Performance', icon: Target, path: '/performance' },
     { label: 'Hiring & Assets', icon: Briefcase, path: '/talent' },
