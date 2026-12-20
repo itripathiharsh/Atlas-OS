@@ -42,6 +42,7 @@ const ExtensionsScreen = lazy(() => import('./screens/ExtensionsScreen').then((m
 const AddonUnavailableScreen = lazy(() => import('./screens/AddonUnavailableScreen').then((m) => ({ default: m.AddonUnavailableScreen })));
 const AddonModuleScreen = lazy(() => import('./screens/AddonModuleScreen').then((m) => ({ default: m.AddonModuleScreen })));
 const EmployeeOnboardingScreen = lazy(() => import('./screens/EmployeeOnboardingScreen').then((m) => ({ default: m.EmployeeOnboardingScreen })));
+const CandidateOnboardingPortal = lazy(() => import('./screens/CandidateOnboardingPortal').then((m) => ({ default: m.CandidateOnboardingPortal })));
 const PayrollExpenseIntelScreen = lazy(() => import('./screens/PayrollExpenseIntelScreen').then((m) => ({ default: m.PayrollExpenseIntelScreen })));
 const PeopleIntelligenceScreen = lazy(() => import('./screens/PeopleIntelligenceScreen').then((m) => ({ default: m.PeopleIntelligenceScreen })));
 const DocumentIntelligenceScreen = lazy(() => import('./screens/DocumentIntelligenceScreen').then((m) => ({ default: m.DocumentIntelligenceScreen })));
@@ -251,6 +252,16 @@ function AppContent() {
     return (
       <Suspense fallback={<div style={{ minHeight: '100dvh', background: '#08070A' }} />}>
         <LandingScreen navigate={navigate} signedIn={accessGranted} />
+      </Suspense>
+    );
+  }
+
+  // Public token-gated Candidate Pre-Joining Portal (NO Atlas login required)
+  if (currentPath.startsWith('/onboard-invite/')) {
+    const inviteToken = currentPath.split('/onboard-invite/')[1]?.split('/')[0] || '';
+    return (
+      <Suspense fallback={<div style={{ minHeight: '100dvh', background: 'var(--surface-canvas)' }} />}>
+        <CandidateOnboardingPortal token={inviteToken} />
       </Suspense>
     );
   }

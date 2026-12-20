@@ -965,20 +965,244 @@ async function handleStorage(req, res, url) {
     return sendJson(req, res, 403, { error: 'Cross-tenant storage access denied' });
   }
   const dest = path.join(STORAGE_DIR, bucket, safePath);
+  const MIME_BY_EXT = {
+    '.pdf': 'application/pdf',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.png': 'image/png',
+    '.webp': 'image/webp',
+    '.txt': 'text/plain; charset=utf-8',
+  };
+  const ALLOWED_UPLOAD_EXT = new Set(Object.keys(MIME_BY_EXT));
   if (req.method === 'POST' || req.method === 'PUT') {
+    const ext = path.extname(safePath).toLowerCase();
+    if (!ALLOWED_UPLOAD_EXT.has(ext)) {
+      return sendJson(req, res, 415, { error: `Unsupported file extension "${ext}". Allowed: PDF, JPG, JPEG, PNG, WEBP, TXT.` });
+    }
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     const chunks = [];
-    for await (const c of req) chunks.push(c);
+    let total = 0;
+    for await (const c of req) {
+      total += c.length;
+      if (total > 10 * 1024 * 1024) return sendJson(req, res, 413, { error: 'File exceeds 10 MB limit.' });
+      chunks.push(c);
+    }
     fs.writeFileSync(dest, Buffer.concat(chunks));
     return sendJson(req, res, 200, { Key: `${bucket}/${safePath}` });
   }
   if (req.method === 'GET' && fs.existsSync(dest)) {
+    const ext = path.extname(safePath).toLowerCase();
+    const contentType = MIME_BY_EXT[ext] || 'application/octet-stream';
     setCors(req, res);
-    res.writeHead(200);
+    res.writeHead(200, {
+      'Content-Type': contentType,
+      'Content-Disposition': MIME_BY_EXT[ext] ? 'inline' : 'attachment',
+      'X-Content-Type-Options': 'nosniff',
+    });
     fs.createReadStream(dest).pipe(res);
     return;
   }
   return sendJson(req, res, 404, { error: 'Object not found' });
+}
+
+// ==============================================================================
+// Public Token-Gated Candidate Pre-Joining Portal (/functions/v1/onboarding-invite/*)
+// Validates SHA-256 hashed invite token server-side; ZERO anonymous table access.
+// ==============================================================================
+const CAND_MIME_EXT = {
+  'application/pdf': '.pdf',
+  'image/jpeg': '.jpg',
+  'image/jpg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+};
+
+function hashInviteToken(raw) {
+  return crypto.createHash('sha256').update(String(raw || '').trim()).digest('hex');
+}
+
+function maskIdValue(v) {
+  const s = String(v || '').trim();
+  if (!s) return '';
+  if (s.length <= 4) return 'X'.repeat(s.length);
+  return 'X'.repeat(Math.max(4, s.length - 4)) + s.slice(-4);
+}
+
+async function resolveCandidateInvite(rawToken) {
+  const token = String(rawToken || '').trim();
+  if (!token || token.length < 16) return { error: 'Invalid invite link.', status: 400 };
+  const hash = hashInviteToken(token);
+  const res = await db.query(
+    `SELECT ci.*, o.name AS org_name, d.name AS department_name, b.name AS branch_name,
+            public.is_addon_enabled('employee_onboarding', ci.organisation_id) AS addon_enabled
+     FROM public.onboarding_candidate_invites ci
+     JOIN public.organisations o ON o.id = ci.organisation_id
+     LEFT JOIN public.departments d ON d.id = ci.department_id
+     LEFT JOIN public.branches b ON b.id = ci.branch_id
+     WHERE ci.token_hash = $1 LIMIT 1`,
+    [hash]
+  );
+  const row = res.rows[0];
+  if (!row) return { error: 'Invite link not found or revoked.', status: 404 };
+  if (!row.addon_enabled) return { error: 'Employee Onboarding is currently paused for this organisation.', status: 403 };
+  if (row.expires_at && new Date(row.expires_at).getTime() < Date.now() && row.status !== 'converted') {
+    return { error: 'This pre-joining link has expired. Ask HR to send a fresh invite.', status: 410 };
+  }
+  return { invite: row };
+}
+
+async function handleCandidateInvite(req, res, url) {
+  const sub = url.pathname.replace(/^\/functions\/v1\/onboarding-invite/, '') || '/';
+
+  if (req.method === 'GET' && sub === '/') {
+    const { invite, error, status } = await resolveCandidateInvite(url.searchParams.get('token'));
+    if (error) return sendJson(req, res, status, { error });
+    const proofs = (await db.query(
+      `SELECT id, doc_type, title, file_name, mime_type, file_size_bytes, doc_number_masked, issuing_authority, issue_date, expiry_date, review_status, review_comment, uploaded_at
+       FROM public.onboarding_candidate_proofs WHERE invite_id = $1::uuid ORDER BY uploaded_at DESC`,
+      [invite.id]
+    )).rows;
+    return sendJson(req, res, 200, {
+      invite: {
+        id: invite.id,
+        org_name: invite.org_name,
+        candidate_name: invite.candidate_name,
+        candidate_email: invite.candidate_email,
+        job_title: invite.job_title,
+        department_name: invite.department_name,
+        branch_name: invite.branch_name,
+        joining_date: invite.joining_date,
+        probation_value: invite.probation_value,
+        probation_unit: invite.probation_unit,
+        welcome_message: invite.welcome_message,
+        handbook_summary: invite.handbook_summary,
+        orientation_date: invite.orientation_date,
+        orientation_time: invite.orientation_time,
+        orientation_meeting_url: invite.orientation_meeting_url,
+        status: invite.status,
+        expires_at: invite.expires_at,
+        personal_data: invite.personal_data || {},
+        kyc_data: invite.kyc_data || {},
+        education_data: invite.education_data || {},
+        dpdp_consent_at: invite.dpdp_consent_at,
+        submitted_at: invite.submitted_at,
+        hr_review_notes: invite.hr_review_notes,
+      },
+      proofs,
+    });
+  }
+
+  if (req.method === 'POST' && sub === '/upload') {
+    const body = await readJsonBody(req);
+    const { invite, error, status } = await resolveCandidateInvite(body.token);
+    if (error) return sendJson(req, res, status, { error });
+    if (invite.status === 'converted') return sendJson(req, res, 409, { error: 'This onboarding form has already been converted by HR.' });
+
+    const mime = String(body.mime_type || '').toLowerCase();
+    const ext = CAND_MIME_EXT[mime];
+    if (!ext) return sendJson(req, res, 415, { error: `Unsupported format "${mime}". Upload PDF, JPG, PNG, or WEBP.` });
+    const rawB64 = String(body.data_base64 || '').replace(/^data:[^;]+;base64,/, '');
+    if (!rawB64) return sendJson(req, res, 400, { error: 'File contents are missing.' });
+    const buf = Buffer.from(rawB64, 'base64');
+    if (buf.length === 0 || buf.length > 8 * 1024 * 1024) {
+      return sendJson(req, res, 413, { error: 'Proof file must be between 1 byte and 8 MB.' });
+    }
+    const allowedTypes = new Set(['pan', 'aadhaar', 'address_proof', 'bank_proof', 'education', 'previous_employment', 'photo', 'custom']);
+    const docType = allowedTypes.has(String(body.doc_type)) ? String(body.doc_type) : 'custom';
+    const fileId = crypto.randomUUID();
+    const safeStoragePath = `${invite.organisation_id}/candidates/${invite.id}/${fileId}${ext}`;
+    const dest = path.join(STORAGE_DIR, 'atlas-files', safeStoragePath);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, buf);
+
+    const safeFileName = String(body.file_name || `${docType}${ext}`).replace(/[^a-zA-Z0-9._ -]/g, '_').slice(0, 120);
+    const masked = body.doc_number ? maskIdValue(body.doc_number) : null;
+
+    const inserted = (await db.query(
+      `INSERT INTO public.onboarding_candidate_proofs (
+         organisation_id, invite_id, doc_type, title, file_name, mime_type, file_size_bytes,
+         storage_path, doc_number_masked, issuing_authority, issue_date, expiry_date
+       ) VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12::date)
+       RETURNING id, doc_type, title, file_name, mime_type, file_size_bytes, doc_number_masked, issuing_authority, issue_date, expiry_date, review_status, uploaded_at`,
+      [
+        invite.organisation_id, invite.id, docType,
+        String(body.title || docType.replace(/_/g, ' ')).slice(0, 120),
+        safeFileName, mime, buf.length, safeStoragePath, masked,
+        body.issuing_authority ? String(body.issuing_authority).slice(0, 120) : null,
+        body.issue_date || null, body.expiry_date || null,
+      ]
+    )).rows[0];
+    return sendJson(req, res, 200, { proof: inserted });
+  }
+
+  const proofMatch = sub.match(/^\/proof\/([0-9a-f-]{36})$/i);
+  if (req.method === 'GET' && proofMatch) {
+    const { invite, error, status } = await resolveCandidateInvite(url.searchParams.get('token'));
+    if (error) return sendJson(req, res, status, { error });
+    const row = (await db.query(
+      `SELECT storage_path, mime_type FROM public.onboarding_candidate_proofs WHERE id = $1::uuid AND invite_id = $2::uuid`,
+      [proofMatch[1], invite.id]
+    )).rows[0];
+    if (!row) return sendJson(req, res, 404, { error: 'Proof not found.' });
+    const dest = path.join(STORAGE_DIR, 'atlas-files', row.storage_path);
+    if (!fs.existsSync(dest)) return sendJson(req, res, 404, { error: 'Proof file missing on disk.' });
+    setCors(req, res);
+    res.writeHead(200, {
+      'Content-Type': row.mime_type || 'application/octet-stream',
+      'Content-Disposition': 'inline',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    fs.createReadStream(dest).pipe(res);
+    return;
+  }
+
+  if (req.method === 'POST' && sub === '/save') {
+    const body = await readJsonBody(req);
+    const { invite, error, status } = await resolveCandidateInvite(body.token);
+    if (error) return sendJson(req, res, status, { error });
+    if (invite.status === 'converted') return sendJson(req, res, 409, { error: 'Form already converted by HR.' });
+
+    const submitting = Boolean(body.submit);
+    if (submitting && !body.dpdp_consent) {
+      return sendJson(req, res, 400, { error: 'Please accept the privacy consent and handbook acknowledgement before submitting.' });
+    }
+    const rawKyc = body.kyc_data || {};
+    const safeKyc = {
+      pan_masked: rawKyc.pan ? maskIdValue(rawKyc.pan) : (invite.kyc_data?.pan_masked || ''),
+      aadhaar_masked: rawKyc.aadhaar ? maskIdValue(rawKyc.aadhaar) : (invite.kyc_data?.aadhaar_masked || ''),
+      bank_name: String(rawKyc.bank_name || ''),
+      account_holder: String(rawKyc.account_holder || ''),
+      account_masked: rawKyc.account_number ? maskIdValue(rawKyc.account_number) : (invite.kyc_data?.account_masked || ''),
+      ifsc: String(rawKyc.ifsc || '').toUpperCase().slice(0, 15),
+    };
+    const nextStatus = submitting ? 'submitted' : 'draft';
+    await db.query(
+      `UPDATE public.onboarding_candidate_invites SET
+         personal_data = $2::jsonb,
+         kyc_data = $3::jsonb,
+         education_data = $4::jsonb,
+         status = $5,
+         dpdp_consent_at = CASE WHEN $6 THEN COALESCE(dpdp_consent_at, NOW()) ELSE dpdp_consent_at END,
+         submitted_at = CASE WHEN $6 THEN NOW() ELSE submitted_at END,
+         updated_at = NOW()
+       WHERE id = $1::uuid`,
+      [invite.id, JSON.stringify(body.personal_data || {}), JSON.stringify(safeKyc), JSON.stringify(body.education_data || {}), nextStatus, submitting]
+    );
+    if (submitting) {
+      // Notify HR admins in that organisation
+      const hrs = (await db.query(`SELECT id FROM public.profiles WHERE organisation_id = $1::uuid AND role::text IN ('hr', 'admin', 'super_admin') AND account_status = 'active'`, [invite.organisation_id])).rows;
+      for (const h of hrs) {
+        await db.query(
+          `INSERT INTO public.notifications (organisation_id, user_id, title, subtitle, link_url, type, is_read)
+           VALUES ($1::uuid, $2::uuid, $3, $4, '/onboarding', 'candidate_submitted', FALSE)`,
+          [invite.organisation_id, h.id, `Candidate submitted onboarding form: ${invite.candidate_name}`, `${invite.job_title} · Joining ${invite.joining_date}`]
+        );
+      }
+    }
+    return sendJson(req, res, 200, { ok: true, status: nextStatus });
+  }
+
+  return sendJson(req, res, 404, { error: `Unknown onboarding-invite route: ${sub}` });
 }
 
 // ==============================================================================
@@ -1894,6 +2118,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/rest/v1/')) return await handleRest(req, res, url);
     if (url.pathname.startsWith('/storage/v1/')) return await handleStorage(req, res, url);
     if (url.pathname === '/functions/v1/atlas-echo') return await handleEcho(req, res);
+    if (url.pathname.startsWith('/functions/v1/onboarding-invite')) return await handleCandidateInvite(req, res, url);
     if (url.pathname.startsWith('/functions/v1/addons/')) {
       const pluginId = url.pathname.replace('/functions/v1/addons/', '').split('/')[0];
       return await handleAddonApi(req, res, pluginId);
