@@ -24,6 +24,7 @@ import {
   Eye,
   Lock
 } from 'lucide-react';
+import { openSafeExternalUrl } from '../lib/urlSafety';
 import { Meeting, Decision, Task, Project, FileItem } from '../data/atlasData';
 import { meetingsService } from '../services/meetingsService';
 import { filesService } from '../services/filesService';
@@ -504,7 +505,9 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
     if (res.error) {
       setMeetingFileError(res.error);
     } else if (res.url) {
-      window.open(res.url, '_blank');
+      if (!openSafeExternalUrl(res.url)) {
+        setMeetingFileError('Blocked unsafe attachment URL protocol.');
+      }
     }
   };
 

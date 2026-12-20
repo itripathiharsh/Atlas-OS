@@ -157,11 +157,17 @@ export const filesService = {
     if (error) {
       try {
         await supabase.storage.from('atlas-files').remove([path]);
-      } catch {}
+      } catch (cleanupErr) {
+        console.warn('[filesService] Failed to remove orphaned upload after DB error:', cleanupErr);
+      }
       return { error: error.message };
     }
     if (!data) {
-      try { await supabase.storage.from('atlas-files').remove([path]); } catch {}
+      try {
+        await supabase.storage.from('atlas-files').remove([path]);
+      } catch (cleanupErr) {
+        console.warn('[filesService] Failed to remove orphaned upload after empty DB response:', cleanupErr);
+      }
       return { error: 'File upload failed: no data returned' };
     }
 

@@ -466,6 +466,9 @@ function AppContent() {
       if (!item?.runtime_access) {
         return <AddonUnavailableScreen name="Payroll & Expense Intelligence" isAdmin={user?.role === 'super_admin' || user?.role === 'admin'} navigate={navigate} />;
       }
+      if (user && !accessControlService.isManagerOrAbove(user.role) && !accessControlService.isHR(user)) {
+        return <SystemScreens type="denied" navigate={navigate} />;
+      }
       return <PayrollExpenseIntelScreen navigate={navigate} />;
     }
     if (currentPath === '/people-intel' || currentPath.startsWith('/people-intel/')) {
@@ -473,6 +476,9 @@ function AppContent() {
       const item = addonsCatalog.find((a) => a.id === 'people_intelligence');
       if (!item?.runtime_access) {
         return <AddonUnavailableScreen name="People Intelligence" isAdmin={user?.role === 'super_admin' || user?.role === 'admin'} navigate={navigate} />;
+      }
+      if (user && !accessControlService.isHR(user) && !accessControlService.isCEO(user)) {
+        return <SystemScreens type="denied" navigate={navigate} />;
       }
       return <PeopleIntelligenceScreen navigate={navigate} />;
     }
@@ -505,6 +511,9 @@ function AppContent() {
       const item = addonsCatalog.find((a) => a.id === 'integration_hub');
       if (!item?.runtime_access) {
         return <AddonUnavailableScreen name="Integration Hub" isAdmin={user?.role === 'super_admin' || user?.role === 'admin'} navigate={navigate} />;
+      }
+      if (user && !accessControlService.isHR(user) && !accessControlService.isCEO(user)) {
+        return <SystemScreens type="denied" navigate={navigate} />;
       }
       return <IntegrationHubScreen navigate={navigate} />;
     }

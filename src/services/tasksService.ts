@@ -353,7 +353,9 @@ export const tasksService = {
           await supabase.from('projects').update({ progress, updated_at: new Date().toISOString() }).eq('id', task.project_id);
         }
       }
-    } catch {}
+    } catch (progErr) {
+      console.warn('[tasksService] Failed to recalculate project progress after status update:', progErr);
+    }
   },
 
   async deleteTask(id: string): Promise<void> {

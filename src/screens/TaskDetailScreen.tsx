@@ -39,6 +39,7 @@ import { Task, TaskSubtask, TaskDependency, Person, FileItem } from '../data/atl
 import { tasksService, TaskCommentItem, TaskActivityItem } from '../services/tasksService';
 import { filesService } from '../services/filesService';
 import { FilePreviewModal } from '../components/FilePreviewModal';
+import { openSafeExternalUrl } from '../lib/urlSafety';
 import { projectsService } from '../services/projectsService';
 import { useAuth } from '../context/AuthContext';
 import { notificationsService } from '../services/notificationsService';
@@ -418,7 +419,9 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
     if (res.error) {
       setTaskFileError(res.error);
     } else if (res.url) {
-      window.open(res.url, '_blank');
+      if (!openSafeExternalUrl(res.url)) {
+        setTaskFileError('Blocked unsafe attachment URL protocol.');
+      }
     }
   };
 

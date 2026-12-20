@@ -33,6 +33,7 @@ import {
   isTaskOverdue,
   isMeetingToday,
   isMeetingUpcoming,
+  formatShortDate,
   sortMeetingsChronological
 } from '../lib/dateUtils';
 
@@ -370,7 +371,7 @@ export const MyWorkScreen: React.FC<MyWorkScreenProps> = ({
                     style={{ padding: '9px 12px', borderRadius: 8, background: 'var(--atlas-white)', border: '1px solid var(--atlas-grey)', fontSize: 12.5 }}
                   >
                     <span style={{ fontWeight: 600, color: 'var(--atlas-navy)' }}>{t.title}</span>
-                    <span style={{ color: 'var(--atlas-text-muted)', marginLeft: 8 }}>{t.dueDate}</span>
+                    <span style={{ color: 'var(--atlas-text-muted)', marginLeft: 8 }}>{formatShortDate(t.dueDate)}</span>
                   </button>
                 ))}
               </div>
@@ -560,7 +561,7 @@ export const MyWorkScreen: React.FC<MyWorkScreenProps> = ({
                               {isOverdue && <span className="badge badge-danger" style={{ fontSize: 9 }}>Overdue</span>}
                               {isDueToday && <span className="badge badge-yellow" style={{ fontSize: 9 }}>Due Today</span>}
                               <span style={{ fontSize: 11, color: isOverdue ? 'var(--atlas-danger-strong)' : 'var(--atlas-text-secondary)', fontWeight: isOverdue ? 700 : 400 }}>
-                                {task.dueDate}
+                                {formatShortDate(task.dueDate)}
                               </span>
                             </div>
                             <h4 style={{ fontSize: 14, marginBottom: 8, lineHeight: 1.35 }}>{task.title}</h4>
@@ -627,7 +628,7 @@ export const MyWorkScreen: React.FC<MyWorkScreenProps> = ({
                         {task.status.replace('_', ' ')}
                       </td>
                       <td className="tabular-nums" style={{ color: isOverdue ? 'var(--atlas-danger-strong)' : isDueToday ? 'var(--atlas-warning-strong)' : 'var(--atlas-text-secondary)', fontWeight: isOverdue || isDueToday ? 700 : 400 }}>
-                        {task.dueDate}
+                        {formatShortDate(task.dueDate)}
                       </td>
                       <td>
                         <button
@@ -700,7 +701,7 @@ export const MyWorkScreen: React.FC<MyWorkScreenProps> = ({
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--atlas-text-secondary)' }}>
                     <span>Lead: <strong>{proj.ownerName}</strong></span>
-                    <span>Target: {proj.deadline}</span>
+                    <span>Target: {formatShortDate(proj.deadline)}</span>
                   </div>
                 </button>
               ))
@@ -790,7 +791,7 @@ export const MyWorkScreen: React.FC<MyWorkScreenProps> = ({
                   >
                     <div>
                       <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--atlas-navy)' }}>{m.title}</div>
-                      <div style={{ fontSize: 11, color: 'var(--atlas-text-secondary)' }}>{m.date} at {m.time}</div>
+                      <div style={{ fontSize: 11, color: 'var(--atlas-text-secondary)' }}>{formatShortDate(m.date)} at {m.time}</div>
                     </div>
                     <span className="badge badge-navy" style={{ fontSize: 10.5 }}>Upcoming</span>
                   </div>
@@ -834,7 +835,7 @@ const ActionRow: React.FC<{
     </button>
     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
       <span className="tabular-nums" style={{ fontSize: 12, fontWeight: 700, color: tone === 'danger' ? 'var(--atlas-danger-strong)' : 'var(--atlas-warning-strong)' }}>
-        {isTaskOverdue(task.dueDate, task.status, todayStr) ? `Due ${task.dueDate}` : 'Due Today'}
+        {isTaskOverdue(task.dueDate, task.status, todayStr) ? `Due ${formatShortDate(task.dueDate)}` : 'Due Today'}
       </span>
       <button
         type="button"

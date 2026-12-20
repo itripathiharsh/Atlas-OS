@@ -22,6 +22,7 @@ import { FileItem, Project } from '../data/atlasData';
 import { filesService } from '../services/filesService';
 import { projectsService } from '../services/projectsService';
 import { FilePreviewModal } from '../components/FilePreviewModal';
+import { openSafeExternalUrl } from '../lib/urlSafety';
 
 interface FilesScreenProps {
   fileId?: string;
@@ -117,7 +118,9 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({ fileId, navigate }) =>
     if (res.error) {
       setError(res.error);
     } else if (res.url) {
-      window.open(res.url, '_blank');
+      if (!openSafeExternalUrl(res.url)) {
+        setError('Blocked unsafe file URL protocol.');
+      }
     }
   };
 

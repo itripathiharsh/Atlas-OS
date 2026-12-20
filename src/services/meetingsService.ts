@@ -199,7 +199,9 @@ export const meetingsService = {
     const attendeesList = new Set<string>([effectiveLeadId]);
     try {
       await supabase.from('meeting_participants').insert({ meeting_id: data.id, user_id: effectiveLeadId });
-    } catch {}
+    } catch (partErr) {
+      console.warn('[meetingsService] Failed to auto-add meeting lead as participant:', partErr);
+    }
 
     // Add and invite initial participants (§Feature 5)
     if (meeting.attendees && meeting.attendees.length > 0) {

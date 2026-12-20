@@ -117,3 +117,19 @@ export function sortMeetingsChronological<T extends { date?: string | null; time
     return timeA.localeCompare(timeB);
   });
 }
+
+/**
+ * Formats an ISO date or timestamp (e.g. "2026-12-10T00:00:00.000Z" or "2026-12-10")
+ * into a concise human-readable label ("10 Dec 2026"), preserving non-date fallbacks.
+ */
+export function formatShortDate(value?: string | null): string {
+  if (!value) return '—';
+  const trimmed = String(value).trim();
+  if (!trimmed || trimmed === 'No deadline') return trimmed || '—';
+  const m = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return trimmed;
+  const [, y, mo, d] = m;
+  const dt = new Date(Number(y), Number(mo) - 1, Number(d));
+  if (Number.isNaN(dt.getTime())) return trimmed;
+  return dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
