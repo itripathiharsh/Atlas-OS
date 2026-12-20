@@ -67,6 +67,9 @@ const ECHO_TOOL_CAP: Record<string, string> = {
   get_my_goals_and_okrs: 'hr',
   get_my_learning_status: 'hr',
   get_integration_health_summary: 'directory',
+  get_payroll_expense_intel: 'payroll',
+  compare_payroll_periods_intel: 'payroll',
+  get_reimbursement_ageing_intel: 'hr',
   get_recent_audit_summary: 'hr',
 };
 
@@ -135,7 +138,11 @@ function buildToolDefinitions(role: string, caps: Record<string, boolean> = {}, 
     tools.push(fn('get_onboarding_addon_summary', 'Active Employee Onboarding journeys, pending docs & overdue tasks.'));
   }
   if ((isHrRole(role) || role === 'ceo') && activeAddons.payroll_expense_intel) {
-    tools.push(fn('get_payroll_expense_intel', 'Payroll anomalies, duplicate expense flags, variance & forecast.'));
+    tools.push(
+      fn('get_payroll_expense_intel', 'Payroll anomalies, duplicate expense flags, variance & forecast (read-only).'),
+      fn('compare_payroll_periods_intel', 'Compare two payroll periods (gross/net/tax/headcount, department & employee deltas).', { period_a: { type: 'string' }, period_b: { type: 'string' } }, ['period_a', 'period_b']),
+      fn('get_reimbursement_ageing_intel', 'Approved unpaid reimbursements ageing buckets, overdue counts & policy rules (read-only).')
+    );
   }
   if ((isHrRole(role) || role === 'ceo') && activeAddons.people_intelligence) {
     tools.push(fn('get_people_intelligence', 'Aggregate headcount, attrition, absenteeism & workforce forecast.'));
@@ -220,7 +227,7 @@ async function executeTool(
   if (name === 'get_onboarding_addon_summary' && !(isHrRole(role) || isAdminRole(role))) {
     return { error: 'Forbidden: HR or admin role required.' };
   }
-  if (['get_payroll_expense_intel', 'get_people_intelligence'].includes(name) && !(isHrRole(role) || role === 'ceo')) {
+  if (['get_payroll_expense_intel', 'compare_payroll_periods_intel', 'get_reimbursement_ageing_intel', 'get_people_intelligence'].includes(name) && !(isHrRole(role) || role === 'ceo')) {
     return { error: 'Forbidden: HR, CEO, or admin role required.' };
   }
   if (name === 'get_integration_health_summary' && !(isHrRole(role) || isAdminRole(role))) {
@@ -480,8 +487,19 @@ async function executeTool(
     }
     case 'get_payroll_expense_intel': {
       sources.push({ kind: 'live_data', label: 'Payroll & Expense Intelligence' });
-      const { data, error } = await supabase.rpc('get_payroll_expense_intel_dashboard', { p_months: 6 });
+      const { data, error } = await supabase.rpc('get_payroll_expense_intel_v2', { p_months: 6, p_dept_id: null, p_branch_id: null });
       return error ? { error: error.message } : data;
+    }
+    case 'compare_payroll_periods_intel': {
+      sources.push({ kind: 'live_data', label: 'Payroll Period Comparison' });
+      const { data, error } = await supabase.rpc('compare_payroll_periods', { p_period_a: String(args.period_a ?? '').trim(), p_period_b: String(args.period_b ?? '').trim() });
+      return error ? { error: error.message } : data;
+    }
+    case 'get_reimbursement_ageing_intel': {
+      sources.push({ kind: 'live_data', label: 'Reimbursement Ageing & Policy Intel' });
+      const { data, error } = await supabase.rpc('get_payroll_expense_intel_v2', { p_months: 6, p_dept_id: null, p_branch_id: null });
+      if (error || !data) return { error: error?.message || 'Unavailable' };
+      return { expenses: data.expenses, reimbursement_ageing: data.reimbursement_ageing, policy_rules: data.policy_rules, overdue_threshold_days: data.rules?.reimbursement_overdue_days };
     }
     case 'get_people_intelligence': {
       sources.push({ kind: 'live_data', label: 'People Intelligence (aggregate)' });
@@ -1044,7 +1062,7 @@ serve(async (req: Request) => {
               { role: 'user', content: `${latestUserQ}\n\nAuthorised live Atlas data:\n${JSON.stringify(fetched).slice(0, 6000)}\n\nWrite a clear, concise Markdown answer.` },
             ],
             temperature: 0.2,
-            max_tokens: 700,
+            max_tokens: 1200,
           },
           fallbackModel,
           (m) => send('status', { phase: 'synthesising', message: m })

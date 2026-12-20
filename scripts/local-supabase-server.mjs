@@ -1249,6 +1249,9 @@ const ECHO_TOOL_CAP = {
   get_my_goals_and_okrs: 'hr',
   get_my_learning_status: 'hr',
   get_integration_health_summary: 'directory',
+  get_payroll_expense_intel: 'payroll',
+  compare_payroll_periods_intel: 'payroll',
+  get_reimbursement_ageing_intel: 'hr',
   get_recent_audit_summary: 'hr',
 };
 
@@ -1313,7 +1316,11 @@ function echoToolsForRole(role, caps = {}, activeAddons = {}) {
     tools.push(fn('get_onboarding_addon_summary', 'Active Employee Onboarding journeys, pending docs & overdue tasks.'));
   }
   if ((isHr(role) || role === 'ceo') && activeAddons.payroll_expense_intel) {
-    tools.push(fn('get_payroll_expense_intel', 'Payroll anomalies, duplicate expense flags, variance & forecast.'));
+    tools.push(
+      fn('get_payroll_expense_intel', 'Payroll anomalies, duplicate expense flags, variance & forecast (read-only).'),
+      fn('compare_payroll_periods_intel', 'Compare two payroll periods (gross/net/tax/headcount, department & employee deltas).', { period_a: { type: 'string' }, period_b: { type: 'string' } }, ['period_a', 'period_b']),
+      fn('get_reimbursement_ageing_intel', 'Approved unpaid reimbursements ageing buckets, overdue counts & policy rules (read-only).')
+    );
   }
   if ((isHr(role) || role === 'ceo') && activeAddons.people_intelligence) {
     tools.push(fn('get_people_intelligence', 'Aggregate headcount, attrition, absenteeism & workforce forecast.'));
@@ -1384,7 +1391,7 @@ async function runEchoTool(name, args, authCtx, role, sources, setPending, emitS
   if (['search_employees_hr', 'get_recent_joiners', 'get_incomplete_employee_records', 'get_hr_requests_summary', 'get_expense_summary', 'draft_hr_communication'].includes(name) && !isHr(role)) return { error: 'Forbidden: HR role required.' };
   if (['get_org_configuration_health', 'get_recent_audit_summary'].includes(name) && !isAdm(role)) return { error: 'Forbidden: administrator role required.' };
   if (name === 'get_onboarding_addon_summary' && !(isHr(role) || isAdm(role))) return { error: 'Forbidden: HR or admin role required.' };
-  if (['get_payroll_expense_intel', 'get_people_intelligence'].includes(name) && !(isHr(role) || role === 'ceo')) return { error: 'Forbidden: HR, CEO, or admin role required.' };
+  if (['get_payroll_expense_intel', 'compare_payroll_periods_intel', 'get_reimbursement_ageing_intel', 'get_people_intelligence'].includes(name) && !(isHr(role) || role === 'ceo')) return { error: 'Forbidden: HR, CEO, or admin role required.' };
   if (name === 'get_integration_health_summary' && !(isHr(role) || isAdm(role))) return { error: 'Forbidden: HR or admin role required.' };
 
   const today = new Date().toISOString().slice(0, 10);
@@ -1586,7 +1593,18 @@ async function runEchoTool(name, args, authCtx, role, sources, setPending, emitS
       }
       case 'get_payroll_expense_intel': {
         sources.push({ kind: 'live_data', label: 'Payroll & Expense Intelligence' });
-        return (await db.query(`SELECT public.get_payroll_expense_intel_dashboard(6) AS d`)).rows[0]?.d;
+        return (await db.query(`SELECT public.get_payroll_expense_intel_v2(6, NULL, NULL) AS d`)).rows[0]?.d;
+      }
+      case 'compare_payroll_periods_intel': {
+        sources.push({ kind: 'live_data', label: 'Payroll Period Comparison' });
+        const pa = String(args.period_a ?? '').trim();
+        const pb = String(args.period_b ?? '').trim();
+        return (await db.query(`SELECT public.compare_payroll_periods($1, $2) AS d`, [pa, pb])).rows[0]?.d;
+      }
+      case 'get_reimbursement_ageing_intel': {
+        sources.push({ kind: 'live_data', label: 'Reimbursement Ageing & Policy Intel' });
+        const d = (await db.query(`SELECT public.get_payroll_expense_intel_v2(6, NULL, NULL) AS d`)).rows[0]?.d;
+        return d ? { expenses: d.expenses, reimbursement_ageing: d.reimbursement_ageing, policy_rules: d.policy_rules, overdue_threshold_days: d.rules?.reimbursement_overdue_days } : { error: 'Unavailable' };
       }
       case 'get_people_intelligence': {
         sources.push({ kind: 'live_data', label: 'People Intelligence (aggregate)' });
@@ -1963,6 +1981,8 @@ async function handleEcho(req, res) {
       get_recent_audit_summary: 'Checking recent immutable audit events…',
       get_onboarding_addon_summary: 'Checking active onboarding journeys & docs…',
       get_payroll_expense_intel: 'Reviewing payroll & expense anomalies…',
+      compare_payroll_periods_intel: 'Comparing payroll cycles…',
+      get_reimbursement_ageing_intel: 'Checking reimbursement ageing & policies…',
       get_people_intelligence: 'Aggregating headcount & attrition insights…',
       get_my_profile_summary: 'Reading your employment profile…',
       get_my_shift_info: 'Checking your assigned shift schedule…',
@@ -2062,7 +2082,7 @@ async function handleEcho(req, res) {
         { role: 'user', content: `${latestUserQ}\n\nAuthorised live Atlas data:\n${JSON.stringify(fetched).slice(0, 6000)}\n\nWrite a clear, concise Markdown answer.` },
       ],
       temperature: 0.2,
-      max_tokens: 700,
+      max_tokens: 1200,
     };
     const { json: synthJson, model: synthModel } = await callGroqWithRetry(
       synthPayload,
