@@ -121,11 +121,11 @@ export const accessControlService = {
   },
 
   /**
-   * Publishing company broadcasts / announcements requires admin/lead role.
+   * Publishing company broadcasts / announcements requires admin/lead or HR role.
    */
   canCreateAnnouncement(user?: ProfileRow | null): boolean {
     if (!user) return false;
-    return this.isAdminOrLead(user.role);
+    return this.isAdminOrLead(user.role) || this.isHR(user);
   },
 
   /**
