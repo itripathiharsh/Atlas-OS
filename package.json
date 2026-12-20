@@ -16,7 +16,7 @@
     "staging:up": "docker compose -f docker-compose.staging.yml up -d",
     "staging:down": "docker compose -f docker-compose.staging.yml down",
     "staging:mocks": "node scripts/mock-integrations-server.mjs",
-    "staging:verify": "node scripts/verify-postgres15-and-backup.mjs"
+    "staging:verify": "node scripts/staging-pg15-verify.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.109.0",
