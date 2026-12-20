@@ -62,7 +62,6 @@ export const ADDON_ROUTE_MAP: Array<{ prefix: string; pluginId: string; name: st
   { prefix: '/add-ons/deskly', pluginId: 'deskly', name: 'Deskly' },
   { prefix: '/add-ons/standup', pluginId: 'standup', name: 'Standup' },
   { prefix: '/add-ons/lms', pluginId: 'atlas_learn', name: 'LMS' },
-  { prefix: '/add-ons/analytics', pluginId: 'atlas_insights', name: 'Workforce Analytics' },
 ];
 
 export const addonsService = {

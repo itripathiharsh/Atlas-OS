@@ -88,7 +88,6 @@ export const ALL_ROUTES: RouteMeta[] = [
   { id: 105, title: 'Deskly', path: '/add-ons/deskly', category: 'Add-ons' },
   { id: 106, title: 'Standup', path: '/add-ons/standup', category: 'Add-ons' },
   { id: 107, title: 'LMS', path: '/add-ons/lms', category: 'Add-ons' },
-  { id: 108, title: 'Workforce Analytics', path: '/add-ons/analytics', category: 'Add-ons' },
   { id: 109, title: 'Employee Onboarding', path: '/onboarding', category: 'Add-ons', isBold: true },
   { id: 110, title: 'Payroll & Expense Intel', path: '/payroll-intel', category: 'Add-ons', isBold: true },
   { id: 111, title: 'People Intelligence', path: '/people-intel', category: 'Add-ons', isBold: true },
