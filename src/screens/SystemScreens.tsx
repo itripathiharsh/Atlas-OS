@@ -17,7 +17,8 @@ import {
   User as UserIcon,
   Briefcase,
   Bell,
-  Palette
+  Palette,
+  ShieldCheck
 } from 'lucide-react';
 import { useTheme, Theme } from '../context/ThemeContext';
 import { CountUp, ProgressRing } from '../components/motion';
@@ -142,6 +143,7 @@ export const SystemScreens: React.FC<SystemScreensProps> = ({ type, navigate }) 
       { id: 'settings-work', label: 'Work details', icon: <Briefcase size={15} /> },
       { id: 'settings-notifications', label: 'Notifications', icon: <Bell size={15} /> },
       { id: 'settings-appearance', label: 'Appearance', icon: <Palette size={15} /> },
+      { id: 'settings-security', label: 'Security & privacy', icon: <ShieldCheck size={15} /> },
     ];
 
     return (
@@ -196,7 +198,8 @@ export const SystemScreens: React.FC<SystemScreensProps> = ({ type, navigate }) 
               ))}
             </nav>
 
-            <form onSubmit={handleSaveSettings} className="stack" style={{ gap: 16, minWidth: 0 }}>
+            <div className="stack" style={{ gap: 16, minWidth: 0 }}>
+              <form onSubmit={handleSaveSettings} className="stack" style={{ gap: 16, minWidth: 0 }}>
               <input id="avatar-upload" type="file" accept="image/*" onChange={handleFileUpload} style={{ display: 'none' }} />
 
               {saveError && (
@@ -354,8 +357,9 @@ export const SystemScreens: React.FC<SystemScreensProps> = ({ type, navigate }) 
                   </button>
                 </div>
               </div>
-            </form>
-            <SecurityMfaCard />
+              </form>
+              <SecurityMfaCard />
+            </div>
           </div>
         </div>
       </div>

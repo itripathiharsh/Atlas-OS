@@ -58,26 +58,35 @@ export const SecurityMfaCard: React.FC = () => {
   };
 
   return (
-    <div className="atlas-card card-body stack" style={{ marginTop: 18 }}>
-      <h3><ShieldCheck size={15} /> Security, MFA &amp; DPDP Privacy</h3>
-      {msg && <div role="status" className="list-row"><span className="tone-icon teal"><Check size={14} /></span><span>{msg}</span></div>}
-      {err && <div role="alert" className="list-row tone-danger"><span className="tone-icon danger"><AlertCircle size={14} /></span><span>{err}</span></div>}
-
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button type="button" className="btn btn-primary btn-sm" onClick={enrollMfa}><Lock size={13} /> Enable TOTP MFA</button>
-        <button type="button" className="btn btn-outline btn-sm" onClick={() => requestDsar('export')}><Download size={13} /> Request My Data Export</button>
-        <button type="button" className="btn btn-outline btn-sm" onClick={() => requestDsar('correction')}>Request Data Correction</button>
-      </div>
-
-      {qrSvg && (
-        <div className="stack" style={{ maxWidth: 280 }}>
-          <img src={qrSvg} alt="MFA QR code" style={{ width: 180, height: 180, borderRadius: 8 }} />
-          <div style={{ display: 'flex', gap: 8 }}>
-            <input className="atlas-input" placeholder="6-digit code" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value)} />
-            <button type="button" className="btn btn-primary btn-sm" onClick={verifyMfa}>Verify</button>
-          </div>
+    <section id="settings-security" className="atlas-card settings-section">
+      <div className="card-header">
+        <div>
+          <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ShieldCheck size={16} /> Security, MFA &amp; DPDP Privacy
+          </h2>
+          <div className="card-sub">Protect your account with two-factor authentication and submit self-service privacy requests.</div>
         </div>
-      )}
-    </div>
+      </div>
+      <div className="card-body stack" style={{ gap: 12 }}>
+        {msg && <div role="status" className="list-row"><span className="tone-icon teal"><Check size={14} /></span><span>{msg}</span></div>}
+        {err && <div role="alert" className="list-row tone-danger"><span className="tone-icon danger"><AlertCircle size={14} /></span><span>{err}</span></div>}
+
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button type="button" className="btn btn-primary btn-sm" onClick={enrollMfa}><Lock size={13} /> Enable TOTP MFA</button>
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => requestDsar('export')}><Download size={13} /> Request My Data Export</button>
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => requestDsar('correction')}>Request Data Correction</button>
+        </div>
+
+        {qrSvg && (
+          <div className="stack" style={{ maxWidth: 280 }}>
+            <img src={qrSvg} alt="MFA QR code" style={{ width: 180, height: 180, borderRadius: 8 }} />
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input className="atlas-input" placeholder="6-digit code" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value)} />
+              <button type="button" className="btn btn-primary btn-sm" onClick={verifyMfa}>Verify</button>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
   );
 };
