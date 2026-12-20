@@ -1670,27 +1670,126 @@ button.list-row:hover, a.list-row:hover, .list-row[role="button"]:hover {
 }
 
 /* ---------- Premium add-ons ---------- */
-.ext-card { padding: 1.35rem; display: flex; flex-direction: column; gap: 16px; position: relative; overflow: hidden; }
+.addons-toolbar {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 12px; margin-bottom: 18px;
+  padding: 10px 12px; border-radius: var(--radius-xl);
+  background: var(--surface-card); border: 1px solid var(--border-subtle);
+}
+.addons-search {
+  position: relative; display: flex; align-items: center; flex: 1 1 230px; max-width: 320px;
+}
+.addons-search svg {
+  position: absolute; left: 11px; color: var(--text-muted); pointer-events: none;
+}
+.addons-search input {
+  width: 100%; padding-left: 34px; height: 34px; font-size: 0.8rem;
+}
+.addons-section-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 4px 0 12px;
+}
+.addons-section-head h2 {
+  font-size: 0.96rem; font-weight: 700; letter-spacing: -0.015em; margin: 0;
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.addons-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+  align-items: stretch;
+  margin-bottom: 1.75rem;
+}
+.ext-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+.ext-card {
+  height: 100%; padding: 1.2rem 1.25rem;
+  display: flex; flex-direction: column; gap: 12px;
+  position: relative; overflow: hidden;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  transition: transform var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out);
+}
+.ext-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in oklab, var(--kesar-500) 32%, var(--border-subtle));
+  box-shadow: 0 10px 28px -18px rgba(0, 0, 0, 0.55);
+}
+.ext-card.is-on {
+  border-color: color-mix(in oklab, var(--status-active) 28%, var(--border-subtle));
+}
 .ext-card::before {
-  content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--border-subtle);
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: transparent;
   transition: background var(--dur-base) var(--ease-out);
 }
-.ext-card.is-on::before { background: linear-gradient(90deg, var(--kesar-500), var(--status-active)); }
-.ext-card-head { display: flex; align-items: center; gap: 14px; }
+.ext-card.is-on::before {
+  background: linear-gradient(90deg, var(--kesar-500) 0%, var(--status-active) 100%);
+}
+.ext-card-head {
+  display: flex; align-items: flex-start; gap: 12px;
+}
+.ext-card-title-row {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-width: 0; flex: 1;
+}
+.ext-card-title {
+  font-size: 0.99rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.28; margin: 0;
+  color: var(--text-primary);
+}
+.ext-pill-row {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 5px;
+}
+.ext-desc {
+  font-size: 0.8rem; color: var(--text-secondary); margin: 0; line-height: 1.5;
+}
+.ext-icon-tile {
+  width: 40px; height: 40px; border-radius: 11px; flex-shrink: 0;
+  display: grid; place-items: center;
+  background: var(--surface-subtle); color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+}
+.ext-icon-tile.is-on {
+  background: linear-gradient(145deg, rgba(255, 138, 61, 0.18), rgba(20, 184, 166, 0.12));
+  color: #FFB070;
+  border-color: rgba(255, 176, 112, 0.35);
+}
 .ext-mark {
-  width: 48px; height: 48px; border-radius: 14px; flex-shrink: 0; display: grid; place-items: center;
+  width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0; display: grid; place-items: center;
   background: #fff; border: 1px solid rgba(15, 23, 42, 0.08);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 18px -10px rgba(15, 23, 42, 0.35);
 }
-.ext-mark img { display: block; width: 36px; height: 36px; object-fit: contain; }
+.ext-mark img { display: block; width: 32px; height: 32px; object-fit: contain; }
 .ext-mark.sm { width: 34px; height: 34px; border-radius: 10px; }
 .ext-mark.sm img { width: 26px; height: 26px; }
-.ext-adds { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.ext-adds li { display: flex; gap: 9px; align-items: flex-start; font-size: 0.86rem; color: var(--text-secondary); line-height: 1.45; }
+.ext-adds { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ext-adds li { display: flex; gap: 8px; align-items: flex-start; font-size: 0.785rem; color: var(--text-secondary); line-height: 1.4; }
 .ext-adds li svg { color: var(--status-active); flex-shrink: 0; margin-top: 2px; }
-.ext-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.76rem; color: var(--text-muted); padding-top: 12px; border-top: 1px solid var(--border-subtle); }
-.ext-meta span { display: inline-flex; align-items: center; gap: 5px; }
-.ext-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: auto; }
+.ext-empty-features {
+  padding: 9px 11px; border-radius: 9px; font-size: 0.75rem; color: var(--text-muted);
+  background: color-mix(in oklab, var(--text-primary) 3.5%, transparent);
+  border: 1px dashed var(--border-subtle);
+}
+.ext-footer {
+  margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border-subtle);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.ext-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
+  font-size: 0.72rem; color: var(--text-muted);
+}
+.ext-meta span { display: inline-flex; align-items: center; gap: 4px; }
+.ext-actions {
+  display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between;
+}
+.ext-actions-group {
+  display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+}
+.health-pill { white-space: nowrap; flex-shrink: 0; }
 
 .ext-upsell, .recap-panel {
   color: var(--text-primary);
