@@ -13,6 +13,8 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const WORKER_SECRET = Deno.env.get('NOTIFICATIONS_WORKER_SECRET') ?? '';
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY') ?? '';
+const MAILPIT_URL = (Deno.env.get('MAILPIT_URL') ?? '').replace(/\/+$/, '');
+const EMAIL_PROVIDER = (Deno.env.get('EMAIL_PROVIDER') ?? (RESEND_API_KEY ? 'resend' : MAILPIT_URL ? 'mailpit' : '')).toLowerCase();
 const EMAIL_FROM = Deno.env.get('EMAIL_FROM') ?? 'Atlas OS <no-reply@atlas.local>';
 
 function renderTemplate(tpl: string, vars: Record<string, unknown>): string {
@@ -25,9 +27,32 @@ function backoffMinutes(attempts: number): number {
   return Math.min(60, Math.pow(2, Math.max(attempts, 1)));
 }
 
-async function sendEmailProvider(to: string, subject: string, text: string): Promise<{ ok: boolean; id?: string; error?: string }> {
+async function sendEmailProvider(to: string, subject: string, text: string): Promise<{ ok: boolean; id?: string; provider?: string; error?: string }> {
+  if (EMAIL_PROVIDER === 'mailpit' && MAILPIT_URL) {
+    try {
+      const m = EMAIL_FROM.match(/^(.*?)<([^>]+)>$/);
+      const fromObj = m ? { Name: m[1].trim(), Email: m[2].trim() } : { Email: EMAIL_FROM.trim() };
+      const res = await fetch(`${MAILPIT_URL}/api/v1/send`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          From: fromObj,
+          To: [{ Email: to }],
+          Subject: subject,
+          Text: text,
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { ok: false, provider: 'mailpit_mock', error: body?.Error || `Mailpit HTTP ${res.status}` };
+      }
+      return { ok: true, id: body?.ID || 'mailpit-captured', provider: 'mailpit_mock' };
+    } catch (err) {
+      return { ok: false, provider: 'mailpit_mock', error: err instanceof Error ? err.message : 'Mailpit delivery failed' };
+    }
+  }
   if (!RESEND_API_KEY) {
-    return { ok: false, error: 'Email provider not configured (missing RESEND_API_KEY)' };
+    return { ok: false, error: 'Email provider not configured (missing RESEND_API_KEY or MAILPIT_URL)' };
   }
   try {
     const res = await fetch('https://api.resend.com/emails', {
@@ -40,9 +65,9 @@ async function sendEmailProvider(to: string, subject: string, text: string): Pro
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
-      return { ok: false, error: body?.message || `HTTP ${res.status}` };
+      return { ok: false, provider: 'resend', error: body?.message || `HTTP ${res.status}` };
     }
-    return { ok: true, id: body?.id };
+    return { ok: true, id: body?.id, provider: 'resend' };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }

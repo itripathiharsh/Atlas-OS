@@ -888,6 +888,7 @@ serve(async (req: Request) => {
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
   const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
   const groqApiKey = Deno.env.get('GROQ_API_KEY') ?? '';
+  const echoMode = (Deno.env.get('ECHO_MODE') ?? (groqApiKey ? 'live' : 'mock')).toLowerCase();
   const groqModel = Deno.env.get('GROQ_MODEL') ?? 'openai/gpt-oss-120b';
   const groqFallbackModel = Deno.env.get('GROQ_FALLBACK_MODEL') ?? 'openai/gpt-oss-20b';
 
@@ -915,7 +916,7 @@ serve(async (req: Request) => {
     return new Response(JSON.stringify({ error: 'Atlas Echo add-on is not enabled for this organisation.' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
   }
 
-  if (!groqApiKey) {
+  if (echoMode !== 'mock' && !groqApiKey) {
     return new Response(JSON.stringify({ error: 'GROQ_API_KEY is not configured on the server.' }), { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
   }
 
@@ -999,6 +1000,17 @@ serve(async (req: Request) => {
       const send = (event: string, data: unknown) => {
         controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
       };
+
+      if (echoMode === 'mock') {
+        const lastUserMsg = [...messagesInput].reverse().find((m: any) => m.role !== 'assistant')?.content || '';
+        const mockReply = `### [MOCK AI] Atlas Echo (Deterministic Mode)\n\nNo live LLM call was made (zero API quota used).\n\n- **Role:** \`${role}\`\n- **Screen:** \`${contextRoute}\`\n- **Prompt received:** ${String(lastUserMsg).slice(0, 180)}\n\n*Set \`ECHO_MODE=live\` with \`GROQ_API_KEY\` to use live Groq inference.*`;
+        send('status', { phase: 'synthesising', message: '[MOCK] Generating deterministic response…' });
+        send('sources', [{ label: 'Deterministic Mock (ECHO_MODE=mock)', tool: 'mock_echo' }]);
+        for (const chunk of mockReply.match(/\S+\s*/g) || [mockReply]) send('delta', { text: chunk });
+        send('done', { tokens: 0, promptTokens: 0, completionTokens: 0, estimatedCostUsd: 0, model: 'mock-deterministic', mock: true });
+        controller.close();
+        return;
+      }
 
       let promptTokens = 0;
       let completionTokens = 0;

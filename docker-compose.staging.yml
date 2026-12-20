@@ -1,0 +1,41 @@
+# Zero-budget local staging stack (PostgreSQL 15 + Mailpit) — strictly localhost & D: drive storage.
+# Start: docker compose -f docker-compose.staging.yml up -d
+# Stop:  docker compose -f docker-compose.staging.yml down
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: atlas-staging-pg15
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: atlas_staging
+      POSTGRES_USER: atlas_admin
+      POSTGRES_PASSWORD: ${ATLAS_STAGING_PG_PASSWORD:-atlas_local_staging_only}
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - D:/dev/atlas-staging/pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U atlas_admin -d atlas_staging"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: atlas-staging-mailpit
+    restart: unless-stopped
+    environment:
+      MP_DATABASE: /data/mailpit.db
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    volumes:
+      - D:/dev/atlas-staging/mailpit:/data
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 10

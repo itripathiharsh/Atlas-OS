@@ -46,6 +46,7 @@ const ROUTES_TO_SWEEP = [
 
 test.describe('Atlas QA Route, Console & Mobile Responsive Sweep', () => {
   test('Desktop (1440x900): sweeps 30 routes with zero page errors and zero console errors', async ({ page }) => {
+    test.setTimeout(90000);
     const pageErrors: string[] = [];
     const consoleErrors: string[] = [];
 

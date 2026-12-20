@@ -12,7 +12,11 @@
     "test:db": "vitest run --config vitest.db.config.ts",
     "test:unit:watch": "vitest",
     "test:e2e": "playwright test",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "staging:up": "docker compose -f docker-compose.staging.yml up -d",
+    "staging:down": "docker compose -f docker-compose.staging.yml down",
+    "staging:mocks": "node scripts/mock-integrations-server.mjs",
+    "staging:verify": "node scripts/verify-postgres15-and-backup.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.109.0",

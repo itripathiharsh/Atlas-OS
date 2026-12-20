@@ -37,6 +37,9 @@ loadServerEnv();
 const PORT = Number(process.env.LOCAL_SERVER_PORT || 54321);
 const GROQ_API_KEY = process.env.GROQ_API_KEY || '';
 const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
+const ECHO_MODE = (process.env.ECHO_MODE || (GROQ_API_KEY ? 'live' : 'mock')).toLowerCase();
+const MAILPIT_URL = (process.env.MAILPIT_URL || '').replace(/\/+$/, '');
+const MOCK_INTEGRATIONS_URL = (process.env.MOCK_INTEGRATIONS_URL || '').replace(/\/+$/, '');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(STORAGE_DIR, { recursive: true });
@@ -1895,7 +1898,8 @@ async function handleEcho(req, res) {
   if (req.method !== 'POST') return sendJson(req, res, 405, { error: 'Method not allowed' });
   const authCtx = getBearerAuth(req);
   if (!authCtx) return sendJson(req, res, 401, { error: 'Unauthorized: invalid JWT.' });
-  if (!GROQ_API_KEY) return sendJson(req, res, 503, { error: 'GROQ_API_KEY not configured on local server.' });
+  const useMockEcho = ECHO_MODE === 'mock';
+  if (!useMockEcho && !GROQ_API_KEY) return sendJson(req, res, 503, { error: 'GROQ_API_KEY not configured on local server (or set ECHO_MODE=mock for deterministic local testing).' });
 
   const startedAt = Date.now();
   const ctx = await withUserTx(authCtx, async () => {
@@ -1959,6 +1963,16 @@ async function handleEcho(req, res) {
     Connection: 'keep-alive',
   });
   const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+
+  if (useMockEcho) {
+    const lastUserMsg = [...messagesInput].reverse().find((m) => m.role !== 'assistant')?.content || '';
+    const mockReply = `### [MOCK AI] Atlas Echo (Deterministic Local Mode)\n\nNo live LLM call was made (zero API quota used).\n\n- **Role:** \`${role}\`\n- **Screen:** \`${contextRoute}\`\n- **Prompt received:** ${String(lastUserMsg).slice(0, 180)}\n\n*Set \`ECHO_MODE=live\` with a valid \`GROQ_API_KEY\` to use live Groq inference.*`;
+    send('status', { phase: 'synthesising', message: '[MOCK] Generating deterministic response…' });
+    send('sources', [{ label: 'Local Deterministic Mock (ECHO_MODE=mock)', tool: 'mock_echo' }]);
+    for (const chunk of mockReply.match(/\S+\s*/g) || [mockReply]) send('delta', { text: chunk });
+    send('done', { tokens: 0, promptTokens: 0, completionTokens: 0, estimatedCostUsd: 0, model: 'mock-deterministic', mock: true });
+    return res.end();
+  }
 
   const pref = ctx.prefs || { response_style: 'balanced', preferred_format: 'auto', remember_context: true, notes: '' };
   const sys = [
@@ -2163,7 +2177,7 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
   try {
-    if (url.pathname === '/health') return sendJson(req, res, 200, { status: 'ok', db: 'pglite-persistent', groqConfigured: Boolean(GROQ_API_KEY), model: GROQ_MODEL });
+    if (url.pathname === '/health') return sendJson(req, res, 200, { status: 'ok', db: 'pglite-persistent', groqConfigured: Boolean(GROQ_API_KEY), echoMode: ECHO_MODE, mailpitConfigured: Boolean(MAILPIT_URL), mockIntegrationsConfigured: Boolean(MOCK_INTEGRATIONS_URL), model: GROQ_MODEL });
     if (url.pathname.startsWith('/auth/v1/')) return await handleAuth(req, res, url);
     if (url.pathname.startsWith('/rest/v1/')) return await handleRest(req, res, url);
     if (url.pathname.startsWith('/storage/v1/')) return await handleStorage(req, res, url);
@@ -2172,6 +2186,30 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/functions/v1/addons/')) {
       const pluginId = url.pathname.replace('/functions/v1/addons/', '').split('/')[0];
       return await handleAddonApi(req, res, pluginId);
+    }
+    if (url.pathname === '/functions/v1/google-integration' && MOCK_INTEGRATIONS_URL) {
+      const r = await fetch(`${MOCK_INTEGRATIONS_URL}/mock/google/status`).catch(() => null);
+      if (r && r.ok) return sendJson(req, res, 200, await r.json());
+      return sendJson(req, res, 503, { ok: false, mock: true, providerMode: 'MOCK', error: 'MOCK_INTEGRATIONS_URL unreachable.' });
+    }
+    if (url.pathname === '/functions/v1/extensions' && MOCK_INTEGRATIONS_URL) {
+      const r = await fetch(`${MOCK_INTEGRATIONS_URL}/health`).catch(() => null);
+      if (r && r.ok) return sendJson(req, res, 200, await r.json());
+      return sendJson(req, res, 503, { ok: false, mock: true, providerMode: 'MOCK', error: 'MOCK_INTEGRATIONS_URL unreachable.' });
+    }
+    if (url.pathname === '/functions/v1/notifications-worker' && MAILPIT_URL && req.method === 'POST') {
+      if (!getBearerAuth(req)) return sendJson(req, res, 401, { error: 'Unauthorized: invalid JWT.' });
+      const body = (await readJsonBody(req)) || {};
+      const to = String(body.to || 'test@atlas.local');
+      const subject = String(body.subject || '[LOCAL STAGING] Atlas OS Notification');
+      const text = String(body.text || 'Local notification captured via Mailpit.');
+      const r = await fetch(`${MAILPIT_URL}/api/v1/send`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ From: { Email: 'no-reply@atlas.local', Name: 'Atlas OS Local' }, To: [{ Email: to }], Subject: subject, Text: text }),
+      }).catch(() => null);
+      if (r && r.ok) return sendJson(req, res, 200, { ok: true, mock: true, provider: 'mailpit_mock', to, subject });
+      return sendJson(req, res, 503, { ok: false, mock: true, provider: 'mailpit_mock', error: 'Mailpit unreachable.' });
     }
     if (url.pathname.startsWith('/functions/v1/')) return sendJson(req, res, 503, { error: `Local stub: ${url.pathname} requires hosted Supabase Edge Function deployment.` });
     return sendJson(req, res, 404, { error: 'Not found' });
