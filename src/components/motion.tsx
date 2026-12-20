@@ -10,12 +10,14 @@ export const CountUp: React.FC<{
   format?: (n: number) => string;
   decimals?: number;
 }> = ({ value, duration = 900, format, decimals = 0 }) => {
-  const [display, setDisplay] = useState(prefersReducedMotion() ? value : 0);
+  const numericValue = Number.isFinite(Number(value)) ? Number(value) : 0;
+  const [display, setDisplay] = useState(prefersReducedMotion() ? numericValue : 0);
   const fromRef = useRef(0);
 
   useEffect(() => {
     if (prefersReducedMotion()) {
-      setDisplay(value);
+      fromRef.current = numericValue;
+      setDisplay(numericValue);
       return;
     }
     const from = fromRef.current;
@@ -24,15 +26,16 @@ export const CountUp: React.FC<{
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / duration);
       const eased = 1 - Math.pow(1 - t, 4);
-      setDisplay(from + (value - from) * eased);
+      setDisplay(from + (numericValue - from) * eased);
       if (t < 1) raf = requestAnimationFrame(tick);
-      else fromRef.current = value;
+      else fromRef.current = numericValue;
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [value, duration]);
+  }, [numericValue, duration]);
 
-  const rounded = Number(display.toFixed(decimals));
+  const safeDisplay = Number.isFinite(display) ? display : numericValue;
+  const rounded = Number(safeDisplay.toFixed(decimals));
   return <>{format ? format(rounded) : rounded.toLocaleString('en-IN', { maximumFractionDigits: decimals })}</>;
 };
 

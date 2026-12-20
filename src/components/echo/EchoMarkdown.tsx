@@ -127,7 +127,7 @@ export const EchoMarkdown: React.FC<EchoMarkdownProps> = ({ content }) => {
             background: 'var(--surface-card)',
           }}
         >
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.76rem' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.73rem' }}>
             <thead>
               <tr style={{ background: 'color-mix(in oklab, var(--text-primary) 6%, transparent)' }}>
                 {headers.map((h, hi) => (
@@ -135,7 +135,7 @@ export const EchoMarkdown: React.FC<EchoMarkdownProps> = ({ content }) => {
                     key={hi}
                     style={{
                       textAlign: 'left',
-                      padding: '6px 9px',
+                      padding: '5px 7px',
                       fontWeight: 600,
                       borderBottom: '1px solid var(--border-subtle)',
                       whiteSpace: 'nowrap',
@@ -154,7 +154,7 @@ export const EchoMarkdown: React.FC<EchoMarkdownProps> = ({ content }) => {
                       key={ci}
                       className="tabular-nums"
                       style={{
-                        padding: '5px 9px',
+                        padding: '5px 7px',
                         borderBottom: ri < bodyRows.length - 1 ? '1px solid var(--border-subtle)' : 'none',
                         verticalAlign: 'top',
                       }}
