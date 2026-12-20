@@ -12,7 +12,7 @@ describe('HR Announcements RBAC & Tenant Isolation (056)', () => {
   let db: PGlite;
 
   beforeAll(async () => {
-    db = await createAtlasTestDb(56);
+    db = await createAtlasTestDb(57);
     await asService(db, async () => {
       await db.query(`INSERT INTO public.organisations (id, name, slug) VALUES ($1, 'Beta Ann Org', 'beta-ann-org') ON CONFLICT DO NOTHING`, [ORG_B]);
       await seedAuthUser(db, { id: HR_A, email: 'hr56@a.local', name: 'HR A', role: 'hr', orgId: ORG_A });
@@ -53,5 +53,37 @@ describe('HR Announcements RBAC & Tenant Isolation (056)', () => {
     // Org B HR cannot see Org A announcement
     const cross = await asUser(db, HR_B, () => db.query(`SELECT id FROM public.announcements WHERE id = $1`, [ins.rows[0].id]), ORG_B);
     expect(cross.rows.length).toBe(0);
+
+    // HR CAN broadcast announcement notification to same-org active employee
+    const notif = await asUser(db, HR_A, () =>
+      db.query(
+        `SELECT public.send_notification($1::uuid, 'New announcement: Holiday Circular', 'Office closed Friday.', '/announcement/' || $2, 'announcement', 'announcement', $2, 'ann:' || $2 || ':' || $1) AS id`,
+        [EMP_A, ins.rows[0].id]
+      ),
+      ORG_A
+    );
+    expect(notif.rows[0].id).toBeTruthy();
+
+    // Employee CANNOT broadcast announcement notifications
+    await expect(
+      asUser(db, EMP_A, () =>
+        db.query(
+          `SELECT public.send_notification($1::uuid, 'Spam', 'Nope', '/', 'announcement', 'announcement', 'x', NULL)`,
+          [HR_A]
+        ),
+        ORG_A
+      )
+    ).rejects.toThrow(/Not authorized to broadcast announcements/);
+
+    // HR in Org A CANNOT send announcement notification to user in Org B
+    await expect(
+      asUser(db, HR_A, () =>
+        db.query(
+          `SELECT public.send_notification($1::uuid, 'Cross org', 'Nope', '/', 'announcement', 'announcement', 'x', NULL)`,
+          [HR_B]
+        ),
+        ORG_A
+      )
+    ).rejects.toThrow(/another organisation/);
   });
 });
