@@ -120,4 +120,41 @@ export const docIntelService = {
     });
     if (error) throw error;
   },
+
+  async reprocessJob(jobId: string, extractedText?: string): Promise<{ job_id: string; status: string; retry_count: number }> {
+    ensureDb();
+    const { data, error } = await supabase.rpc('reprocess_doc_intel_job', {
+      p_job_id: jobId,
+      p_extracted_text: extractedText || null,
+    });
+    if (error) throw error;
+    return data as any;
+  },
+
+  async scanExpiries(): Promise<{ reminders_sent: number; integration_events: number; workflows_started: number }> {
+    ensureDb();
+    const { data, error } = await supabase.rpc('scan_doc_intel_expiries');
+    if (error) throw error;
+    return data as any;
+  },
+
+  async getCategories(): Promise<Array<{ id: string; doc_type: string; display_name: string; required_fields: string[]; default_expiry_reminder_days: number; requires_hr_verification: boolean; active: boolean }>> {
+    ensureDb();
+    const { data, error } = await supabase.from('doc_intel_categories').select('*').order('display_name');
+    if (error) throw error;
+    return (data || []) as any[];
+  },
+
+  async upsertCategory(input: { docType: string; displayName: string; requiredFields: string[]; reminderDays: number; requiresHrVerification?: boolean }): Promise<void> {
+    ensureDb();
+    const { error } = await supabase.from('doc_intel_categories').upsert({
+      doc_type: input.docType.toLowerCase().trim(),
+      display_name: input.displayName.trim(),
+      required_fields: input.requiredFields,
+      default_expiry_reminder_days: input.reminderDays,
+      requires_hr_verification: input.requiresHrVerification ?? true,
+      active: true,
+    }, { onConflict: 'organisation_id,doc_type' });
+    if (error) throw error;
+  },
 };

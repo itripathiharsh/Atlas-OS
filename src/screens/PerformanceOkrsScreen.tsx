@@ -14,6 +14,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { accessControlService } from '../services/accessControlService';
 import { KrMeasurementType, perfOkrsService, PerfOkrsDashboard } from '../services/perfOkrsService';
+import { lmsService } from '../services/lmsService';
 import { usersService } from '../services/usersService';
 import { AtlasDialog } from '../components/AtlasDialog';
 
@@ -25,10 +26,13 @@ export const PerformanceOkrsScreen: React.FC<PerformanceOkrsScreenProps> = ({ na
   const { user } = useAuth();
   const isHR = accessControlService.isHR(user);
   const isMgr = accessControlService.isManagerOrAbove(user?.role);
-  const [tab, setTab] = useState<'okrs' | 'reviews' | 'feedback360' | 'competencies' | 'pips'>('okrs');
+  const [tab, setTab] = useState<'okrs' | 'reviews' | 'feedback360' | 'continuous' | 'competencies' | 'pips'>('okrs');
   const [dash, setDash] = useState<PerfOkrsDashboard | null>(null);
   const [gaps, setGaps] = useState<any[]>([]);
   const [agg360, setAgg360] = useState<any[]>([]);
+  const [devProgress, setDevProgress] = useState<any>({ lms_enabled: false, items: [] });
+  const [continuous, setContinuous] = useState<any[]>([]);
+  const [cfForm, setCfForm] = useState({ toUserId: '', kind: 'appreciation' as 'appreciation' | 'recognition' | 'development' | 'suggestion', visibility: 'manager_and_employee' as 'private' | 'manager_and_employee' | 'public', message: '' });
   const [people, setPeople] = useState<Array<{ id: string; name: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
@@ -54,14 +58,18 @@ export const PerformanceOkrsScreen: React.FC<PerformanceOkrsScreenProps> = ({ na
     setLoading(true);
     setErr(null);
     try {
-      const [d, g, f] = await Promise.all([
+      const [d, g, f, dp, cf] = await Promise.all([
         perfOkrsService.getDashboard(),
         perfOkrsService.getCompetencyGaps().catch(() => []),
         perfOkrsService.get360Aggregated().catch(() => []),
+        perfOkrsService.getEmployeeDevProgress().catch(() => ({ lms_enabled: false, items: [] })),
+        perfOkrsService.getContinuousFeedback().catch(() => []),
       ]);
       setDash(d);
       setGaps(g);
       setAgg360(f);
+      setDevProgress(dp);
+      setContinuous(cf);
     } catch (e: any) {
       setErr(e?.message || 'Could not load Performance & OKRs.');
     } finally {
@@ -174,6 +182,7 @@ export const PerformanceOkrsScreen: React.FC<PerformanceOkrsScreenProps> = ({ na
             ['okrs', 'OKRs & Goals', Target],
             ['reviews', 'Review Cycles', ClipboardList],
             ['feedback360', '360° Feedback', Users],
+            ['continuous', 'Continuous Feedback', Award],
             ['competencies', 'Competencies & Gaps', Award],
             ['pips', 'PIPs (Restricted)', Lock],
           ] as const).map(([key, label, Icon]) => (
@@ -305,6 +314,48 @@ export const PerformanceOkrsScreen: React.FC<PerformanceOkrsScreenProps> = ({ na
               ))}
             </div>
           </div>
+        ) : tab === 'continuous' ? (
+          <div className="atlas-card card-body stack">
+            <form className="stack" onSubmit={async (e) => {
+              e.preventDefault();
+              if (!user?.id || !cfForm.toUserId || !cfForm.message.trim()) return;
+              try {
+                await perfOkrsService.submitContinuousFeedback({ fromUserId: user.id, ...cfForm });
+                setCfForm({ ...cfForm, message: '' });
+                setNotice('Continuous feedback shared.');
+                await load();
+              } catch (e2: any) { setErr(e2?.message); }
+            }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <select className="atlas-input" style={{ width: 'auto' }} required value={cfForm.toUserId} onChange={(e) => setCfForm({ ...cfForm, toUserId: e.target.value })}>
+                  <option value="">Select colleague…</option>
+                  {people.filter((p) => p.id !== user?.id).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+                <select className="atlas-input" style={{ width: 'auto' }} value={cfForm.kind} onChange={(e) => setCfForm({ ...cfForm, kind: e.target.value as any })}>
+                  <option value="appreciation">Appreciation</option>
+                  <option value="recognition">Recognition</option>
+                  <option value="development">Development</option>
+                  <option value="suggestion">Suggestion</option>
+                </select>
+                <select className="atlas-input" style={{ width: 'auto' }} value={cfForm.visibility} onChange={(e) => setCfForm({ ...cfForm, visibility: e.target.value as any })}>
+                  <option value="public">Public</option>
+                  <option value="manager_and_employee">Manager &amp; Employee</option>
+                  <option value="private">Private</option>
+                </select>
+              </div>
+              <textarea className="atlas-input" required rows={2} placeholder="Write constructive feedback or appreciation…" value={cfForm.message} onChange={(e) => setCfForm({ ...cfForm, message: e.target.value })} />
+              <div><button type="submit" className="btn btn-primary btn-sm">Share Feedback</button></div>
+            </form>
+            {continuous.length === 0 ? <div className="empty-state">No continuous feedback shared yet.</div> : continuous.map((cf) => (
+              <div key={cf.id} className="list-row">
+                <div className="list-row-main">
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}><span className="badge badge-outline">{cf.kind}</span><span className="badge badge-yellow">{cf.visibility.replace(/_/g, ' ')}</span></div>
+                  <div style={{ fontSize: '0.82rem', marginTop: 4 }}>{cf.message}</div>
+                </div>
+                <span className="card-sub">{String(cf.created_at).slice(0, 10)}</span>
+              </div>
+            ))}
+          </div>
         ) : tab === 'competencies' ? (
           <div className="atlas-card card-body stack">
             {isHR && (
@@ -331,6 +382,29 @@ export const PerformanceOkrsScreen: React.FC<PerformanceOkrsScreenProps> = ({ na
                 <button type="button" className="btn btn-outline btn-sm" onClick={() => navigate('/lms')}>View LMS Courses</button>
               </div>
             ))}
+            {devProgress?.lms_enabled && (devProgress.items || []).length > 0 && (
+              <div className="stack" style={{ marginTop: 8 }}>
+                <h3>My Skill-Gap → LMS Development Progress</h3>
+                <div className="card-sub">{devProgress.note}</div>
+                {devProgress.items.map((it: any, idx: number) => (
+                  <div key={idx} className="list-row">
+                    <div className="list-row-main">
+                      <strong>{it.competency_name}</strong> → {it.course_title || 'No matching published LMS course'}
+                      <div className="card-sub">Gap: {it.gap} · Status: {it.enrollment_status || 'not enrolled'} ({it.progress_pct}%)</div>
+                    </div>
+                    {it.course_id && !it.enrollment_status && (isHR || isMgr) && (
+                      <button type="button" className="btn btn-primary btn-sm" onClick={async () => {
+                        try {
+                          await lmsService.assignCourseForGap({ userId: user!.id, courseId: it.course_id, reason: `Skill gap: ${it.competency_name}` });
+                          setNotice(`Assigned "${it.course_title}" in LMS.`);
+                          await load();
+                        } catch (e2: any) { setErr(e2?.message); }
+                      }}>Assign Course</button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         ) : (
           <div className="atlas-card card-body stack">

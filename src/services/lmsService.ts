@@ -110,4 +110,51 @@ export const lmsService = {
     if (error) throw error;
     return data as any;
   },
+
+  async syncCertificateToDocs(certificateId: string): Promise<{ hr_document_id: string; doc_intel_job_id: string | null; doc_intel_enabled: boolean }> {
+    ensureDb();
+    const { data, error } = await supabase.rpc('sync_lms_certificate_to_documents', { p_certificate_id: certificateId });
+    if (error) throw error;
+    return data as any;
+  },
+
+  async assignCourseForGap(input: { userId: string; courseId: string; dueDate?: string | null; reason?: string }): Promise<{ enrollment_id: string; course_title: string }> {
+    ensureDb();
+    const { data, error } = await supabase.rpc('assign_lms_course_for_gap', {
+      p_user_id: input.userId,
+      p_course_id: input.courseId,
+      p_due_date: input.dueDate || null,
+      p_reason: input.reason || null,
+    });
+    if (error) throw error;
+    return data as any;
+  },
+
+  async createLearningPath(input: { title: string; description?: string; audience: 'all' | 'new_hire' | 'department' | 'manager' | 'compliance' | 'technical'; isMandatory: boolean; courseIds: string[] }): Promise<void> {
+    ensureDb();
+    const { error } = await supabase.from('lms_learning_paths').insert({
+      title: input.title,
+      description: input.description || null,
+      audience: input.audience,
+      is_mandatory: input.isMandatory,
+      course_ids: input.courseIds,
+    });
+    if (error) throw error;
+  },
+
+  async getTrainingAnalytics(): Promise<{
+    total_enrollments: number;
+    completed_enrollments: number;
+    mandatory_pending: number;
+    completion_rate_pct: number;
+    learning_hours_completed: number;
+    avg_assessment_score: number;
+    expiring_certificates_30d: number;
+    by_department: Array<{ department: string; enrolled: number; completed: number; mandatory_pending: number; completion_pct: number }>;
+  }> {
+    ensureDb();
+    const { data, error } = await supabase.rpc('get_lms_training_analytics');
+    if (error) throw error;
+    return data as any;
+  },
 };

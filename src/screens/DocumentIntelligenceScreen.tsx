@@ -44,7 +44,9 @@ export const DocumentIntelligenceScreen: React.FC<DocumentIntelligenceScreenProp
   const [filterType, setFilterType] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   const [search, setSearch] = useState('');
-  const [tab, setTab] = useState<'queue' | 'expiry'>('queue');
+  const [tab, setTab] = useState<'queue' | 'expiry' | 'categories'>('queue');
+  const [categories, setCategories] = useState<Array<{ id: string; doc_type: string; display_name: string; required_fields: string[]; default_expiry_reminder_days: number; requires_hr_verification: boolean }>>([]);
+  const [catForm, setCatForm] = useState({ docType: '', displayName: '', requiredFields: 'name,document_number', reminderDays: 30 });
 
   const [submitOpen, setSubmitOpen] = useState(false);
   const [people, setPeople] = useState<Array<{ id: string; name: string }>>([]);
@@ -66,6 +68,7 @@ export const DocumentIntelligenceScreen: React.FC<DocumentIntelligenceScreenProp
     try {
       const data = await docIntelService.getDashboard({ docType: filterType, status: filterStatus, search });
       setDash(data);
+      setCategories(await docIntelService.getCategories().catch(() => []));
     } catch (e: any) {
       setErr(e?.message || 'Could not load Document Intelligence queue.');
     } finally {
@@ -157,9 +160,22 @@ export const DocumentIntelligenceScreen: React.FC<DocumentIntelligenceScreenProp
               Reusable classification, masked field extraction, validation, human review queue, and expiry tracking shared across Core Documents and Employee Onboarding.
             </p>
           </div>
-          <button type="button" className="btn btn-primary" onClick={() => { setFormUserId(user?.id || ''); setSubmitOpen(true); }}>
-            <Upload size={15} /> Submit Document
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {isHR && (
+              <button type="button" className="btn btn-outline btn-sm" onClick={async () => {
+                try {
+                  const r = await docIntelService.scanExpiries();
+                  setNotice(`Expiry scan done: ${r.reminders_sent} reminder(s), ${r.integration_events} Integration Hub event(s), ${r.workflows_started} Core workflow(s).`);
+                  await load();
+                } catch (e2: any) { setErr(e2?.message || 'Expiry scan failed.'); }
+              }}>
+                <Clock size={14} /> Run Expiry Scan
+              </button>
+            )}
+            <button type="button" className="btn btn-primary" onClick={() => { setFormUserId(user?.id || ''); setSubmitOpen(true); }}>
+              <Upload size={15} /> Submit Document
+            </button>
+          </div>
         </div>
       </section>
 
@@ -211,6 +227,9 @@ export const DocumentIntelligenceScreen: React.FC<DocumentIntelligenceScreenProp
             </button>
             <button type="button" className={`btn btn-sm ${tab === 'expiry' ? 'btn-primary' : 'btn-outline'}`} onClick={() => setTab('expiry')}>
               <Clock size={13} /> Expiry Tracker ({dash?.expiring.length ?? 0})
+            </button>
+            <button type="button" className={`btn btn-sm ${tab === 'categories' ? 'btn-primary' : 'btn-outline'}`} onClick={() => setTab('categories')}>
+              Categories ({categories.length})
             </button>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -267,13 +286,58 @@ export const DocumentIntelligenceScreen: React.FC<DocumentIntelligenceScreenProp
                     )}
                   </div>
                   {isHR && (
-                    <button type="button" className="btn btn-outline btn-sm" onClick={() => { setReviewJob(job); setReviewNotes(job.review_notes || ''); setCorrections({}); }}>
-                      Review
-                    </button>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={async () => {
+                        try {
+                          const rr = await docIntelService.reprocessJob(job.id);
+                          setNotice(`Reprocessed (${rr.status}, retry #${rr.retry_count}).`);
+                          await load();
+                        } catch (e2: any) { setErr(e2?.message); }
+                      }}>
+                        Reprocess
+                      </button>
+                      <button type="button" className="btn btn-outline btn-sm" onClick={() => { setReviewJob(job); setReviewNotes(job.review_notes || ''); setCorrections({}); }}>
+                        Review
+                      </button>
+                    </div>
                   )}
                 </div>
               ))
             )}
+          </div>
+        ) : tab === 'categories' ? (
+          <div className="atlas-card card-body stack">
+            {isHR && (
+              <form style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }} onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  await docIntelService.upsertCategory({
+                    docType: catForm.docType,
+                    displayName: catForm.displayName,
+                    requiredFields: catForm.requiredFields.split(',').map((s) => s.trim()).filter(Boolean),
+                    reminderDays: catForm.reminderDays,
+                  });
+                  setNotice('Document category saved.');
+                  setCatForm({ docType: '', displayName: '', requiredFields: 'name,document_number', reminderDays: 30 });
+                  await load();
+                } catch (e2: any) { setErr(e2?.message); }
+              }}>
+                <input className="atlas-input" style={{ width: 140 }} required placeholder="code (e.g. visa)" value={catForm.docType} onChange={(e) => setCatForm({ ...catForm, docType: e.target.value })} />
+                <input className="atlas-input" style={{ width: 180 }} required placeholder="Display Name" value={catForm.displayName} onChange={(e) => setCatForm({ ...catForm, displayName: e.target.value })} />
+                <input className="atlas-input" style={{ width: 200 }} placeholder="Required fields (csv)" value={catForm.requiredFields} onChange={(e) => setCatForm({ ...catForm, requiredFields: e.target.value })} />
+                <input className="atlas-input" style={{ width: 90 }} type="number" min={1} max={365} value={catForm.reminderDays} onChange={(e) => setCatForm({ ...catForm, reminderDays: Number(e.target.value) })} />
+                <button type="submit" className="btn btn-primary btn-sm">Save Category</button>
+              </form>
+            )}
+            {categories.map((c) => (
+              <div key={c.id} className="list-row">
+                <div className="list-row-main">
+                  <div className="list-row-title">{c.display_name} <code>{c.doc_type}</code></div>
+                  <div className="card-sub">Required: {c.required_fields.join(', ')} · Reminder: {c.default_expiry_reminder_days}d before expiry</div>
+                </div>
+                <span className="badge badge-outline">{c.requires_hr_verification ? 'HR review' : 'Auto'}</span>
+              </div>
+            ))}
           </div>
         ) : (
           <div className="atlas-card card-body stack">

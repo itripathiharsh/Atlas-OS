@@ -1248,6 +1248,9 @@ const ECHO_TOOL_CAP = {
   get_my_doc_intel_status: 'documents',
   get_my_goals_and_okrs: 'hr',
   get_my_learning_status: 'hr',
+  get_lms_training_analytics: 'hr',
+  get_doc_expiring_summary: 'documents',
+  get_people_ecosystem_summary: 'hr',
   get_integration_health_summary: 'directory',
   get_payroll_expense_intel: 'payroll',
   compare_payroll_periods_intel: 'payroll',
@@ -1323,16 +1326,25 @@ function echoToolsForRole(role, caps = {}, activeAddons = {}) {
     );
   }
   if ((isHr(role) || role === 'ceo') && activeAddons.people_intelligence) {
-    tools.push(fn('get_people_intelligence', 'Aggregate headcount, attrition, absenteeism & workforce forecast.'));
+    tools.push(
+      fn('get_people_intelligence', 'Aggregate headcount, attrition, absenteeism & workforce forecast.'),
+      fn('get_people_ecosystem_summary', 'Connected workforce summary across Core HR, OKRs, LMS training, document compliance & workforce plans.')
+    );
   }
   if (activeAddons.document_intelligence) {
     tools.push(fn('get_my_doc_intel_status', 'My document extraction, verification & expiry status.'));
+    if (isHr(role) || isAdm(role)) {
+      tools.push(fn('get_doc_expiring_summary', 'Organisation documents & certifications expiring soon or awaiting HR verification.'));
+    }
   }
   if (activeAddons.performance_okrs) {
     tools.push(fn('get_my_goals_and_okrs', 'My goals, OKRs, review status & pending 360 feedback.'));
   }
   if (activeAddons.atlas_learn) {
     tools.push(fn('get_my_learning_status', 'My LMS courses, progress, skill-gap recommendations & certificates.'));
+    if (isHr(role) || isMgr(role) || role === 'ceo') {
+      tools.push(fn('get_lms_training_analytics', 'Department LMS completion rates, mandatory training pending & expiring certificates.'));
+    }
   }
   if ((isAdm(role) || isHr(role)) && activeAddons.integration_hub) {
     tools.push(fn('get_integration_health_summary', 'Integration Hub connector status, sync jobs & logs.'));
@@ -1391,7 +1403,9 @@ async function runEchoTool(name, args, authCtx, role, sources, setPending, emitS
   if (['search_employees_hr', 'get_recent_joiners', 'get_incomplete_employee_records', 'get_hr_requests_summary', 'get_expense_summary', 'draft_hr_communication'].includes(name) && !isHr(role)) return { error: 'Forbidden: HR role required.' };
   if (['get_org_configuration_health', 'get_recent_audit_summary'].includes(name) && !isAdm(role)) return { error: 'Forbidden: administrator role required.' };
   if (name === 'get_onboarding_addon_summary' && !(isHr(role) || isAdm(role))) return { error: 'Forbidden: HR or admin role required.' };
-  if (['get_payroll_expense_intel', 'compare_payroll_periods_intel', 'get_reimbursement_ageing_intel', 'get_people_intelligence'].includes(name) && !(isHr(role) || role === 'ceo')) return { error: 'Forbidden: HR, CEO, or admin role required.' };
+  if (['get_payroll_expense_intel', 'compare_payroll_periods_intel', 'get_reimbursement_ageing_intel', 'get_people_intelligence', 'get_people_ecosystem_summary'].includes(name) && !(isHr(role) || role === 'ceo')) return { error: 'Forbidden: HR, CEO, or admin role required.' };
+  if (name === 'get_doc_expiring_summary' && !(isHr(role) || isAdm(role))) return { error: 'Forbidden: HR or admin role required.' };
+  if (name === 'get_lms_training_analytics' && !(isHr(role) || isMgr(role) || role === 'ceo')) return { error: 'Forbidden: manager, HR, CEO, or admin role required.' };
   if (name === 'get_integration_health_summary' && !(isHr(role) || isAdm(role))) return { error: 'Forbidden: HR or admin role required.' };
 
   const today = new Date().toISOString().slice(0, 10);
@@ -1609,6 +1623,19 @@ async function runEchoTool(name, args, authCtx, role, sources, setPending, emitS
       case 'get_people_intelligence': {
         sources.push({ kind: 'live_data', label: 'People Intelligence (aggregate)' });
         return (await db.query(`SELECT public.get_people_intelligence_dashboard(NULL, NULL, CURRENT_DATE - 180, CURRENT_DATE) AS d`)).rows[0]?.d;
+      }
+      case 'get_people_ecosystem_summary': {
+        sources.push({ kind: 'live_data', label: 'People Intelligence Ecosystem' });
+        return (await db.query(`SELECT public.get_people_intelligence_ecosystem_v2(NULL, NULL, CURRENT_DATE - 180, CURRENT_DATE) AS d`)).rows[0]?.d;
+      }
+      case 'get_doc_expiring_summary': {
+        sources.push({ kind: 'live_data', label: 'Document Intelligence Expiry Queue' });
+        const d = (await db.query(`SELECT public.get_doc_intel_dashboard(NULL, NULL, NULL) AS d`)).rows[0]?.d;
+        return d ? { kpis: d.kpis, expiring: d.expiring } : { error: 'Unavailable' };
+      }
+      case 'get_lms_training_analytics': {
+        sources.push({ kind: 'live_data', label: 'LMS Training Analytics' });
+        return (await db.query(`SELECT public.get_lms_training_analytics() AS d`)).rows[0]?.d;
       }
       case 'get_my_profile_summary': {
         sources.push({ kind: 'live_data', label: 'My profile & org placement' });
@@ -1991,6 +2018,9 @@ async function handleEcho(req, res) {
       get_my_doc_intel_status: 'Checking your document verification status…',
       get_my_goals_and_okrs: 'Reading your goals, OKRs & reviews…',
       get_my_learning_status: 'Checking your LMS courses & certificates…',
+      get_lms_training_analytics: 'Aggregating LMS training completion…',
+      get_doc_expiring_summary: 'Checking expiring documents & certs…',
+      get_people_ecosystem_summary: 'Combining workforce, OKR & LMS signals…',
       get_integration_health_summary: 'Checking Integration Hub connectors…',
     };
     return map[fn] || `Checking ${String(fn).replace(/_/g, ' ')}…`;

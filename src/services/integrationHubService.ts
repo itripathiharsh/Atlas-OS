@@ -98,6 +98,24 @@ export const integrationHubService = {
     return data as any;
   },
 
+  async generateTallyExpenseXml(period?: string): Promise<{ period: string; claims_count: number; total_amount: number; xml: string }> {
+    ensureDb();
+    const { data, error } = await supabase.rpc('generate_tally_expense_export', { p_period: period || null });
+    if (error) throw error;
+    return data as any;
+  },
+
+  async emitAddonEvent(eventType: string, idempotencyKey: string, payload: Record<string, unknown> = {}): Promise<{ event_type: string; jobs_created: number }> {
+    ensureDb();
+    const { data, error } = await supabase.rpc('emit_addon_integration_event', {
+      p_event_type: eventType,
+      p_idempotency_key: idempotencyKey,
+      p_payload: payload,
+    });
+    if (error) throw error;
+    return data as any;
+  },
+
   downloadXml(filename: string, xml: string): void {
     const blob = new Blob([xml], { type: 'application/xml;charset=utf-8;' });
     const url = URL.createObjectURL(blob);

@@ -232,4 +232,44 @@ export const perfOkrsService = {
     const { error } = await supabase.from('performance_reviews').update({ self_assessment: selfAssessment, self_status: 'submitted' }).eq('id', reviewId);
     if (error) throw error;
   },
+
+  async getEmployeeDevProgress(userId?: string): Promise<{
+    lms_enabled: boolean;
+    note?: string;
+    items: Array<{
+      competency_code: string;
+      competency_name: string;
+      current_level: number;
+      expected_level: number;
+      gap: number;
+      course_id: string | null;
+      course_title: string | null;
+      enrollment_status: string | null;
+      progress_pct: number;
+    }>;
+  }> {
+    ensureDb();
+    const { data, error } = await supabase.rpc('get_employee_dev_progress', { p_user_id: userId || null });
+    if (error) throw error;
+    return data as any;
+  },
+
+  async getContinuousFeedback(): Promise<Array<{ id: string; from_user_id: string; to_user_id: string; kind: string; visibility: string; message: string; created_at: string }>> {
+    ensureDb();
+    const { data, error } = await supabase.from('perf_continuous_feedback').select('*').order('created_at', { ascending: false }).limit(50);
+    if (error) throw error;
+    return (data || []) as any[];
+  },
+
+  async submitContinuousFeedback(input: { fromUserId: string; toUserId: string; kind: 'appreciation' | 'recognition' | 'development' | 'suggestion'; visibility: 'private' | 'manager_and_employee' | 'public'; message: string }): Promise<void> {
+    ensureDb();
+    const { error } = await supabase.from('perf_continuous_feedback').insert({
+      from_user_id: input.fromUserId,
+      to_user_id: input.toUserId,
+      kind: input.kind,
+      visibility: input.visibility,
+      message: input.message,
+    });
+    if (error) throw error;
+  },
 };

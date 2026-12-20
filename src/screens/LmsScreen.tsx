@@ -22,7 +22,8 @@ export const LmsScreen: React.FC<LmsScreenProps> = () => {
   const { user } = useAuth();
   const isHR = accessControlService.isHR(user);
   const [dash, setDash] = useState<LmsDashboard | null>(null);
-  const [tab, setTab] = useState<'courses' | 'paths' | 'certificates'>('courses');
+  const [tab, setTab] = useState<'courses' | 'paths' | 'certificates' | 'analytics'>('courses');
+  const [analytics, setAnalytics] = useState<Awaited<ReturnType<typeof lmsService.getTrainingAnalytics>> | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -38,6 +39,9 @@ export const LmsScreen: React.FC<LmsScreenProps> = () => {
     setErr(null);
     try {
       setDash(await lmsService.getDashboard());
+      if (isHR || user?.role === 'manager' || user?.role === 'ceo') {
+        setAnalytics(await lmsService.getTrainingAnalytics().catch(() => null));
+      }
     } catch (e: any) {
       setErr(e?.message || 'Could not load LMS.');
     } finally {
@@ -131,6 +135,11 @@ export const LmsScreen: React.FC<LmsScreenProps> = () => {
           <button type="button" className={`btn btn-sm ${tab === 'certificates' ? 'btn-primary' : 'btn-outline'}`} onClick={() => setTab('certificates')}>
             <Award size={13} /> Certificates ({dash?.my_certificates.length ?? 0})
           </button>
+          {(isHR || user?.role === 'manager' || user?.role === 'ceo') && (
+            <button type="button" className={`btn btn-sm ${tab === 'analytics' ? 'btn-primary' : 'btn-outline'}`} onClick={() => setTab('analytics')}>
+              Training Analytics
+            </button>
+          )}
         </div>
 
         {loading ? (
@@ -170,6 +179,34 @@ export const LmsScreen: React.FC<LmsScreenProps> = () => {
               </div>
             ))}
           </div>
+        ) : tab === 'analytics' ? (
+          <div className="atlas-card card-body stack">
+            {!analytics ? <div className="empty-state">Training analytics unavailable.</div> : (
+              <>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
+                  {[
+                    ['Total Enrollments', analytics.total_enrollments],
+                    ['Completion Rate', `${analytics.completion_rate_pct}%`],
+                    ['Mandatory Pending', analytics.mandatory_pending],
+                    ['Learning Hours', `${analytics.learning_hours_completed}h`],
+                    ['Avg Quiz Score', `${analytics.avg_assessment_score}%`],
+                    ['Expiring Certs (30d)', analytics.expiring_certificates_30d],
+                  ].map(([l, v]) => (
+                    <div key={String(l)} className="atlas-card" style={{ padding: 10 }}>
+                      <div className="card-sub" style={{ fontSize: '0.7rem' }}>{l}</div>
+                      <div className="tabular-nums" style={{ fontWeight: 700, fontSize: '1.15rem' }}>{v}</div>
+                    </div>
+                  ))}
+                </div>
+                {analytics.by_department.map((d) => (
+                  <div key={d.department} className="list-row">
+                    <div className="list-row-main"><strong>{d.department}</strong> · {d.completed}/{d.enrolled} completed ({d.mandatory_pending} mandatory pending)</div>
+                    <span className="badge badge-outline tabular-nums">{d.completion_pct}%</span>
+                  </div>
+                ))}
+              </>
+            )}
+          </div>
         ) : (
           <div className="atlas-card card-body stack">
             {(dash?.my_certificates || []).length === 0 ? <div className="empty-state">Complete a course or pass its assessment to earn an internal certificate.</div> : dash!.my_certificates.map((ct) => (
@@ -178,6 +215,12 @@ export const LmsScreen: React.FC<LmsScreenProps> = () => {
                   <div className="list-row-title">{ct.course_title} · <code>{ct.certificate_code}</code></div>
                   <div className="card-sub">Issued {ct.issued_at} · {ct.accreditation_note}</div>
                 </div>
+                <button type="button" className="btn btn-outline btn-sm" onClick={async () => {
+                  try {
+                    const out = await lmsService.syncCertificateToDocs(ct.id);
+                    setNotice(`Synced certificate to Core Documents${out.doc_intel_enabled ? ' & Document Intelligence queue' : ''}.`);
+                  } catch (e2: any) { setErr(e2?.message); }
+                }}>Sync to Docs</button>
                 <span className="badge badge-success">Earned</span>
               </div>
             ))}

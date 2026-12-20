@@ -34,7 +34,8 @@ export const IntegrationHubScreen: React.FC<IntegrationHubScreenProps> = ({ navi
   const [conflictPolicy, setConflictPolicy] = useState<'atlas_wins' | 'external_wins' | 'manual_review'>('atlas_wins');
   const [busy, setBusy] = useState(false);
 
-  const [tallyPreview, setTallyPreview] = useState<{ period: string; gross_total: number; net_total: number; xml: string } | null>(null);
+  const [tallyPreview, setTallyPreview] = useState<{ period: string; gross_total?: number; net_total?: number; total_amount?: number; xml: string } | null>(null);
+  const [mapForm, setMapForm] = useState({ integrationId: 'tally_accounting', entityType: 'payroll_run', sourceField: 'gross_total', targetField: 'LEDGER_AMOUNT', transformRule: 'identity' });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -105,10 +106,20 @@ export const IntegrationHubScreen: React.FC<IntegrationHubScreenProps> = ({ navi
               Built on Atlas Core API v1, HMAC webhooks, and server-side encrypted vaults. External providers requiring live tokens truthfully report pending credentials rather than fake connections.
             </p>
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="btn btn-outline btn-sm" onClick={() => navigate('/admin')}>Manage API Keys &amp; Webhooks</button>
+            <button type="button" className="btn btn-outline btn-sm" onClick={async () => {
+              setErr(null);
+              try {
+                const out = await integrationHubService.generateTallyExpenseXml();
+                setTallyPreview(out);
+                setNotice(`Generated Tally Expense XML for ${out.period} (${out.claims_count} claims, ₹${out.total_amount}).`);
+              } catch (e: any) { setErr(e?.message || 'Could not generate Tally expense export.'); }
+            }}>
+              <Download size={14} /> Tally Expense XML
+            </button>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => void handleTallyExport()}>
-              <Download size={14} /> Export Tally XML
+              <Download size={14} /> Tally Payroll XML
             </button>
           </div>
         </div>
@@ -223,6 +234,24 @@ export const IntegrationHubScreen: React.FC<IntegrationHubScreenProps> = ({ navi
           </div>
         ) : (
           <div className="atlas-card card-body stack">
+            {isAdmin && (
+              <form style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }} onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  await integrationHubService.addFieldMapping(mapForm);
+                  setNotice('Field mapping saved.');
+                  await load();
+                } catch (e2: any) { setErr(e2?.message); }
+              }}>
+                <select className="atlas-input" style={{ width: 'auto' }} value={mapForm.integrationId} onChange={(e) => setMapForm({ ...mapForm, integrationId: e.target.value })}>
+                  {(dash?.catalog || []).map((c) => <option key={c.id} value={c.id}>{c.display_name}</option>)}
+                </select>
+                <input className="atlas-input" style={{ width: 130 }} placeholder="Entity" value={mapForm.entityType} onChange={(e) => setMapForm({ ...mapForm, entityType: e.target.value })} />
+                <input className="atlas-input" style={{ width: 140 }} placeholder="Source field" value={mapForm.sourceField} onChange={(e) => setMapForm({ ...mapForm, sourceField: e.target.value })} />
+                <input className="atlas-input" style={{ width: 175 }} placeholder="Target field" value={mapForm.targetField} onChange={(e) => setMapForm({ ...mapForm, targetField: e.target.value })} />
+                <button type="submit" className="btn btn-primary btn-sm">Add Mapping</button>
+              </form>
+            )}
             {(dash?.mappings || []).length === 0 ? <div className="empty-state">No custom field mappings configured yet.</div> : dash!.mappings.map((m) => (
               <div key={m.id} className="list-row">
                 <div className="list-row-main">

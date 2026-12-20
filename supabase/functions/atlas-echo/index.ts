@@ -66,6 +66,9 @@ const ECHO_TOOL_CAP: Record<string, string> = {
   get_my_doc_intel_status: 'documents',
   get_my_goals_and_okrs: 'hr',
   get_my_learning_status: 'hr',
+  get_lms_training_analytics: 'hr',
+  get_doc_expiring_summary: 'documents',
+  get_people_ecosystem_summary: 'hr',
   get_integration_health_summary: 'directory',
   get_payroll_expense_intel: 'payroll',
   compare_payroll_periods_intel: 'payroll',
@@ -145,16 +148,25 @@ function buildToolDefinitions(role: string, caps: Record<string, boolean> = {}, 
     );
   }
   if ((isHrRole(role) || role === 'ceo') && activeAddons.people_intelligence) {
-    tools.push(fn('get_people_intelligence', 'Aggregate headcount, attrition, absenteeism & workforce forecast.'));
+    tools.push(
+      fn('get_people_intelligence', 'Aggregate headcount, attrition, absenteeism & workforce forecast.'),
+      fn('get_people_ecosystem_summary', 'Connected workforce summary across Core HR, OKRs, LMS training, document compliance & workforce plans.')
+    );
   }
   if (activeAddons.document_intelligence) {
     tools.push(fn('get_my_doc_intel_status', 'My document extraction, verification & expiry status.'));
+    if (isHrRole(role) || isAdminRole(role)) {
+      tools.push(fn('get_doc_expiring_summary', 'Organisation documents & certifications expiring soon or awaiting HR verification.'));
+    }
   }
   if (activeAddons.performance_okrs) {
     tools.push(fn('get_my_goals_and_okrs', 'My goals, OKRs, review status & pending 360 feedback.'));
   }
   if (activeAddons.atlas_learn) {
     tools.push(fn('get_my_learning_status', 'My LMS courses, progress, skill-gap recommendations & certificates.'));
+    if (isHrRole(role) || isManagerRole(role) || role === 'ceo') {
+      tools.push(fn('get_lms_training_analytics', 'Department LMS completion rates, mandatory training pending & expiring certificates.'));
+    }
   }
   if ((isAdminRole(role) || isHrRole(role)) && activeAddons.integration_hub) {
     tools.push(fn('get_integration_health_summary', 'Integration Hub connector status, sync jobs & logs.'));
@@ -227,8 +239,14 @@ async function executeTool(
   if (name === 'get_onboarding_addon_summary' && !(isHrRole(role) || isAdminRole(role))) {
     return { error: 'Forbidden: HR or admin role required.' };
   }
-  if (['get_payroll_expense_intel', 'compare_payroll_periods_intel', 'get_reimbursement_ageing_intel', 'get_people_intelligence'].includes(name) && !(isHrRole(role) || role === 'ceo')) {
+  if (['get_payroll_expense_intel', 'compare_payroll_periods_intel', 'get_reimbursement_ageing_intel', 'get_people_intelligence', 'get_people_ecosystem_summary'].includes(name) && !(isHrRole(role) || role === 'ceo')) {
     return { error: 'Forbidden: HR, CEO, or admin role required.' };
+  }
+  if (name === 'get_doc_expiring_summary' && !(isHrRole(role) || isAdminRole(role))) {
+    return { error: 'Forbidden: HR or admin role required.' };
+  }
+  if (name === 'get_lms_training_analytics' && !(isHrRole(role) || isManagerRole(role) || role === 'ceo')) {
+    return { error: 'Forbidden: manager, HR, CEO, or admin role required.' };
   }
   if (name === 'get_integration_health_summary' && !(isHrRole(role) || isAdminRole(role))) {
     return { error: 'Forbidden: HR or admin role required.' };
@@ -504,6 +522,22 @@ async function executeTool(
     case 'get_people_intelligence': {
       sources.push({ kind: 'live_data', label: 'People Intelligence (aggregate)' });
       const { data, error } = await supabase.rpc('get_people_intelligence_dashboard', { p_dept_id: null, p_branch_id: null, p_from_date: null, p_to_date: null });
+      return error ? { error: error.message } : data;
+    }
+    case 'get_people_ecosystem_summary': {
+      sources.push({ kind: 'live_data', label: 'People Intelligence Ecosystem' });
+      const { data, error } = await supabase.rpc('get_people_intelligence_ecosystem_v2', { p_dept_id: null, p_branch_id: null, p_from_date: null, p_to_date: null });
+      return error ? { error: error.message } : data;
+    }
+    case 'get_doc_expiring_summary': {
+      sources.push({ kind: 'live_data', label: 'Document Intelligence Expiry Queue' });
+      const { data, error } = await supabase.rpc('get_doc_intel_dashboard', { p_doc_type: null, p_status: null, p_search: null });
+      if (error || !data) return { error: error?.message || 'Unavailable' };
+      return { kpis: data.kpis, expiring: data.expiring };
+    }
+    case 'get_lms_training_analytics': {
+      sources.push({ kind: 'live_data', label: 'LMS Training Analytics' });
+      const { data, error } = await supabase.rpc('get_lms_training_analytics');
       return error ? { error: error.message } : data;
     }
     case 'get_my_profile_summary': {

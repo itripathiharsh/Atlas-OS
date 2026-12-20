@@ -90,6 +90,9 @@ const PHASE_VERBS: Record<string, string[]> = {
   get_my_doc_intel_status: ['Checking your document verification status…'],
   get_my_goals_and_okrs: ['Loading your goals, OKRs & reviews…'],
   get_my_learning_status: ['Checking your LMS courses & certificates…'],
+  get_lms_training_analytics: ['Aggregating LMS training completion…'],
+  get_doc_expiring_summary: ['Checking expiring documents & certs…'],
+  get_people_ecosystem_summary: ['Combining workforce, OKR & LMS signals…'],
   get_integration_health_summary: ['Checking Integration Hub connectors…'],
 };
 
