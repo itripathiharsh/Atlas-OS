@@ -1,11 +1,15 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { supabase } from '../lib/supabase';
+import { supabase, isLocalMock } from '../lib/supabase';
 import { getLocalDateString } from '../lib/dateUtils';
+import type { LeaveType } from '../types/database';
+import type { CandidateStage } from '../lib/hiringPipeline';
 
 export type WorkMode = 'remote' | 'office' | 'focus' | 'field';
-export type CandidateStage = 'applied' | 'screening' | 'technical' | 'offer' | 'hired';
+export type { CandidateStage };
 
 export interface AttendanceLog {
+  attendance_status?: 'present' | 'late' | 'half_day' | 'absent' | 'missing_punch' | 'on_leave' | 'holiday' | 'weekly_off';
+  late_minutes?: number;
   id: string;
   user_id: string;
   work_date: string;
@@ -20,7 +24,7 @@ export interface AttendanceLog {
 export interface LeaveBalanceItem {
   id: string;
   user_id: string;
-  leave_type: 'annual' | 'sick' | 'casual' | 'unpaid';
+  leave_type: LeaveType;
   total_days: number;
   used_days: number;
   pending_days: number;
@@ -28,6 +32,7 @@ export interface LeaveBalanceItem {
 
 export interface PayrollRunItem {
   id: string;
+  legal_entity_id?: string | null;
   period: string;
   pay_date: string;
   employees_count: number;
@@ -40,6 +45,7 @@ export interface PayrollRunItem {
 
 export interface PayslipItem {
   id: string;
+  payroll_run_id?: string | null;
   user_id: string;
   period: string;
   pay_date: string;
@@ -54,15 +60,21 @@ export interface PayslipItem {
   bank_last4: string;
 }
 
+export type GoalLevel = 'organisation' | 'department' | 'team' | 'individual';
+
 export interface PerformanceGoal {
   id: string;
   owner_id: string;
   title: string;
   cycle: string;
   scope: string;
+  /** Everything except "individual" is visible to the whole company. */
+  goal_level?: GoalLevel;
   progress: number;
   status: 'on_track' | 'at_risk' | 'completed';
   key_results: string[];
+  /** Results measured in the Performance and OKRs add-on. Its progress then comes from them. */
+  perf_key_results?: Array<{ id: string }>;
 }
 
 export interface PerformanceReview {
@@ -72,6 +84,8 @@ export interface PerformanceReview {
   cycle: string;
   self_status: string;
   manager_status: string;
+  self_assessment?: string | null;
+  manager_assessment?: string | null;
   rating: string;
   due_date: string;
 }
@@ -92,8 +106,29 @@ export interface JobOpening {
   location: string;
   type: string;
   applicants_count: number;
-  status: string;
-  hiring_manager: string;
+  status: 'open' | 'closed';
+  hiring_manager: string | null;
+  hiring_manager_id: string | null;
+  description: string | null;
+  pay_range: string | null;
+  hirewise_id: string | null;
+}
+
+export type JobInput = Pick<JobOpening, 'title' | 'department' | 'location' | 'type' | 'description' | 'pay_range' | 'hiring_manager_id'>;
+
+/** Someone this person referred, or their own application. */
+export interface MyHiringItem {
+  id: string;
+  job_id: string | null;
+  job_title: string;
+  kind: 'referral' | 'application';
+  name: string;
+  stage: CandidateStage;
+  applied_at: string;
+  /** When it last moved. Empty for people added before we kept this. */
+  stage_changed_at: string | null;
+  /** How far they had got when it ended. */
+  closed_from: string | null;
 }
 
 export interface CandidateItem {
@@ -106,6 +141,14 @@ export interface CandidateItem {
   score: number;
   experience: string;
   applied_at: string;
+  referred_by: string | null;
+  referrer?: { name: string } | null;
+  /** Set when the candidate is a colleague who already works here. */
+  applicant_id: string | null;
+  note: string | null;
+  profile_url: string | null;
+  /** From the accepted offer in Hirewise. */
+  joining_date: string | null;
 }
 
 export interface ExpenseClaim {
@@ -139,6 +182,9 @@ export interface HRDocumentItem {
   updated_at: string;
   status: 'acknowledged' | 'pending_signature';
   mandatory: boolean;
+  body?: string | null;
+  file_id?: string | null;
+  acknowledged_at?: string | null;
 }
 
 /** Hours between two HH:MM stamps on the same day (handles past-midnight shifts). */
@@ -157,11 +203,13 @@ function nowHHMM(): string {
 }
 
 export const hrms2026Service = {
-  async getAttendanceLogs(): Promise<AttendanceLog[]> {
-    const { data, error } = await supabase
-      .from('attendance_logs')
-      .select('*')
-      .order('work_date', { ascending: false });
+  /** Your own days, plus your reporting line's if you manage people (the database decides). */
+  async getAttendanceLogs(filter: { userId?: string; from?: string; to?: string } = {}): Promise<AttendanceLog[]> {
+    let query = supabase.from('attendance_logs').select('*').order('work_date', { ascending: false });
+    if (filter.userId) query = query.eq('user_id', filter.userId);
+    if (filter.from) query = query.gte('work_date', filter.from);
+    if (filter.to) query = query.lte('work_date', filter.to);
+    const { data, error } = await query;
     if (error) throw new Error(error.message || 'Failed to load attendance logs');
     return (data || []) as AttendanceLog[];
   },
@@ -170,22 +218,13 @@ export const hrms2026Service = {
     const today = getLocalDateString();
     const { data: existing, error: lookupErr } = await supabase
       .from('attendance_logs')
-      .select('*')
+      .select('id')
       .eq('user_id', userId)
       .eq('work_date', today)
       .maybeSingle();
     if (lookupErr) throw new Error(lookupErr.message || 'Failed to check today attendance');
 
-    if (existing) {
-      const { data, error } = await supabase
-        .from('attendance_logs')
-        .update({ status: 'clocked_in', work_mode: workMode, clock_out: null, location })
-        .eq('id', existing.id)
-        .select()
-        .single();
-      if (error || !data) throw new Error(error?.message || 'Failed to resume shift');
-      return data as AttendanceLog;
-    }
+    if (existing) throw new Error('You already clocked in today. To change the times, ask for a correction on the Attendance page.');
 
     const { data, error } = await supabase
       .from('attendance_logs')
@@ -232,7 +271,7 @@ export const hrms2026Service = {
   async getLeaveBalances(userId: string): Promise<LeaveBalanceItem[]> {
     const [balRes, reqRes] = await Promise.all([
       supabase.from('leave_balances').select('*').eq('user_id', userId),
-      supabase.from('leave_requests').select('leave_type, total_days, status').eq('user_id', userId),
+      supabase.from('leave_requests').select('leave_type, total_days, working_days_count, status').eq('user_id', userId),
     ]);
     if (balRes.error) throw new Error(balRes.error.message || 'Failed to load leave balances');
     if (reqRes.error) throw new Error(reqRes.error.message || 'Failed to load leave requests');
@@ -247,7 +286,7 @@ export const hrms2026Service = {
       const sumFor = (status: string) =>
         reqs
           .filter((r) => r.leave_type === b.leave_type && r.status === status)
-          .reduce((sum, r) => sum + Number(r.total_days || 0), 0);
+          .reduce((sum, r) => sum + Number(r.working_days_count ?? r.total_days ?? 0), 0);
       return { ...b, pending_days: sumFor('pending') };
     });
   },
@@ -269,31 +308,19 @@ export const hrms2026Service = {
   },
 
   async disbursePayrollRun(runId: string, approverName: string): Promise<void> {
+    // The database settles the run's payslips and expenses in the same step, then locks it (migration 062).
     const { data: run, error } = await supabase
       .from('payroll_runs')
       .update({ status: 'disbursed', approved_by: approverName })
       .eq('id', runId)
-      .select('id, period')
+      .select('id')
       .single();
     if (error || !run) throw new Error(error?.message || 'Payroll run not found');
-    const { error: slipErr } = await supabase
-      .from('payslips')
-      .update({ status: 'paid' })
-      .eq('payroll_run_id', run.id)
-      .eq('status', 'scheduled');
-    if (slipErr) {
-      // Fall back to period only if legacy rows lack payroll_run_id
-      const { error: legacyErr } = await supabase
-        .from('payslips')
-        .update({ status: 'paid' })
-        .eq('period', run.period)
-        .eq('status', 'scheduled');
-      if (legacyErr) throw new Error(legacyErr.message || 'Failed to settle payslips');
-    }
+    if (isLocalMock) await supabase.from('payslips').update({ status: 'paid' }).eq('payroll_run_id', runId);
   },
 
   async getPerformanceGoals(): Promise<PerformanceGoal[]> {
-    const { data, error } = await supabase.from('performance_goals').select('*');
+    const { data, error } = await supabase.from('performance_goals').select('*, perf_key_results(id)');
     if (error) throw new Error(error.message || 'Failed to load performance goals');
     return (data || []) as PerformanceGoal[];
   },
@@ -303,6 +330,7 @@ export const hrms2026Service = {
     title: string;
     cycle: string;
     scope: string;
+    goal_level: GoalLevel;
     key_results: string[];
   }): Promise<void> {
     const { error } = await supabase.from('performance_goals').insert({
@@ -315,7 +343,7 @@ export const hrms2026Service = {
 
   async updateGoalProgress(goalId: string, progress: number): Promise<void> {
     const clamped = Math.max(0, Math.min(100, progress));
-    const status = clamped >= 100 ? 'completed' : clamped < 45 ? 'at_risk' : 'on_track';
+    const status = clamped >= 100 ? 'completed' : clamped < 40 ? 'at_risk' : 'on_track';
     const { error } = await supabase.from('performance_goals').update({ progress: clamped, status }).eq('id', goalId);
     if (error) throw new Error(error.message || 'Failed to update goal progress');
   },
@@ -344,20 +372,47 @@ export const hrms2026Service = {
   },
 
   async getJobOpenings(): Promise<JobOpening[]> {
-    const { data, error } = await supabase.from('job_openings').select('*');
+    const { data, error } = await supabase.from('job_openings').select('*').order('title');
     if (error) throw new Error(error.message || 'Failed to load job openings');
     return (data || []) as JobOpening[];
   },
 
-  async getCandidates(): Promise<CandidateItem[]> {
-    const { data, error } = await supabase.from('candidates').select('*');
-    if (error) throw new Error(error.message || 'Failed to load candidates');
-    return (data || []) as CandidateItem[];
+  async createJobOpening(input: JobInput): Promise<void> {
+    const { error } = await supabase.from('job_openings').insert({ ...input, status: 'open', applicants_count: 0 });
+    if (error) throw new Error(error.message || 'Could not add the job');
   },
 
-  async moveCandidateStage(candidateId: string, stage: CandidateStage): Promise<void> {
-    const { error } = await supabase.from('candidates').update({ stage }).eq('id', candidateId);
-    if (error) throw new Error(error.message || 'Failed to move candidate stage');
+  async updateJobOpening(id: string, change: Partial<JobInput & Pick<JobOpening, 'status'>>): Promise<void> {
+    const { data, error } = await supabase.from('job_openings').update(change).eq('id', id).select('id');
+    if (error) throw new Error(error.message || 'Could not save the job');
+    if (!data?.length) throw new Error('This job could not be changed. Refresh the page and try again.');
+  },
+
+  async referCandidate(input: { jobId: string; name: string; email: string; note: string; profileUrl: string }): Promise<void> {
+    const { error } = await supabase.rpc('refer_candidate', { p_job: input.jobId, p_name: input.name, p_email: input.email, p_note: input.note || null, p_profile_url: input.profileUrl || null });
+    if (error) throw new Error(error.message || 'Could not send the referral');
+  },
+
+  async applyForJob(jobId: string, note: string): Promise<void> {
+    const { error } = await supabase.rpc('apply_for_job', { p_job: jobId, p_note: note || null });
+    if (error) throw new Error(error.message || 'Could not send your application');
+  },
+
+  async withdrawMyApplication(id: string): Promise<void> {
+    const { error } = await supabase.rpc('withdraw_my_application', { p_id: id });
+    if (error) throw new Error(error.message || 'Could not take it back');
+  },
+
+  async getMyHiring(): Promise<MyHiringItem[]> {
+    const { data, error } = await supabase.rpc('my_referrals_and_applications');
+    if (error) throw new Error(error.message || 'Could not load your referrals');
+    return (data || []) as MyHiringItem[];
+  },
+
+  async getCandidates(): Promise<CandidateItem[]> {
+    const { data, error } = await supabase.from('candidates').select('*, referrer:referred_by(name)');
+    if (error) throw new Error(error.message || 'Failed to load candidates');
+    return (data || []) as CandidateItem[];
   },
 
   async getExpenses(): Promise<ExpenseClaim[]> {
@@ -378,7 +433,7 @@ export const hrms2026Service = {
       currency: 'INR',
       submitted_at: getLocalDateString(),
       status: 'pending',
-      receipt_ref: input.receipt_ref || `REC-${Math.floor(1000 + Math.random() * 9000)}`,
+      receipt_ref: input.receipt_ref?.trim() || null,
     });
     if (error) throw new Error(error.message || 'Failed to submit expense claim');
   },
@@ -409,6 +464,19 @@ export const hrms2026Service = {
     const { data, error } = await supabase.from('hr_documents').select('*').eq('user_id', userId);
     if (error) throw new Error(error.message || 'Failed to load HR documents');
     return (data || []) as HRDocumentItem[];
+  },
+
+  /** HR only: what was sent to other people, so HR can see who still has to confirm. */
+  async getPapersSent(exceptUserId: string): Promise<HRDocumentItem[]> {
+    const { data, error } = await supabase.from('hr_documents').select('id, user_id, title, category, updated_at, status, mandatory, acknowledged_at').neq('user_id', exceptUserId);
+    if (error) throw new Error(error.message || 'Could not load the papers.');
+    return ((data || []) as HRDocumentItem[]).filter((d) => !d.title.startsWith('LMS Certificate: '));
+  },
+
+  async sendPaper(paper: { user_id: string; title: string; category: string; body: string | null; file_id: string | null; mustConfirm: boolean }): Promise<void> {
+    const { mustConfirm, ...rest } = paper;
+    const { error } = await supabase.from('hr_documents').insert({ ...rest, mandatory: mustConfirm, status: 'pending_signature', updated_at: getLocalDateString() });
+    if (error) throw new Error(error.message || 'It was not sent.');
   },
 
   async acknowledgeHRDocument(docId: string): Promise<void> {

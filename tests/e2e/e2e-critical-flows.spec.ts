@@ -22,10 +22,13 @@ test.describe('Atlas E2E Critical User Workflows (QA Stabilisation)', () => {
     await expect(page.locator('input[type="password"]')).toBeVisible();
   });
 
-  test('2. Authenticates as Super Admin and loads My Work with KPIs and formatted dates', async ({ page }) => {
+  test('2. Authenticates as Super Admin and loads My Work with one task list and formatted dates', async ({ page }) => {
     await login(page, ADMIN_EMAIL, ADMIN_PASSWORD);
-    await expect(page.locator('text=Due Today').first()).toBeVisible();
-    await expect(page.locator('text=Overdue').first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'My tasks' })).toBeVisible();
+    await expect(page.locator('.work-row').first()).toBeVisible();
+    // Each task is listed once
+    const titles = await page.locator('.work-row .work-title').allInnerTexts();
+    expect(new Set(titles).size).toBe(titles.length);
     // Ensure raw ISO timestamps like T00:00:00.000Z are formatted for humans (BUG-QA-06)
     await expect(page.locator('main')).not.toContainText('T00:00:00.000Z');
   });
@@ -40,7 +43,7 @@ test.describe('Atlas E2E Critical User Workflows (QA Stabilisation)', () => {
   test('4. Navigates to Files & Vault and verifies screen loads', async ({ page }) => {
     await login(page, ADMIN_EMAIL, ADMIN_PASSWORD);
     await page.goto('/files');
-    await expect(page.locator('h1:has-text("File Hub & Enterprise Assets")')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('heading', { level: 1, name: 'Files', exact: true })).toBeVisible({ timeout: 10000 });
   });
 
   test('5. Verifies Settings page, Theme toggle, and Security/MFA card', async ({ page }) => {
@@ -72,5 +75,25 @@ test.describe('Atlas E2E Critical User Workflows (QA Stabilisation)', () => {
       await page.goto(restrictedPath);
       await expect(page.locator('text=/Access Denied|restricted|not enabled|unavailable/i').first()).toBeVisible({ timeout: 10000 });
     }
+  });
+
+  test('9. A picture added in Files can be seen, saved and deleted', async ({ page }) => {
+    const name = `Preview check ${Date.now()} (नया).png`;
+    const picture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    page.on('dialog', (d) => d.accept());
+    await login(page, EMPLOYEE_EMAIL, EMPLOYEE_PASSWORD);
+    await page.goto('/files');
+    await page.getByRole('button', { name: 'Upload Asset' }).first().click();
+    await page.setInputFiles('input[type="file"]', { name, mimeType: 'image/png', buffer: picture });
+    await page.locator('form button[type="submit"]').click();
+    const row = page.locator('tr', { hasText: name });
+    await row.getByTitle('Preview File').click();
+    const dialog = page.getByRole('dialog');
+    await expect.poll(() => dialog.locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1);
+    const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByText('Download', { exact: true }).click()]);
+    expect(download.suggestedFilename()).toBe(name);
+    await page.keyboard.press('Escape');
+    await row.getByTitle('Delete file').click();
+    await expect(row).toHaveCount(0);
   });
 });

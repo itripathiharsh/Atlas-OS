@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { openSafeExternalUrl } from '../lib/urlSafety';
 import { Meeting, Decision, Task, Project, FileItem } from '../data/atlasData';
+import { formatDay, getLocalDateString, meetingTimeText } from '../lib/dateUtils';
 import { meetingsService } from '../services/meetingsService';
 import { filesService } from '../services/filesService';
 import { FilePreviewModal } from '../components/FilePreviewModal';
@@ -33,6 +34,7 @@ import {
   googleIntegrationService
 } from '../services/googleIntegrationService';
 import { tasksService } from '../services/tasksService';
+import { usePageLabel } from '../lib/pageLabel';
 import { useAuth } from '../context/AuthContext';
 import { accessControlService } from '../services/accessControlService';
 import { projectsService } from '../services/projectsService';
@@ -71,12 +73,16 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
   const { user } = useAuth();
   const [meetingsList, setMeetingsList] = useState<Meeting[]>([]);
   const [userProjects, setUserProjects] = useState<Project[]>([]);
+  /** Meetings this person hosts or is invited to. The list can hold others they may only look at. */
+  const [mineIds, setMineIds] = useState<Set<string>>(new Set());
+  const [showAll, setShowAll] = useState(false);
   const [activeTab, setActiveTab] = useState<'notes' | 'decisions' | 'actions' | 'participants' | 'attachments'>('notes');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   // Detail view state
   const [detailMeeting, setDetailMeeting] = useState<Meeting | null>(null);
+  usePageLabel(detailMeeting?.title);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [participants, setParticipants] = useState<{ id: string; name: string; avatar: string }[]>([]);
@@ -107,7 +113,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
   const [decTitle, setDecTitle] = useState('');
   const [decContext, setDecContext] = useState('');
   const [decImpact, setDecImpact] = useState('');
-  const [decCode, setDecCode] = useState('');
+  const [decNeedsYes, setDecNeedsYes] = useState(false);
   const [addingDecision, setAddingDecision] = useState(false);
   const [decError, setDecError] = useState<string | null>(null);
   const [editingDecisionId, setEditingDecisionId] = useState<string | null>(null);
@@ -121,6 +127,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
   const [newActionTitle, setNewActionTitle] = useState('');
   const [newActionAssignee, setNewActionAssignee] = useState('');
   const [newActionDue, setNewActionDue] = useState('');
+  const [newActionProject, setNewActionProject] = useState('');
   const [newActionPriority, setNewActionPriority] = useState<Task['priority']>('medium');
   const [addingAction, setAddingAction] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -220,6 +227,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
         meetingsService.getMeetings(),
         projectsService.getUserProjects(user?.id, user?.role)
       ]);
+      setMineIds(user?.id ? await meetingsService.getMyMeetingIds(user.id, mList || []) : new Set());
       setMeetingsList(mList || []);
       setUserProjects(pList || []);
     } catch (e: any) {
@@ -248,7 +256,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
         setDetailMeeting(m);
         setEditTitle(m.title);
         setEditDate(m.date);
-        setEditTime(m.time);
+        setEditTime(m.startsAt ? new Date(m.startsAt).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }) : '10:00');
         setEditLink(m.meetingLink || '');
         setEditNotesSummary(m.summary || '');
         setEditNotesAgenda(m.agenda || []);
@@ -292,7 +300,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
       const updated = await meetingsService.updateMeeting(detailMeeting.id, {
         title: editTitle.trim() || detailMeeting.title,
         date: editDate || detailMeeting.date,
-        time: editTime || detailMeeting.time,
+        time: editTime ? meetingTimeText(editTime) : detailMeeting.time,
         meetingLink: editLink || null
       });
       setDetailMeeting(updated);
@@ -332,17 +340,17 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
     try {
       const created = await meetingsService.formalizeDecision({
         title: decTitle.trim(),
-        context: decContext.trim() || 'Architecture decision reached during session.',
-        impact: decImpact.trim() || 'Workspace & System Impact.',
-        code: decCode.trim() || `DEC-${Math.floor(100 + Math.random() * 900)}`,
+        context: decContext.trim(),
+        impact: decImpact.trim(),
+        status: decNeedsYes ? 'proposed' : 'formalized',
         meetingId: detailMeeting.id,
         projectId: detailMeeting.projectId || undefined
       });
-      setMeetingDecisions(prev => [created, ...prev]);
+      setMeetingDecisions(await meetingsService.getDecisionsByMeeting(detailMeeting.id).catch(() => [created]));
       setDecTitle('');
       setDecContext('');
       setDecImpact('');
-      setDecCode('');
+      setDecNeedsYes(false);
       setShowAddDecision(false);
     } catch (e: any) {
       setDecError(e?.message || 'Failed to formalize decision.');
@@ -392,7 +400,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
     try {
       const created = await tasksService.createTask({
         title: newActionTitle.trim(),
-        projectId: detailMeeting.projectId || undefined,
+        projectId: detailMeeting.projectId || newActionProject || undefined,
         meetingId: detailMeeting.id,
         assigneeId: newActionAssignee || user?.id || undefined,
         dueDate: newActionDue || undefined,
@@ -505,7 +513,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
     if (res.error) {
       setMeetingFileError(res.error);
     } else if (res.url) {
-      if (!openSafeExternalUrl(res.url)) {
+      if (!openSafeExternalUrl(res.downloadUrl)) {
         setMeetingFileError('Blocked unsafe attachment URL protocol.');
       }
     }
@@ -558,16 +566,17 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
 
   // Directory view
   if (!meetingId) {
-    const todayIso = new Date().toLocaleDateString('en-CA');
+    const todayIso = getLocalDateString();
     const parseMeetingDate = (m: Meeting) => {
       const d = /^\d{4}-\d{2}-\d{2}$/.test(m.date) ? new Date(`${m.date}T00:00:00`) : new Date(m.date);
       return Number.isNaN(d.getTime()) ? null : d;
     };
-    const sorted = [...meetingsList].sort((a, b) => (a.startsAt || a.date).localeCompare(b.startsAt || b.date));
+    const others = meetingsList.filter((m) => !mineIds.has(m.id)).length;
+    const sorted = meetingsList.filter((m) => showAll || mineIds.has(m.id)).sort((a, b) => (a.startsAt || a.date).localeCompare(b.startsAt || b.date));
     const upcoming = sorted.filter((m) => m.status !== 'completed');
     const past = sorted.filter((m) => m.status === 'completed').reverse();
     const todayCount = upcoming.filter((m) => m.date === todayIso).length;
-    const nextMeeting = upcoming[0];
+    const nextMeeting = upcoming.find((m) => mineIds.has(m.id));
     const groups: { label: string; items: Meeting[] }[] = [];
     upcoming.forEach((m) => {
       const d = parseMeetingDate(m);
@@ -605,7 +614,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
               {m.time} · {m.duration}{m.projectName ? ` · ${m.projectName}` : ''}{m.leadName ? ` · ${m.leadName}` : ''}
             </span>
           </span>
-          {m.meetingLink && m.status !== 'completed' ? (
+          {m.meetingLink && m.status !== 'completed' && mineIds.has(m.id) ? (
             <a
               href={m.meetingLink}
               target="_blank"
@@ -618,7 +627,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
             </a>
           ) : (
             <span className={`badge ${m.status === 'completed' ? (m.summary ? 'badge-success' : 'badge-yellow') : 'badge-navy'}`}>
-              {m.status === 'completed' ? (m.summary ? 'Notes in' : 'Notes due') : 'No link'}
+              {m.status === 'completed' ? (m.summary ? 'Notes in' : 'Notes due') : !mineIds.has(m.id) ? 'Not invited' : 'No link'}
             </span>
           )}
         </div>
@@ -692,7 +701,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
 
           {loading ? (
             <div className="stack">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton" style={{ height: 66, borderRadius: 'var(--radius-md)' }} />)}</div>
-          ) : meetingsList.length === 0 ? (
+          ) : meetingsList.length === 0 || (sorted.length === 0 && !others) ? (
             <div className="empty-state">
               <Inbox size={28} />
               <h3 style={{ fontSize: '1rem', margin: '10px 0 4px' }}>No meetings yet</h3>
@@ -702,6 +711,13 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
               {canCreateMeeting && <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}><Plus size={14} /> Schedule meeting</button>}
             </div>
           ) : (
+            <>
+            {others > 0 && (
+              <div className="seg" role="group" aria-label="Which meetings" style={{ marginBottom: 14 }}>
+                <button type="button" aria-pressed={!showAll} onClick={() => setShowAll(false)}>My meetings ({mineIds.size})</button>
+                <button type="button" aria-pressed={showAll} onClick={() => setShowAll(true)}>All I can see ({meetingsList.length})</button>
+              </div>
+            )}
             <div className="panel-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 460px), 1fr))' }}>
               <div>
                 <div className="section-heading"><div><h2>Upcoming</h2><p>{upcoming.length} scheduled</p></div></div>
@@ -723,6 +739,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
                 {past.length === 0 ? <div className="empty-state">No past meetings yet.</div> : <div className="stack">{past.slice(0, 8).map(meetingRow)}</div>}
               </div>
             </div>
+            </>
           )}
         </div>
       </div>
@@ -788,7 +805,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
             <div style={{ flex: '1 1 420px', minWidth: 0 }}>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 {currentMeeting.projectName && <span className="badge badge-yellow">{currentMeeting.projectName}</span>}
-                <span className="badge" style={{ textTransform: 'capitalize' }}>{currentMeeting.status}</span>
+                <span className="badge">{currentMeeting.status === 'completed' ? 'Held' : currentMeeting.status === 'live' ? 'On now' : 'Coming up'}</span>
                 {currentMeeting.integrationStatus === 'synced' && <span className="badge badge-success">Google synced</span>}
                 {currentMeeting.integrationStatus === 'pending' && <span className="badge badge-yellow">Google sync pending</span>}
                 {currentMeeting.integrationStatus === 'failed' && <span className="badge badge-danger">Google sync failed</span>}
@@ -802,7 +819,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
                   <input type="text" className="atlas-input" aria-label="Meeting title" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} placeholder="Title" />
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                     <input type="date" className="atlas-input" aria-label="Meeting date" value={editDate} onChange={(e) => setEditDate(e.target.value)} />
-                    <input type="text" className="atlas-input" aria-label="Meeting time" value={editTime} onChange={(e) => setEditTime(e.target.value)} placeholder="10:00 AM IST" />
+                    <input type="time" className="atlas-input" aria-label="Meeting time, IST" value={editTime} onChange={(e) => setEditTime(e.target.value)} />
                   </div>
                   <input type="url" className="atlas-input" aria-label="Meeting link" value={editLink} onChange={(e) => setEditLink(e.target.value)} placeholder="https://meet.google.com/…" />
                   <div style={{ display: 'flex', gap: 8 }}>
@@ -827,7 +844,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
             </div>
 
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              {currentMeeting.meetingLink ? (
+              {currentMeeting.status === 'completed' ? null : currentMeeting.meetingLink ? (
                 <a href={currentMeeting.meetingLink} target="_blank" rel="noreferrer" className="btn btn-primary btn-lg" style={{ textDecoration: 'none' }}>
                   <Video size={16} /> {isGoogleMeetSource ? 'Join Google Meet' : 'Join call'}
                 </a>
@@ -921,10 +938,10 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
             <div>
               <h3 style={{ fontSize: 16, color: 'var(--atlas-navy)', display: 'flex', alignItems: 'center', gap: 8 }}>
                 <FileText size={18} />
-                <span>Session Notes & Agenda</span>
+                <span>Notes and agenda</span>
               </h3>
               <p style={{ fontSize: 12.5, color: 'var(--atlas-text-secondary)', margin: 0 }}>
-                Discussion context, architecture notes, and meeting takeaways.
+                What will be discussed, and what was said.
               </p>
             </div>
             {canManageNotes && !isEditingNotes && (
@@ -1077,10 +1094,10 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
             <div>
               <h3 style={{ fontSize: 16, color: 'var(--atlas-navy)', display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Award size={18} />
-                <span>Formalized Decisions</span>
+                <span>Decisions</span>
               </h3>
               <p style={{ fontSize: 12.5, color: 'var(--atlas-text-secondary)', margin: 0 }}>
-                Formal architectural consensus, governance sign-offs, and logged outcomes.
+                What was agreed here, and what still needs a yes from leadership.
               </p>
             </div>
             {canManageDecisions && (
@@ -1090,7 +1107,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
                 style={{ gap: 6 }}
               >
                 {showAddDecision ? <X size={14} /> : <Plus size={14} />}
-                <span>{showAddDecision ? 'Cancel' : 'Formalize Decision'}</span>
+                <span>{showAddDecision ? 'Cancel' : 'Add decision'}</span>
               </button>
             )}
           </div>
@@ -1103,44 +1120,38 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
 
           {showAddDecision && (
             <div style={{ padding: 16, border: '1px solid var(--atlas-yellow)', borderRadius: 8, background: 'color-mix(in oklab, var(--accent-gold-bright) 4%, transparent)', marginBottom: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-navy)' }}>New Architecture / Governance Decision</div>
-              <div style={{ display: 'grid', gridTemplateColumns: '140px 1fr', gap: 10 }}>
-                <input
-                  type="text"
-                  placeholder="Code (e.g. DEC-105)"
-                  value={decCode}
-                  onChange={(e) => setDecCode(e.target.value)}
-                  style={{ padding: '7px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13 }}
-                />
-                <input
-                  type="text"
-                  placeholder="Decision Title *"
-                  value={decTitle}
-                  onChange={(e) => setDecTitle(e.target.value)}
-                  style={{ padding: '7px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, fontWeight: 600 }}
-                />
-              </div>
+              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-navy)' }}>New decision</div>
+              <input
+                type="text"
+                placeholder="What was decided? *"
+                value={decTitle}
+                onChange={(e) => setDecTitle(e.target.value)}
+                style={{ padding: '7px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, fontWeight: 600 }}
+              />
               <textarea
                 rows={2}
-                placeholder="Context & Rationale (Why was this decided?)"
+                placeholder="Why?"
                 value={decContext}
                 onChange={(e) => setDecContext(e.target.value)}
                 style={{ padding: '7px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, resize: 'vertical' }}
               />
               <textarea
                 rows={2}
-                placeholder="System & Workflow Impact (What changes as a result?)"
+                placeholder="What changes because of it?"
                 value={decImpact}
                 onChange={(e) => setDecImpact(e.target.value)}
                 style={{ padding: '7px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, resize: 'vertical' }}
               />
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+                <input type="checkbox" checked={decNeedsYes} onChange={(e) => setDecNeedsYes(e.target.checked)} /> Leadership still has to agree. It waits in their command centre.
+              </label>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                 <button className="btn btn-outline btn-sm" onClick={() => setShowAddDecision(false)} disabled={addingDecision}>
                   Cancel
                 </button>
                 <button className="btn btn-primary btn-sm" onClick={handleAddDecision} disabled={addingDecision || !decTitle.trim()} style={{ gap: 6 }}>
                   {addingDecision ? <Loader2 size={13} className="animate-spin" /> : <Award size={13} />}
-                  <span>Formalize Decision</span>
+                  <span>Save decision</span>
                 </button>
               </div>
             </div>
@@ -1151,7 +1162,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
               <Inbox size={28} style={{ margin: '0 auto 8px', color: 'var(--atlas-text-muted)' }} />
               <p style={{ fontSize: 13, margin: '0 0 4px', fontWeight: 600, color: 'var(--atlas-navy)' }}>No Decisions Logged</p>
               <p style={{ fontSize: 12.5, color: 'var(--atlas-text-muted)', margin: 0 }}>
-                {canManageDecisions ? 'Formalize technical or operational decisions reached in this session.' : 'Decisions formalized during this meeting will appear here.'}
+                {canManageDecisions ? 'Write down what this meeting decided.' : 'Decisions from this meeting will show here.'}
               </p>
             </div>
           ) : (
@@ -1235,7 +1246,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
 
                       <div style={{ fontSize: 11.5, color: 'var(--atlas-text-muted)', display: 'flex', gap: 12 }}>
                         <span>Logged by <strong>{dec.authorName}</strong></span>
-                        <span>Date: <strong>{dec.date}</strong></span>
+                        <span>{dec.status === 'formalized' ? <>Agreed on <strong>{dec.date}</strong></> : <strong>Waiting for leadership</strong>}</span>
                       </div>
                     </div>
                   )}
@@ -1256,7 +1267,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
                 <span>Meeting Action Items</span>
               </h3>
               <p style={{ fontSize: 12.5, color: 'var(--atlas-text-secondary)', margin: 0 }}>
-                Directly linked tasks assigned during this session (strictly scoped to this meeting).
+                Tasks that came out of this meeting. They also show in each person’s work.
               </p>
             </div>
             {canManageActionItems && (
@@ -1317,11 +1328,17 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
                   <option value="urgent">Urgent</option>
                 </select>
               </div>
+              {!currentMeeting.projectId && (
+                <select aria-label="Project" className="atlas-select" value={newActionProject} onChange={(e) => setNewActionProject(e.target.value)}>
+                  <option value="">Which project is it for? *</option>
+                  {userProjects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              )}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                 <button className="btn btn-outline btn-sm" onClick={() => setShowAddAction(false)} disabled={addingAction}>
                   Cancel
                 </button>
-                <button className="btn btn-primary btn-sm" onClick={handleAddActionItem} disabled={addingAction || !newActionTitle.trim()} style={{ gap: 6 }}>
+                <button className="btn btn-primary btn-sm" onClick={handleAddActionItem} disabled={addingAction || !newActionTitle.trim() || !(currentMeeting.projectId || newActionProject)} style={{ gap: 6 }}>
                   {addingAction ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
                   <span>Create Action Item</span>
                 </button>
@@ -1393,7 +1410,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
                         </div>
                         <div style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)', display: 'flex', gap: 10, marginTop: 2, flexWrap: 'wrap' }}>
                           <span>Assignee: <strong>{t.assigneeName}</strong></span>
-                          {t.dueDate && <span>Due: <strong>{t.dueDate}</strong></span>}
+                          {t.dueDate && t.dueDate !== 'No deadline' && <span>Due: <strong>{formatDay(t.dueDate)}</strong></span>}
                           <span style={{ textTransform: 'capitalize' }}>Priority: <strong>{t.priority}</strong></span>
                         </div>
                       </div>

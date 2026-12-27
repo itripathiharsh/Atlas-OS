@@ -375,11 +375,14 @@ export const authService = {
       const authUser = userData.user;
 
       // 3. Authoritative profile, keyed strictly by the authenticated user id.
-      const { data: profile, error: profileError } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', authUser.id)
-        .maybeSingle();
+      const [{ data: profile, error: profileError }, finance] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', authUser.id)
+          .maybeSingle(),
+        supabase.rpc('is_finance'),
+      ]);
 
       if (profileError) {
         console.warn('[Atlas Auth] Profile fetch error:', profileError.message);
@@ -387,7 +390,7 @@ export const authService = {
       }
 
       if (profile) {
-        return { state: 'authenticated', profile: normalizeProfile(profile) };
+        return { state: 'authenticated', profile: { ...normalizeProfile(profile), is_finance: finance?.data === true } };
       }
 
       // 4. No row yet (trigger not applied / first login) — provision one with

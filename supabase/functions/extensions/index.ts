@@ -8,7 +8,8 @@
  *   { action: 'leadwise_pipeline' }                        -> summarised Leadwise pipeline
  *
  * SECURITY:
- *   - Caller identity and role come from the JWT + profiles row, never the body.
+ *   - Caller identity, role and company come from the JWT + profiles row, never the body.
+ *   - Every read and write is limited to the caller's company: each has its own connection and key.
  *   - The Leadwise API key is verified against Leadwise, then stored AES-256-GCM
  *     encrypted (EXTENSIONS_ENCRYPTION_KEY) in public.extension_secrets, which the
  *     browser cannot read. The key is never returned.
@@ -80,9 +81,10 @@ async function requireUser(req: Request) {
   const caller = callerClient(req);
   const { data, error } = await caller.auth.getUser();
   if (error || !data?.user?.id) throw new ExtError('UNAUTHENTICATED', 'Valid session required', 401);
-  const { data: profile } = await caller.from('profiles').select('role, account_status').eq('id', data.user.id).maybeSingle();
+  const { data: profile } = await caller.from('profiles').select('role, account_status, organisation_id').eq('id', data.user.id).maybeSingle();
   if (!profile || profile.account_status !== 'active') throw new ExtError('INACTIVE_USER', 'Account is not active', 403);
-  return { userId: data.user.id, role: profile.role as string, caller };
+  if (!profile.organisation_id) throw new ExtError('NO_COMPANY', 'Your account is not linked to a company', 403);
+  return { userId: data.user.id, role: profile.role as string, orgId: profile.organisation_id as string, caller };
 }
 
 const isAdmin = (role: string) => role === 'super_admin' || role === 'admin';
@@ -116,14 +118,31 @@ interface LeadwiseOrg {
   contacts?: { name: string; designation?: string | null; isDecisionMaker?: boolean }[];
 }
 
-async function fetchLeadwise(origin: string, apiKey: string, limit = 100): Promise<{ data: LeadwiseOrg[]; total: number }> {
-  const res = await fetch(`${origin}/api/v1/organisations?limit=${limit}`, {
+async function fetchLeadwisePage(origin: string, apiKey: string, offset: number, limit: number): Promise<{ data: LeadwiseOrg[]; total: number }> {
+  const res = await fetch(`${origin}/api/v1/organisations?limit=${limit}&offset=${offset}`, {
     headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' },
   });
   if (res.status === 401) throw new ExtError('LEADWISE_UNAUTHORIZED', 'Leadwise rejected the API key', 401);
   if (!res.ok) throw new ExtError('LEADWISE_UNAVAILABLE', `Leadwise returned ${res.status}`, 502);
   const body = await res.json();
   return { data: Array.isArray(body?.data) ? body.data : [], total: Number(body?.pagination?.total ?? 0) };
+}
+
+/** Reads every account, 100 at a time, so counts by stage add up to the total. */
+async function fetchLeadwise(origin: string, apiKey: string): Promise<{ data: LeadwiseOrg[]; total: number }> {
+  const PAGE = 100;
+  const MAX_PAGES = 50;
+  const byId = new Map<string, LeadwiseOrg>();
+  let total = 0;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const res = await fetchLeadwisePage(origin, apiKey, page * PAGE, PAGE);
+    total = res.total;
+    const before = byId.size;
+    for (const o of res.data) byId.set(o.id, o);
+    // Stop at the end, or if the server ignores the offset and repeats itself.
+    if (res.data.length < PAGE || byId.size >= total || byId.size === before) break;
+  }
+  return { data: [...byId.values()], total: Math.max(total, byId.size) };
 }
 
 function summarisePipeline(origin: string, orgs: LeadwiseOrg[], total: number) {
@@ -157,13 +176,13 @@ function summarisePipeline(origin: string, orgs: LeadwiseOrg[], total: number) {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
-    const { userId, role } = await requireUser(req);
+    const { userId, role, orgId } = await requireUser(req);
     const body = await req.json().catch(() => ({}));
     const svc = serviceClient();
 
     switch (body?.action) {
       case 'status': {
-        const { data, error } = await svc.from('org_extensions').select('extension_id, enabled, workspace_url, connected_at, last_sync_at, last_sync_count');
+        const { data, error } = await svc.from('org_extensions').select('extension_id, enabled, workspace_url, connected_at, last_sync_at, last_sync_count').eq('organisation_id', orgId);
         if (error) throw new ExtError('DB', error.message, 500);
         return json({ ok: true, extensions: data ?? [] });
       }
@@ -174,24 +193,35 @@ Deno.serve(async (req) => {
         if (!EXTENSIONS.includes(id)) throw new ExtError('UNKNOWN_EXTENSION', 'Unknown add-on', 422);
         const origin = normaliseUrl(body.workspaceUrl);
 
+        let encryptedKey: string | null = null;
         if (id === 'leadwise') {
           const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
           if (!apiKey) throw new ExtError('API_KEY_REQUIRED', 'A Leadwise API key is required', 422);
           // Prove the key works before storing it.
-          await fetchLeadwise(origin, apiKey, 1);
-          const { error } = await svc.from('extension_secrets').upsert({ extension_id: id, api_key_encrypted: await encrypt(apiKey), updated_at: new Date().toISOString() });
-          if (error) throw new ExtError('DB', error.message, 500);
+          await fetchLeadwisePage(origin, apiKey, 0, 1);
+          encryptedKey = await encrypt(apiKey);
         }
 
+        // The connection row comes first: the stored key points at it.
+        const now = new Date().toISOString();
         const { error } = await svc.from('org_extensions').upsert({
+          organisation_id: orgId,
           extension_id: id,
           enabled: true,
           workspace_url: origin,
           connected_by: userId,
-          connected_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        });
+          connected_at: now,
+          updated_at: now,
+        }, { onConflict: 'organisation_id,extension_id' });
         if (error) throw new ExtError('DB', error.message, 500);
+
+        if (encryptedKey) {
+          const { error: keyError } = await svc.from('extension_secrets').upsert(
+            { organisation_id: orgId, extension_id: id, api_key_encrypted: encryptedKey, updated_at: now },
+            { onConflict: 'organisation_id,extension_id' },
+          );
+          if (keyError) throw new ExtError('DB', keyError.message, 500);
+        }
         return json({ ok: true });
       }
 
@@ -199,9 +229,11 @@ Deno.serve(async (req) => {
         if (!isAdmin(role)) throw new ExtError('FORBIDDEN', 'Only admins can disconnect add-ons', 403);
         const id = body.extensionId as ExtensionId;
         if (!EXTENSIONS.includes(id)) throw new ExtError('UNKNOWN_EXTENSION', 'Unknown add-on', 422);
-        await svc.from('extension_secrets').delete().eq('extension_id', id);
+        const { error: keyError } = await svc.from('extension_secrets').delete().eq('organisation_id', orgId).eq('extension_id', id);
+        if (keyError) throw new ExtError('DB', keyError.message, 500);
         const { error } = await svc.from('org_extensions')
           .update({ enabled: false, connected_by: null, connected_at: null, last_sync_at: null, last_sync_count: null, updated_at: new Date().toISOString() })
+          .eq('organisation_id', orgId)
           .eq('extension_id', id);
         if (error) throw new ExtError('DB', error.message, 500);
         return json({ ok: true });
@@ -210,13 +242,13 @@ Deno.serve(async (req) => {
       case 'leadwise_pipeline': {
         // Pipeline data is for people who already see Partnerships.
         if (!['super_admin', 'ceo', 'admin', 'manager'].includes(role)) throw new ExtError('FORBIDDEN', 'Not allowed', 403);
-        const { data: ext } = await svc.from('org_extensions').select('enabled, workspace_url').eq('extension_id', 'leadwise').maybeSingle();
+        const { data: ext } = await svc.from('org_extensions').select('enabled, workspace_url').eq('organisation_id', orgId).eq('extension_id', 'leadwise').maybeSingle();
         if (!ext?.enabled || !ext.workspace_url) throw new ExtError('NOT_CONNECTED', 'Leadwise is not connected', 409);
-        const { data: secret } = await svc.from('extension_secrets').select('api_key_encrypted').eq('extension_id', 'leadwise').maybeSingle();
+        const { data: secret } = await svc.from('extension_secrets').select('api_key_encrypted').eq('organisation_id', orgId).eq('extension_id', 'leadwise').maybeSingle();
         if (!secret) throw new ExtError('NOT_CONNECTED', 'Leadwise key is missing; reconnect it', 409);
 
         const { data, total } = await fetchLeadwise(ext.workspace_url, await decrypt(secret.api_key_encrypted));
-        await svc.from('org_extensions').update({ last_sync_at: new Date().toISOString(), last_sync_count: total }).eq('extension_id', 'leadwise');
+        await svc.from('org_extensions').update({ last_sync_at: new Date().toISOString(), last_sync_count: total }).eq('organisation_id', orgId).eq('extension_id', 'leadwise');
         return json({ ok: true, pipeline: summarisePipeline(ext.workspace_url, data, total) });
       }
 

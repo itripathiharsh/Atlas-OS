@@ -1,239 +1,184 @@
-import React, { useState, useRef } from 'react';
-import { Plus, Search, Loader2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { AlertTriangle, CheckSquare, LayoutGrid, List, Plus } from 'lucide-react';
 import { Task } from '../../data/atlasData';
-import { tasksService } from '../../services/tasksService';
-import { projectsService } from '../../services/projectsService';
+import { tasksService, TaskPerson } from '../../services/tasksService';
+import { TaskPersonSelect, TaskPeopleHint } from '../../components/TaskPersonSelect';
+import { UserAvatar } from '../../components/UserAvatar';
+import { formatDay, getLocalDateString, isTaskOverdue } from '../../lib/dateUtils';
+import { isTaskBlocked, priorityName, taskStatus } from '../../lib/taskLabels';
+import { BoardColumn, canMoveTask, columnOf, dueDay, sortTasks } from '../../lib/projectBoard';
+import { ProjectEmpty, ProjectError, ProjectPanel } from './ProjectPanel';
+import { ProjectTaskBoard } from './ProjectTaskBoard';
+
+export type TaskFilter = 'open' | 'overdue' | 'done' | 'all';
+export type TaskView = 'board' | 'list';
 
 export interface ProjectTasksTabProps {
   projectId: string;
   projectTasks: Task[];
+  waiting: ReadonlySet<string>;
+  filter: TaskFilter;
+  setFilter: (filter: TaskFilter) => void;
+  view: TaskView;
+  setView: (view: TaskView) => void;
+  /** Who is looking, to know which tasks they may move. */
+  me: { id: string; role: string; onProject: boolean } | null;
   isLeadOrAdmin: boolean;
   navigate: (path: string) => void;
-  onRefresh: () => void;
+  onRefresh: () => void | Promise<void>;
 }
 
-export const ProjectTasksTab: React.FC<ProjectTasksTabProps> = ({
-  projectId,
-  projectTasks,
-  isLeadOrAdmin,
-  navigate,
-  onRefresh
-}) => {
+// Phones and tablets cannot drag, so each task shows a list of columns there.
+const MOVE_HINT = typeof window !== 'undefined' && window.matchMedia?.('(hover: none)').matches ? 'Pick a column on a task to move it.' : 'Drag a task to move it along.';
+const inAWeek = () => getLocalDateString(new Date(Date.now() + 7 * 86400000));
+
+export const ProjectTasksTab: React.FC<ProjectTasksTabProps> = ({ projectId, projectTasks, waiting, filter, setFilter, view, setView, me, isLeadOrAdmin, navigate, onRefresh }) => {
   const [showForm, setShowForm] = useState(false);
-  const [taskTitle, setTaskTitle] = useState('');
-  const [taskDueDate, setTaskDueDate] = useState('');
-  const [assigneeId, setAssigneeId] = useState('');
-  const [employeeQuery, setEmployeeQuery] = useState('');
-  const [employeeResults, setEmployeeResults] = useState<{ id: string; name: string; avatar: string; email: string }[]>([]);
-  const [showDropdown, setShowDropdown] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [title, setTitle] = useState('');
+  const [dueDate, setDueDate] = useState(inAWeek);
+  const [assignee, setAssignee] = useState('');
+  const [people, setPeople] = useState<TaskPerson[]>([]);
+  const [peopleFailed, setPeopleFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // A moved task sits in its new column at once; it goes back if the change is not saved.
+  const [moved, setMoved] = useState<Record<string, BoardColumn>>({});
+  const [moveError, setMoveError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!showForm) return;
+    let open = true;
+    tasksService.getPeopleForTask(projectId)
+      .then((list) => { if (open) { setPeople(list); setPeopleFailed(false); } })
+      .catch(() => { if (open) setPeopleFailed(true); });
+    return () => { open = false; };
+  }, [showForm, projectId]);
 
-  const handleEmployeeSearch = (query: string) => {
-    setEmployeeQuery(query);
-    if (searchTimeout.current) clearTimeout(searchTimeout.current);
-    if (query.length < 2) { setEmployeeResults([]); setShowDropdown(false); return; }
+  const today = getLocalDateString();
+  const late = (t: Task) => isTaskOverdue(t.dueDate, t.status, today);
+  const done = (t: Task) => t.status === 'completed';
+  const groups: Record<TaskFilter, Task[]> = {
+    open: projectTasks.filter((t) => !done(t)),
+    overdue: projectTasks.filter(late),
+    done: projectTasks.filter(done),
+    all: projectTasks,
+  };
+  const names: Record<TaskFilter, string> = { open: 'Open', overdue: 'Overdue', done: 'Done', all: 'All' };
+  const rows = sortTasks(groups[filter]);
 
-    searchTimeout.current = setTimeout(() => {
-      projectsService.searchEmployees(query).then((results) => {
-        setEmployeeResults(results);
-        setShowDropdown(results.length > 0);
-      });
-    }, 300);
+  const move = async (task: Task, to: BoardColumn) => {
+    if (columnOf(task.status) === to) return;
+    if (to === 'completed' && waiting.has(task.id)) {
+      setMoveError(`"${task.title}" is waiting for another task. Finish that one first. You can see it under Blocked.`);
+      return;
+    }
+    setMoveError(null);
+    setMoved((m) => ({ ...m, [task.id]: to }));
+    try {
+      await tasksService.updateTaskStatus(task.id, to);
+      await onRefresh();
+      window.dispatchEvent(new CustomEvent('atlas:refresh-data'));
+    } catch (err: any) {
+      setMoveError(err?.message || `"${task.title}" was not moved. Please try again.`);
+    } finally {
+      setMoved(({ [task.id]: _, ...rest }) => rest);
+    }
   };
 
-  const selectEmployee = (emp: { id: string; name: string }) => {
-    setAssigneeId(emp.id);
-    setEmployeeQuery(emp.name);
-    setShowDropdown(false);
-  };
+  const close = () => { setShowForm(false); setTitle(''); setDueDate(inAWeek()); setAssignee(''); setError(null); };
 
-  const handleCreateTask = async () => {
-    if (!taskTitle.trim()) return;
-    setSubmitting(true);
-    await tasksService.createTask({
-      title: taskTitle.trim(),
-      projectId,
-      assigneeId: assigneeId || undefined,
-      dueDate: taskDueDate || new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
-      priority: 'medium',
-      status: 'todo'
-    });
-    setTaskTitle('');
-    setTaskDueDate('');
-    setAssigneeId('');
-    setEmployeeQuery('');
-    setShowForm(false);
-    setSubmitting(false);
-    onRefresh();
-    window.dispatchEvent(new CustomEvent('atlas:refresh-data'));
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await tasksService.createTask({ title: title.trim(), projectId, assigneeId: assignee || undefined, dueDate, priority: 'medium', status: 'todo' });
+      close();
+      onRefresh();
+      window.dispatchEvent(new CustomEvent('atlas:refresh-data'));
+    } catch (err: any) {
+      setError(err?.message || 'The task was not saved. Please try again.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
-    <div className="atlas-card" style={{ padding: 20 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-        <h3 style={{ fontSize: 15, color: 'var(--atlas-navy)' }}>Project Tasks</h3>
-        {isLeadOrAdmin && !showForm && (
-          <button className="btn btn-primary btn-sm" onClick={() => setShowForm(true)} style={{ gap: 6 }}>
-            <Plus size={14} />
-            <span>Add Task</span>
-          </button>
-        )}
-      </div>
-
-      {/* Inline Task Creation Form */}
-      {showForm && (
-        <div style={{
-          padding: 16, borderRadius: 8, border: '1px solid var(--atlas-yellow)',
-          background: 'color-mix(in oklab, var(--accent-gold-bright) 4%, transparent)', marginBottom: 16
-        }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-navy)', marginBottom: 12 }}>New Task</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <input
-              type="text"
-              className="atlas-input"
-              placeholder="Task title — e.g. Implement auth middleware"
-              value={taskTitle}
-              onChange={(e) => setTaskTitle(e.target.value)}
-              autoFocus
-            />
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <div>
-                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--atlas-text-secondary)', marginBottom: 4, textTransform: 'uppercase' }}>
-                  Expected Completion
-                </label>
-                <input
-                  type="date"
-                  value={taskDueDate}
-                  onChange={(e) => setTaskDueDate(e.target.value)}
-                  style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13 }}
-                />
-              </div>
-
-              <div style={{ position: 'relative' }}>
-                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--atlas-text-secondary)', marginBottom: 4, textTransform: 'uppercase' }}>
-                  Assign To (Search Employee)
-                </label>
-                <div style={{ position: 'relative' }}>
-                  <Search size={14} style={{ position: 'absolute', left: 10, top: 10, color: 'var(--atlas-text-muted)' }} />
-                  <input
-                    type="text"
-                    placeholder="Search by name…"
-                    value={employeeQuery}
-                    onChange={(e) => handleEmployeeSearch(e.target.value)}
-                    onFocus={() => employeeResults.length > 0 && setShowDropdown(true)}
-                    style={{ width: '100%', padding: '8px 10px 8px 30px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13 }}
-                  />
-                </div>
-
-                {/* Employee search dropdown */}
-                {showDropdown && (
-                  <div style={{
-                    position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 50,
-                    background: 'var(--atlas-white)', border: '1px solid var(--atlas-grey)', borderRadius: 8,
-                    boxShadow: '0 8px 24px rgba(0,0,0,0.12)', maxHeight: 200, overflowY: 'auto', marginTop: 4
-                  }}>
-                    {employeeResults.map((emp) => (
-                      <div
-                        key={emp.id}
-                        onClick={() => selectEmployee(emp)}
-                        style={{
-                          padding: '8px 12px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 10,
-                          borderBottom: '1px solid var(--border-subtle)', fontSize: 13
-                        }}
-                        onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--surface-hover)')}
-                        onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-                      >
-                        <div style={{
-                          width: 28, height: 28, borderRadius: '50%', background: 'var(--atlas-border)',
-                          display: 'flex', alignItems: 'center', justifyContent: 'center',
-                          fontSize: 11, fontWeight: 700, color: 'var(--atlas-text-secondary)',
-                          overflow: 'hidden'
-                        }}>
-                          {emp.avatar ? (
-                            <img src={emp.avatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                          ) : (
-                            emp.name.charAt(0).toUpperCase()
-                          )}
-                        </div>
-                        <div>
-                          <div style={{ fontWeight: 600, color: 'var(--atlas-navy)' }}>{emp.name}</div>
-                          <div style={{ fontSize: 11, color: 'var(--atlas-text-muted)' }}>{emp.email}</div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-              <button className="btn btn-outline btn-sm" onClick={() => setShowForm(false)}>Cancel</button>
-              <button className="btn btn-primary btn-sm" onClick={handleCreateTask} disabled={submitting} style={{ gap: 6 }}>
-                {submitting ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
-                <span>{submitting ? 'Adding…' : 'Add Task'}</span>
-              </button>
-            </div>
+    <ProjectPanel
+      title="Tasks"
+      hint={!projectTasks.length ? 'What needs doing, who does it and by when.' : view === 'board' && projectTasks.some((t) => canMoveTask(t, me)) ? `${groups.done.length} of ${projectTasks.length} done. ${MOVE_HINT}` : `${groups.done.length} of ${projectTasks.length} done`}
+      action={projectTasks.length > 0 ? (
+        <div className="pj-actions">
+          <div className="seg" role="group" aria-label="How to show tasks">
+            <button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')}><LayoutGrid size={13} /> Board</button>
+            <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}><List size={13} /> List</button>
           </div>
+          {isLeadOrAdmin && !showForm && <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowForm(true)}><Plus size={14} /> Add task</button>}
         </div>
+      ) : undefined}
+    >
+      {showForm && (
+        <form className="project-form" onSubmit={save}>
+          <ProjectError message={error} />
+          <label className="atlas-field"><span className="atlas-label">What needs to be done?</span><input className="atlas-input" autoFocus required maxLength={200} placeholder="Test the bank file with HDFC" value={title} onChange={(e) => setTitle(e.target.value)} /></label>
+          <div className="form-grid">
+            <label className="atlas-field"><span className="atlas-label">Due date</span><input className="atlas-input" type="date" required value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></label>
+            <label className="atlas-field"><span className="atlas-label">Who will do it? (optional)</span><TaskPersonSelect none="Decide later" value={assignee} onChange={setAssignee} people={people} /></label>
+          </div>
+          <TaskPeopleHint projectId={projectId} people={people} failed={peopleFailed} navigate={navigate} />
+          <div className="form-actions">
+            <button type="button" className="btn btn-outline btn-sm" onClick={close}>Cancel</button>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={saving}>{saving ? 'Saving…' : 'Add task'}</button>
+          </div>
+        </form>
       )}
 
-      {/* Task list */}
+      <ProjectError message={moveError} />
       {projectTasks.length === 0 ? (
-        <div style={{ padding: 24, textAlign: 'center', color: 'var(--atlas-text-muted)', fontSize: 13 }}>
-          No tasks created for this project yet.{isLeadOrAdmin && ' Click "+ Add Task" to get started.'}
-        </div>
+        !showForm && (
+          <ProjectEmpty
+            icon={<CheckSquare size={18} />}
+            title="No tasks yet"
+            action={isLeadOrAdmin ? <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowForm(true)}><Plus size={14} /> Add the first task</button> : undefined}
+          >{isLeadOrAdmin ? 'Write down the first thing that needs doing and who will do it.' : 'They will show here once the project lead adds them.'}</ProjectEmpty>
+        )
+      ) : view === 'board' ? (
+        <ProjectTaskBoard
+          tasks={projectTasks.map((t) => (moved[t.id] ? { ...t, status: moved[t.id] } : t))}
+          waiting={waiting}
+          canMove={(t) => !moved[t.id] && canMoveTask(t, me)}
+          onMove={move}
+          navigate={navigate}
+        />
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {projectTasks.map((task) => {
-            const isDone = (task.status as string) === 'done' || task.status === 'completed';
-            return (
-              <div
-                key={task.id}
-                onClick={() => navigate(`/task/${task.id}`)}
-                style={{
-                  padding: '12px 14px', borderRadius: 8,
-                  border: `1px solid ${isDone ? '#A7F3D0' : 'var(--atlas-grey)'}`,
-                  background: isDone ? '#F0FDF4' : 'var(--atlas-bg)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                  cursor: 'pointer', transition: 'all 0.15s ease'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <div style={{
-                    width: 28, height: 28, borderRadius: '50%', background: 'var(--atlas-border)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 11, fontWeight: 700, color: 'var(--atlas-text-secondary)', overflow: 'hidden', flexShrink: 0
-                  }}>
-                    {task.assigneeAvatar ? (
-                      <img src={task.assigneeAvatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                    ) : (
-                      (task.assigneeName || 'U').charAt(0).toUpperCase()
-                    )}
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--atlas-navy)', textDecoration: isDone ? 'line-through' : 'none' }}>
-                      {task.title}
-                    </div>
-                    <div style={{ fontSize: 11, color: 'var(--atlas-text-secondary)' }}>
-                      {task.assigneeName} · Due: {task.dueDate}
-                    </div>
-                  </div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span className={`badge ${task.priority === 'urgent' ? 'badge-danger' : task.priority === 'high' ? 'badge-danger' : 'badge-yellow'}`} style={{ fontSize: 10 }}>
-                    {task.priority}
-                  </span>
-                  <span className={`badge ${isDone ? 'badge-success' : task.status === 'in_progress' ? 'badge-navy' : 'badge-yellow'}`} style={{ fontSize: 10 }}>
-                    {task.status.replace('_', ' ')}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <>
+          <div className="seg project-filter" role="group" aria-label="Show tasks">
+            {(Object.keys(names) as TaskFilter[]).map((f) => (
+              <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>{names[f]} <span className="projects-count tabular-nums">{groups[f].length}</span></button>
+            ))}
+          </div>
+          {rows.length === 0 ? (
+            <ProjectEmpty tone="teal" icon={<CheckSquare size={18} />} title={filter === 'overdue' ? 'Nothing is overdue' : filter === 'done' ? 'Nothing is finished yet' : 'No open tasks'} />
+          ) : (
+            <div className="pj-table">
+              <div className="pj-table-head" aria-hidden="true"><span>Task</span><span>Who</span><span>Due</span><span>Priority</span><span>Status</span></div>
+              {rows.map((t) => {
+                const isLate = late(t);
+                const status = taskStatus(isTaskBlocked(t, waiting) ? 'blocked' : t.status);
+                return (
+                  <button key={t.id} type="button" className={`pj-table-row ${done(t) ? 'is-done' : ''}`} onClick={() => navigate(`/task/${t.id}`)}>
+                    <span className="pj-table-title">{t.title}</span>
+                    <span className="project-person">{t.assigneeId && <UserAvatar name={t.assigneeName} src={t.assigneeAvatar} size={24} />}<span>{t.assigneeId ? t.assigneeName : 'No owner yet'}</span></span>
+                    <span className={`project-task-due ${isLate ? 'late' : ''}`}>{isLate && <AlertTriangle size={12} />}{dueDay(t) ? `${isLate ? 'Was due ' : ''}${formatDay(t.dueDate)}` : 'No date'}</span>
+                    <span className={`project-task-priority ${t.priority === 'high' || t.priority === 'urgent' ? 'strong' : ''}`}>{priorityName(t.priority)}</span>
+                    <span><span className={`badge ${status.badge}`}>{status.label}</span></span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
-    </div>
+    </ProjectPanel>
   );
 };

@@ -25,8 +25,8 @@ describe('Phase 0 Regression & Remediation Checks', () => {
     expect(src).toContain('updatePassword');
   });
 
-  it('BUG-14: PeopleScreen org chart builds hierarchy from managerId', () => {
-    const src = fs.readFileSync(path.resolve(process.cwd(), 'src/screens/PeopleScreen.tsx'), 'utf8');
+  it('BUG-14: the organisation chart builds hierarchy from managerId', () => {
+    const src = fs.readFileSync(path.resolve(process.cwd(), 'src/lib/orgChart.ts'), 'utf8');
     expect(src).toContain('p.managerId');
     expect(src).not.toContain('closestParent');
   });

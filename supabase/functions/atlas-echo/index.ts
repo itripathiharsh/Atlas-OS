@@ -1,7 +1,7 @@
 // ==============================================================================
 // Edge Function: atlas-echo
 // Server-side Groq-powered AI workplace assistant with:
-//   - Mandatory caller JWT verification (RLS-bound anon client, zero service_role)
+//   - Mandatory caller JWT verification (RLS-bound anon client; service_role only for the AI key and the usage count)
 //   - Server-side org entitlement gate (is_echo_enabled())
 //   - Role-verified function/tool calling (employee / manager / hr / admin)
 //   - Document intelligence with source citations (live_data vs company_document)
@@ -11,6 +11,7 @@
 // ==============================================================================
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import { createClient, SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+import { EchoKeyError, GROQ_URL, handleEchoKey, isKeyAction, keyRefused, pickKey, recordUse } from '../_shared/echoKey.mjs';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -118,8 +119,13 @@ function buildToolDefinitions(role: string, caps: Record<string, boolean> = {}, 
       fn('generate_hr_report_csv', 'Generate CSV report download.', { report_type: { type: 'string', enum: ['projects', 'tasks', 'leaves', 'directory', 'expenses', 'payroll_runs'] } }, ['report_type'])
     );
   }
-  if (isHrRole(role) || role === 'ceo') {
+  // Finance runs payroll, whatever their profile role is (migration 079).
+  const seesPay = isHrRole(role) || role === 'ceo' || activeAddons.is_finance === true;
+  if (seesPay) {
     tools.push(fn('get_payroll_runs_summary', 'Aggregate payroll run totals.'));
+  }
+  if (activeAddons.is_finance === true && !isHrRole(role)) {
+    tools.push(fn('get_expense_summary', 'Expense summary.'));
   }
   if (isHrRole(role)) {
     tools.push(
@@ -140,7 +146,7 @@ function buildToolDefinitions(role: string, caps: Record<string, boolean> = {}, 
   if ((isHrRole(role) || isAdminRole(role)) && activeAddons.employee_onboarding) {
     tools.push(fn('get_onboarding_addon_summary', 'Active Employee Onboarding journeys, pending docs & overdue tasks.'));
   }
-  if ((isHrRole(role) || role === 'ceo') && activeAddons.payroll_expense_intel) {
+  if (seesPay && activeAddons.payroll_expense_intel) {
     tools.push(
       fn('get_payroll_expense_intel', 'Payroll anomalies, duplicate expense flags, variance & forecast (read-only).'),
       fn('compare_payroll_periods_intel', 'Compare two payroll periods (gross/net/tax/headcount, department & employee deltas).', { period_a: { type: 'string' }, period_b: { type: 'string' } }, ['period_a', 'period_b']),
@@ -174,8 +180,18 @@ function buildToolDefinitions(role: string, caps: Record<string, boolean> = {}, 
   return tools.filter((t) => capOn(String((t.function as any).name)));
 }
 
+interface PickedKey { key: string; own: boolean; org: string; encrypted?: string }
+
+/** Choosing and saving the AI key and counting its use are the only things here that run as the service role. Company data is always read with the caller's own rights. */
+async function keyRpc(name: string, args: Record<string, unknown>) {
+  const service = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  const { data, error } = await service.rpc(name, args);
+  if (error) throw new Error(`${name}: ${error.message}`);
+  return data;
+}
+
 async function callGroqWithRetry(
-  groqApiKey: string,
+  picked: PickedKey,
   payload: Record<string, unknown>,
   fallbackModel: string,
   onRetryStatus?: (msg: string) => void
@@ -185,12 +201,13 @@ async function callGroqWithRetry(
   for (let mi = 0; mi < models.length; mi++) {
     const model = models[mi];
     for (let attempt = 0; attempt < 2; attempt++) {
-      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      const res = await fetch(`${GROQ_URL}/openai/v1/chat/completions`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${groqApiKey}`, 'Content-Type': 'application/json' },
+        headers: { Authorization: `Bearer ${picked.key}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...payload, model }),
       });
       if (res.ok) return { json: await res.json(), model };
+      if (res.status === 401) throw await keyRefused(picked, keyRpc);
       lastStatus = res.status;
       const errText = await res.text();
       if (res.status === 429) {
@@ -224,13 +241,15 @@ async function executeTool(
   emitStatus?: (ev: { phase: string; tool?: string; message: string }) => void
 ): Promise<unknown> {
   // Independent server-side authorization guard per tool
+  const MONEY_TOOLS = ['get_payroll_runs_summary', 'get_expense_summary', 'get_payroll_expense_intel', 'compare_payroll_periods_intel', 'get_reimbursement_ageing_intel'];
+  const isFinance = MONEY_TOOLS.includes(name) && (await supabase.rpc('is_finance')).data === true;
   if (['get_team_attendance_summary', 'get_team_absences_today', 'get_my_pending_approvals'].includes(name) && !isManagerRole(role)) {
     return { error: 'Forbidden: manager role required.' };
   }
-  if (name === 'get_payroll_runs_summary' && !(isHrRole(role) || role === 'ceo')) {
-    return { error: 'Forbidden: HR, CEO, or admin role required.' };
+  if (name === 'get_payroll_runs_summary' && !(isHrRole(role) || role === 'ceo' || isFinance)) {
+    return { error: 'Forbidden: finance, HR, CEO, or admin role required.' };
   }
-  if (['search_employees_hr', 'get_recent_joiners', 'get_incomplete_employee_records', 'get_hr_requests_summary', 'get_expense_summary', 'draft_hr_communication'].includes(name) && !isHrRole(role)) {
+  if (['search_employees_hr', 'get_recent_joiners', 'get_incomplete_employee_records', 'get_hr_requests_summary', 'get_expense_summary', 'draft_hr_communication'].includes(name) && !isHrRole(role) && !isFinance) {
     return { error: 'Forbidden: HR role required.' };
   }
   if (['get_org_configuration_health', 'get_recent_audit_summary'].includes(name) && !isAdminRole(role)) {
@@ -239,7 +258,7 @@ async function executeTool(
   if (name === 'get_onboarding_addon_summary' && !(isHrRole(role) || isAdminRole(role))) {
     return { error: 'Forbidden: HR or admin role required.' };
   }
-  if (['get_payroll_expense_intel', 'compare_payroll_periods_intel', 'get_reimbursement_ageing_intel', 'get_people_intelligence', 'get_people_ecosystem_summary'].includes(name) && !(isHrRole(role) || role === 'ceo')) {
+  if (['get_payroll_expense_intel', 'compare_payroll_periods_intel', 'get_reimbursement_ageing_intel', 'get_people_intelligence', 'get_people_ecosystem_summary'].includes(name) && !(isHrRole(role) || role === 'ceo' || isFinance)) {
     return { error: 'Forbidden: HR, CEO, or admin role required.' };
   }
   if (name === 'get_doc_expiring_summary' && !(isHrRole(role) || isAdminRole(role))) {
@@ -887,8 +906,8 @@ serve(async (req: Request) => {
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
   const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
-  const groqApiKey = Deno.env.get('GROQ_API_KEY') ?? '';
-  const echoMode = (Deno.env.get('ECHO_MODE') ?? (groqApiKey ? 'live' : 'mock')).toLowerCase();
+  const keyEnv = { sharedKey: Deno.env.get('GROQ_API_KEY') ?? '', encryptionKey: Deno.env.get('EXTENSIONS_ENCRYPTION_KEY') ?? '' };
+  const echoMode = (Deno.env.get('ECHO_MODE') ?? 'live').toLowerCase();
   const groqModel = Deno.env.get('GROQ_MODEL') ?? 'openai/gpt-oss-120b';
   const groqFallbackModel = Deno.env.get('GROQ_FALLBACK_MODEL') ?? 'openai/gpt-oss-20b';
 
@@ -897,6 +916,19 @@ serve(async (req: Request) => {
   const { data: { user }, error: userErr } = await supabase.auth.getUser();
   if (userErr || !user) {
     return new Response(JSON.stringify({ error: 'Unauthorized: invalid session.' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+  }
+
+  const body = await req.json().catch(() => ({}));
+  const sayNo = (err: unknown) => {
+    if (!(err instanceof EchoKeyError)) throw err;
+    return new Response(JSON.stringify({ code: err.code, error: err.message }), { status: err.status, headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+  };
+  if (isKeyAction(body?.action)) {
+    try {
+      return new Response(JSON.stringify(await handleEchoKey({ userId: user.id, body, rpc: keyRpc, env: keyEnv })), { headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+    } catch (err) {
+      return sayNo(err);
+    }
   }
 
   // Verify active profile & authoritative DB role
@@ -916,11 +948,19 @@ serve(async (req: Request) => {
     return new Response(JSON.stringify({ error: 'Atlas Echo add-on is not enabled for this organisation.' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
   }
 
-  if (echoMode !== 'mock' && !groqApiKey) {
-    return new Response(JSON.stringify({ error: 'GROQ_API_KEY is not configured on the server.' }), { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+  let picked: PickedKey & { needsKey?: boolean };
+  try {
+    picked = await pickKey({ userId: user.id, rpc: keyRpc, env: keyEnv });
+  } catch (err) {
+    if (err instanceof EchoKeyError && err.status === 429) await recordUse(keyRpc, user.id, { kind: 'error', errorCode: 'QUOTA_EXCEEDED', error: err.message, ms: Date.now() - startedAt });
+    return sayNo(err);
   }
 
-  const body = await req.json().catch(() => ({}));
+  // No key: say so plainly, and let the chat window explain what to do.
+  if (picked.needsKey) {
+    return new Response('event: needs_key\ndata: {}\n\n', { headers: { ...corsHeaders, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' } });
+  }
+
   const messagesInput = Array.isArray(body?.messages) ? body.messages.slice(-12) : [];
   const contextRoute = typeof body?.contextRoute === 'string' ? body.contextRoute.slice(0, 80) : '/';
   const entityContext = typeof body?.entityContext === 'string' ? body.entityContext.slice(0, 220) : '';
@@ -930,11 +970,10 @@ serve(async (req: Request) => {
   }
 
   // Load org Echo config, active prompt version, caller preferences, and usage quota (RLS-scoped)
-  const [settingsRes, promptRes, prefsRes, usageRes, onbRes, payIntelRes, pplIntelRes, docIntelRes, perfRes, lmsRes, intHubRes] = await Promise.all([
+  const [settingsRes, promptRes, prefsRes, onbRes, payIntelRes, pplIntelRes, docIntelRes, perfRes, lmsRes, intHubRes, financeRes] = await Promise.all([
     supabase.from('echo_org_settings').select('*').limit(1).maybeSingle(),
     supabase.rpc('get_active_echo_prompt'),
     supabase.from('echo_user_preferences').select('response_style, preferred_format, remember_context, notes').eq('user_id', user.id).maybeSingle(),
-    supabase.from('echo_usage_events').select('tokens_used, event_kind, created_at').eq('event_kind', 'chat').gte('created_at', new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString()),
     supabase.rpc('is_addon_enabled', { p_plugin_id: 'employee_onboarding' }),
     supabase.rpc('is_addon_enabled', { p_plugin_id: 'payroll_expense_intel' }),
     supabase.rpc('is_addon_enabled', { p_plugin_id: 'people_intelligence' }),
@@ -942,21 +981,13 @@ serve(async (req: Request) => {
     supabase.rpc('is_addon_enabled', { p_plugin_id: 'performance_okrs' }),
     supabase.rpc('is_addon_enabled', { p_plugin_id: 'atlas_learn' }),
     supabase.rpc('is_addon_enabled', { p_plugin_id: 'integration_hub' }),
+    supabase.rpc('is_finance'),
   ]);
 
   const role = String(profile.role || 'employee');
   const orgSettings = (settingsRes.data || {}) as Record<string, any>;
   if (role !== 'super_admin' && orgSettings.role_access?.[role] === false) {
     return new Response(JSON.stringify({ error: `Atlas Echo access is disabled for the "${role}" role.` }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-  }
-
-  const todayPrefix = new Date().toISOString().slice(0, 10);
-  const usageRows = (usageRes.data ?? []) as Array<{ tokens_used: number; created_at: string }>;
-  const todayTokens = usageRows.filter((u) => String(u.created_at).startsWith(todayPrefix)).reduce((s, u) => s + Number(u.tokens_used || 0), 0);
-  const monthChats = usageRows.length;
-  if (todayTokens >= Number(orgSettings.daily_token_limit || 250000) || monthChats >= Number(orgSettings.monthly_request_limit || 5000)) {
-    await supabase.from('echo_usage_events').insert({ user_id: user.id, event_kind: 'error', error_code: 'QUOTA_EXCEEDED', error_message: 'Organisation Echo usage limit reached.', latency_ms: Date.now() - startedAt });
-    return new Response(JSON.stringify({ error: 'Your organisation has reached its Atlas Echo usage limit.' }), { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
   }
 
   const primaryModel = ECHO_ALLOWED_MODELS.has(orgSettings.primary_model) ? orgSettings.primary_model : groqModel;
@@ -975,6 +1006,7 @@ serve(async (req: Request) => {
     performance_okrs: Boolean(perfRes.data),
     atlas_learn: Boolean(lmsRes.data),
     integration_hub: Boolean(intHubRes.data),
+    is_finance: financeRes.data === true,
   });
   const sources: EchoSource[] = [];
   let pendingAction: PendingAction | null = null;
@@ -1003,9 +1035,9 @@ serve(async (req: Request) => {
 
       if (echoMode === 'mock') {
         const lastUserMsg = [...messagesInput].reverse().find((m: any) => m.role !== 'assistant')?.content || '';
-        const mockReply = `### [MOCK AI] Atlas Echo (Deterministic Mode)\n\nNo live LLM call was made (zero API quota used).\n\n- **Role:** \`${role}\`\n- **Screen:** \`${contextRoute}\`\n- **Prompt received:** ${String(lastUserMsg).slice(0, 180)}\n\n*Set \`ECHO_MODE=live\` with \`GROQ_API_KEY\` to use live Groq inference.*`;
-        send('status', { phase: 'synthesising', message: '[MOCK] Generating deterministic response…' });
-        send('sources', [{ label: 'Deterministic Mock (ECHO_MODE=mock)', tool: 'mock_echo' }]);
+        const mockReply = `### Test mode is on\n\nThis is a fixed test reply. The AI was not asked.\n\n- **Role:** \`${role}\`\n- **Screen:** \`${contextRoute}\`\n- **Prompt received:** ${String(lastUserMsg).slice(0, 180)}\n\n*To get real answers, remove \`ECHO_MODE=mock\` from the server settings.*`;
+        send('status', { phase: 'synthesising', message: 'Writing a test reply…' });
+        send('sources', [{ label: 'Test reply', tool: 'mock_echo' }]);
         for (const chunk of mockReply.match(/\S+\s*/g) || [mockReply]) send('delta', { text: chunk });
         send('done', { tokens: 0, promptTokens: 0, completionTokens: 0, estimatedCostUsd: 0, model: 'mock-deterministic', mock: true });
         controller.close();
@@ -1014,6 +1046,7 @@ serve(async (req: Request) => {
 
       let promptTokens = 0;
       let completionTokens = 0;
+      let spent = 0;
       let lastModel = primaryModel;
       try {
         const historySlice = pref.remember_context === false ? messagesInput.slice(-1) : messagesInput.slice(-8);
@@ -1032,17 +1065,7 @@ serve(async (req: Request) => {
           for (const chunk of words) send('delta', { text: chunk });
           const estCost = Number(((promptTokens / 1000) * inRate + (completionTokens / 1000) * outRate).toFixed(6));
           send('done', { tokens: totalTokens, promptTokens, completionTokens, estimatedCostUsd: estCost, model: lastModel });
-          await supabase.from('echo_usage_events').insert({
-            user_id: user.id,
-            conversation_id: conversationId,
-            event_kind: 'chat',
-            latency_ms: Date.now() - startedAt,
-            tokens_used: totalTokens,
-            prompt_tokens: promptTokens,
-            completion_tokens: completionTokens,
-            estimated_cost_usd: estCost,
-            model_used: lastModel,
-          });
+          await recordUse(keyRpc, user.id, { kind: 'chat', conversationId, ms: Date.now() - startedAt, tokens: totalTokens, promptTokens, completionTokens, cost: estCost, model: lastModel, own: picked.own });
           controller.close();
         };
 
@@ -1052,7 +1075,7 @@ serve(async (req: Request) => {
         let totalTokens = 0;
         for (let round = 0; round < 3; round++) {
           const { json, model } = await callGroqWithRetry(
-            groqApiKey,
+            picked,
             { model: primaryModel, messages: convo, tools, tool_choice: 'auto', temperature: 0.2, max_tokens: 700 },
             fallbackModel,
             (m) => send('status', { phase: 'thinking', message: m })
@@ -1061,6 +1084,7 @@ serve(async (req: Request) => {
           promptTokens += Number(json?.usage?.prompt_tokens || 0);
           completionTokens += Number(json?.usage?.completion_tokens || 0);
           totalTokens += Number(json?.usage?.total_tokens || 0);
+          spent = totalTokens;
           const msg = json?.choices?.[0]?.message;
           const calls = msg?.tool_calls;
 
@@ -1100,7 +1124,7 @@ serve(async (req: Request) => {
         send('status', { phase: 'synthesising', message: 'Synthesising summary from fetched data…' });
         const latestUserQ = recentMsgs.filter((m: any) => m.role === 'user').slice(-1)[0]?.content || 'Summarise my workspace.';
         const { json: synthJson, model: synthModel } = await callGroqWithRetry(
-          groqApiKey,
+          picked,
           {
             model: lastModel,
             messages: [
@@ -1117,18 +1141,11 @@ serve(async (req: Request) => {
         promptTokens += Number(synthJson?.usage?.prompt_tokens || 0);
         completionTokens += Number(synthJson?.usage?.completion_tokens || 0);
         totalTokens += Number(synthJson?.usage?.total_tokens || 0);
+        spent = totalTokens;
         await emitFinal(String(synthJson?.choices?.[0]?.message?.content || 'Here is what I gathered from your workspace.'), totalTokens);
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : String(err);
-        await supabase.from('echo_usage_events').insert({
-          user_id: user.id,
-          conversation_id: conversationId,
-          event_kind: 'error',
-          latency_ms: Date.now() - startedAt,
-          model_used: lastModel,
-          error_code: 'ECHO_RUNTIME_ERROR',
-          error_message: errMsg.slice(0, 240),
-        });
+        await recordUse(keyRpc, user.id, { kind: 'error', conversationId, ms: Date.now() - startedAt, tokens: spent, promptTokens, completionTokens, model: lastModel, own: picked.own, errorCode: err instanceof EchoKeyError ? err.code : 'ECHO_RUNTIME_ERROR', error: errMsg });
         send('error', { message: errMsg });
         controller.close();
       }

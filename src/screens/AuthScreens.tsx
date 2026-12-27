@@ -223,7 +223,7 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({ screenType, initialMod
                 <label htmlFor="forgot-email">Work email</label>
                 <div className="auth-input-wrap">
                   <Mail size={16} className="auth-input-icon" aria-hidden />
-                  <input id="forgot-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.in" required />
+                  <input id="forgot-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" required />
                 </div>
               </div>
               <button type="submit" className="auth-submit" disabled={loading || !isSupabaseConfigured}>
@@ -462,7 +462,7 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({ screenType, initialMod
               <label htmlFor="auth-email">Work email</label>
               <div className={`auth-input-wrap${invalid ? ' invalid' : ''}`}>
                 <Mail size={16} className="auth-input-icon" aria-hidden />
-                <input id="auth-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.in" autoComplete="email" required />
+                <input id="auth-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" autoComplete="email" required />
               </div>
             </div>
 
@@ -631,38 +631,37 @@ const DEMO_ROLES = [
   { role: 'Intern', name: 'Dev Kapoor', initials: 'DK', email: 'dev.kapoor@atlas.dev', tone: 'linear-gradient(135deg,#B08A2E,#7A5E17)' },
 ];
 
-const IST = 'Asia/Kolkata';
 
-/** Live India time, the way a studio site shows its local clock. */
-const IstClock: React.FC = () => {
+/** The visitor's own time, the way a studio site shows a local clock. */
+const LocalClock: React.FC = () => {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const t = window.setInterval(() => setNow(new Date()), 15_000);
     return () => window.clearInterval(t);
   }, []);
-  const time = new Intl.DateTimeFormat('en-IN', { timeZone: IST, hour: '2-digit', minute: '2-digit', hour12: false }).format(now);
-  const day = new Intl.DateTimeFormat('en-IN', { timeZone: IST, weekday: 'short', day: 'numeric', month: 'short' }).format(now);
+  const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }).format(now);
+  const day = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).format(now);
   return (
     <span className="auth-clock">
       <span className="auth-clock-dot" aria-hidden />
-      <span className="auth-clock-day">{day} · </span><b>{time}</b> IST
+      <span className="auth-clock-day">{day} · </span><b>{time}</b>
     </span>
   );
 };
 
 const FEATURES = [
-  'Payroll with PF · PT · TDS',
-  'State-wise leave rules',
-  'Gazetted holiday calendar',
+  'Payroll & payslips',
+  'Leave & holidays',
+  'Your own working week',
   'Clock-in from office or home',
   'OKRs & appraisals',
-  'Hiring pipeline',
-  'IST-native, en-IN everywhere',
+  'Projects & tasks',
+  'Onboarding & documents',
   'Role-based access',
 ];
 
 const LeftBrandPanel: React.FC<{ onHome: () => void }> = ({ onHome }) => {
-  const today = new Intl.DateTimeFormat('en-IN', { timeZone: IST, weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+  const today = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
   return (
     <aside className="auth-stage">
       <div className="auth-stage-bg" aria-hidden />
@@ -671,16 +670,16 @@ const LeftBrandPanel: React.FC<{ onHome: () => void }> = ({ onHome }) => {
         <button type="button" className="auth-home" onClick={onHome} aria-label="Back to the Atlas home page">
           <AtlasLogo size="lg" theme="dark" showBadge />
         </button>
-        <IstClock />
+        <LocalClock />
       </header>
 
       <div className="auth-stage-copy">
         <h1 className="auth-display">
           <span className="ln"><span>The people OS</span></span>
-          <span className="ln"><span>built for how <em>India</em></span></span>
-          <span className="ln"><span>works.</span></span>
+          <span className="ln"><span>built for how <em>you</em></span></span>
+          <span className="ln"><span>work.</span></span>
         </h1>
-        <p>Attendance, leave, payroll, appraisals and hiring in one calm workspace your whole team will actually open.</p>
+        <p>Attendance, leave, payroll, appraisals and projects in one calm workspace your whole team will actually open.</p>
       </div>
 
       <div className="auth-preview" aria-hidden>
@@ -693,7 +692,7 @@ const LeftBrandPanel: React.FC<{ onHome: () => void }> = ({ onHome }) => {
             <div className="aw-greet">
               <div>
                 <small>{today}</small>
-                <strong>Namaste, Meera</strong>
+                <strong>Good morning, Sofia</strong>
               </div>
               <svg className="aw-ring" viewBox="0 0 44 44" width="46" height="46">
                 <circle cx="22" cy="22" r="18" />
@@ -703,11 +702,11 @@ const LeftBrandPanel: React.FC<{ onHome: () => void }> = ({ onHome }) => {
             </div>
             <div className="aw-pay">
               <div className="aw-pay-top">
-                <span>November payslip · credited</span>
-                <b>₹1,42,860</b>
+                <span>November payslip</span>
+                <b>Ready</b>
               </div>
               <div className="aw-bar"><span style={{ width: '74%' }} /><span style={{ width: '16%' }} /><span style={{ width: '10%' }} /></div>
-              <div className="aw-legend"><span>Take-home 74%</span><span>TDS 16%</span><span>EPF + PT 10%</span></div>
+              <div className="aw-legend"><span>Take-home 74%</span><span>Tax 16%</span><span>Pension 10%</span></div>
             </div>
             <div className="aw-tiles">
               <div><small>Leave balance</small><b>14.5 <em>days</em></b></div>
@@ -718,12 +717,12 @@ const LeftBrandPanel: React.FC<{ onHome: () => void }> = ({ onHome }) => {
         </div>
 
         <div className="auth-float a">
-          <span className="auth-float-av" style={{ background: 'linear-gradient(135deg,#0E8C83,#2CC4B8)' }}>MI</span>
-          <div><b>Meera clocked in</b><small>Chennai · 09:04 IST · Office</small></div>
+          <span className="auth-float-av" style={{ background: 'linear-gradient(135deg,#0E8C83,#2CC4B8)' }}>SR</span>
+          <div><b>Sofia clocked in</b><small>Lisbon · 09:04 · Office</small></div>
         </div>
         <div className="auth-float b">
           <span className="auth-float-ok"><CheckCircle2 size={15} /></span>
-          <div><b>Earned leave approved</b><small>3 days · Priya, in 4 min</small></div>
+          <div><b>Leave approved</b><small>3 days · by Daniel, in 4 min</small></div>
         </div>
       </div>
 
@@ -735,7 +734,7 @@ const LeftBrandPanel: React.FC<{ onHome: () => void }> = ({ onHome }) => {
         </div>
         <div className="auth-signature">
           <ByHVT height={34} />
-          <span>An HVT product</span>
+          <span>© 2026 Harsh Vardhan Tripathi · <a href="/terms">Terms of use</a> · <a href="/contact">Request access</a></span>
         </div>
       </footer>
     </aside>

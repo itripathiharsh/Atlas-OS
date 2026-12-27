@@ -158,7 +158,7 @@ export const SEED_PROFILES: any[] = [
     id: 'u-eng-12', email: 'aditya.joshi@atlas.dev', name: 'Aditya Joshi', role: 'employee', status: 'leave',
     title: 'Frontend Engineer', phone: '+91 97300 88114', work_hours: '10:00 – 19:00 IST', joined_date: '2025-01-06',
     department_id: DEPT.eng, team_id: TEAM.platform, location: 'Pune, Maharashtra',
-    status_text: 'On leave till Monday', manager_id: 'u-mgr-07',
+    status_text: 'On leave', manager_id: 'u-mgr-07',
     bio: 'React, animations and chai — in that order.',
     skills: ['React', 'TypeScript', 'CSS', 'Motion'], created_at: dayOffsetIso(-200),
   }),
@@ -172,7 +172,7 @@ const slip = (id: string, user_id: string, period: string, pay_date: string, bas
   const gross = base + allowances + bonus;
   const tds = Math.round(gross * (gross > 300000 ? 0.24 : gross > 150000 ? 0.16 : 0.08));
   return {
-    id, user_id, period, pay_date,
+    id, user_id, period, pay_date, payroll_run_id: `pr-${id.split('-')[1]}`,
     base_salary: base, allowances, bonus,
     tax_deduction: tds, benefits_deduction: epf + pt,
     net_pay: gross - tds - epf - pt,
@@ -180,7 +180,39 @@ const slip = (id: string, user_id: string, period: string, pay_date: string, bas
   };
 };
 
+/** The exact lines behind each demo payslip, as a payroll run would have saved them. */
+const runItem = (s: any) => {
+  const basic = Math.round(s.base_salary * 0.57);
+  const epf = s.benefits_deduction - 200;
+  return {
+    id: `pri-${s.id}`, payroll_run_id: s.payroll_run_id, user_id: s.user_id,
+    basic, hra: s.base_salary - basic, allowances: s.allowances, overtime_pay: 0, bonus: s.bonus, arrears: 0, reimbursements: 0,
+    lop_days: 0, lop_deduction: 0, gross_earnings: s.base_salary + s.allowances + s.bonus,
+    epf_employee: epf, epf_employer: epf, esi_employee: 0, esi_employer: 0, pt_deduction: 200,
+    tds_deduction: s.tax_deduction, other_deductions: 0, net_pay: s.net_pay,
+  };
+};
+
+/** Demo data plus the records the database would derive from it. */
 export function buildSeedDb(): Record<string, any[]> {
+  const db = baseSeed();
+  const staff = db.profiles.filter((p) => p.role !== 'guest' && p.account_status === 'active');
+  db.employees = staff.map((p, i) => ({
+    id: `emp-${p.id}`, profile_id: p.id, employee_code: `EMP-${String(i + 1).padStart(4, '0')}`, joining_date: p.joined_date ?? null,
+    lifecycle_status: p.lifecycle_status ?? 'active', fnf_handed_off: false, probation_months: 6, notice_period_days: 30, employment_type: 'full_time',
+  }));
+  db.payroll_run_items = db.payslips.map(runItem);
+  db.employee_salary_assignments = db.payslips.filter((s) => s.payroll_run_id === 'pr-dec26').map((s) => {
+    const i = runItem(s);
+    return {
+      id: `sal-${s.user_id}`, employee_id: `emp-${s.user_id}`, annual_ctc: i.gross_earnings * 12, monthly_basic: i.basic, monthly_hra: i.hra,
+      monthly_allowances: i.allowances, monthly_fixed_deductions: 0, effective_from: '2026-04-01', created_at: '2026-04-01T00:00:00Z',
+    };
+  });
+  return db;
+}
+
+function baseSeed(): Record<string, any[]> {
   return {
     profiles: [...SEED_PROFILES],
     departments: [
@@ -282,7 +314,7 @@ export function buildSeedDb(): Record<string, any[]> {
     ],
     calendar_events: [
       { id: 'ce-1', title: 'Investment proof submission closes', description: 'Upload 80C / 80D / HRA proofs for final TDS computation.', event_type: 'company', start_date: dayOffsetDate(2), end_date: dayOffsetDate(2), owner_id: 'u-hr-02', project_id: 'p-hrms-suite', created_at: dayOffsetIso(-5), updated_at: nowIso() },
-      { id: 'ce-2', title: 'Payroll lock · December', description: 'No attendance changes after this date.', event_type: 'deadline', start_date: dayOffsetDate(4), end_date: dayOffsetDate(4), owner_id: 'u-fin-10', project_id: 'p-atlas-core', created_at: dayOffsetIso(-3), updated_at: nowIso() },
+      { id: 'ce-2', title: 'Payroll lock · December', description: 'No attendance changes after this date.', event_type: 'deadline', start_date: dayOffsetDate(4), end_date: dayOffsetDate(4), owner_id: 'u-fin-10', project_id: null, created_at: dayOffsetIso(-3), updated_at: nowIso() },
     ],
     holidays: [
       { id: 'hol-1', name: 'Christmas', holiday_date: '2026-12-25', region: 'India', created_at: dayOffsetIso(-60) },
@@ -313,7 +345,7 @@ export function buildSeedDb(): Record<string, any[]> {
     knowledge_documents: [
       {
         id: 'doc-1', code: 'POL-104', title: 'Leave Policy — EL, SL, CL & Holidays',
-        content: '# POL-104: Leave Policy\n\n## Entitlement\nEarned Leave (EL): 18 days/year, accrued monthly. Sick Leave (SL): 12 days. Casual Leave (CL): 8 days. Plus 10 gazetted and 2 restricted holidays.\n\n## Carry forward\nEL carries forward up to 30 days and is encashed at exit. SL and CL lapse on 31 March.\n\n## Approvals\nManagers respond within 24 working hours. Leave over 5 working days needs 14 days notice.',
+        content: '# POL-104: Leave Policy\n\n## Entitlement\nEarned Leave (EL): 18 days/year, accrued monthly. Sick Leave (SL): 10 days. Casual Leave (CL): 8 days. Plus 10 gazetted and 2 restricted holidays.\n\n## Carry forward\nEL carries forward up to 30 days and is encashed at exit. SL and CL lapse on 31 March.\n\n## Approvals\nManagers respond within 24 working hours. Leave over 5 working days needs 14 days notice.',
         table_of_contents: ['Entitlement', 'Carry forward', 'Approvals'],
         category_id: 'c4444444-4444-4444-4444-444444444444', project_id: 'p-hrms-suite', status: 'approved', author_id: 'u-hr-02', version: '3.1', created_at: dayOffsetIso(-20), updated_at: dayOffsetIso(-2),
       },
@@ -337,10 +369,10 @@ export function buildSeedDb(): Record<string, any[]> {
       { id: 'f-3', name: 'DPDP_Data_Inventory.xlsx', storage_path: 'uploads/u-eng-03/DPDP_Data_Inventory.xlsx', size_bytes: 284160, file_type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', owner_id: 'u-eng-03', project_id: 'p-soc2-audit', folder: 'Compliance', permissions: 'Confidential', created_at: dayOffsetIso(-2), updated_at: dayOffsetIso(-2) },
     ],
     partners: [
-      { id: 'part-1', name: 'Sahyadri Cloud Pvt. Ltd.', stage: 'Active', priority: 'high', owner_id: 'u-gtm-11', deal_value: '₹18,00,000', primary_contact: 'Nikhil Bhat', contact_email: 'nikhil@sahyadricloud.example', notes: 'Hosting partner — Mumbai & Hyderabad regions, data stays in India.', next_step: 'Annual renewal in February', created_at: dayOffsetIso(-30), updated_at: nowIso() },
-      { id: 'part-2', name: 'Kavach Security Labs', stage: 'Negotiation', priority: 'high', owner_id: 'u-admin-01', deal_value: '₹7,50,000', primary_contact: 'Shalini Menon', contact_email: 'shalini@kavachlabs.example', notes: 'External VAPT and DPDP readiness audit.', next_step: 'Finalise audit window in January', created_at: dayOffsetIso(-10), updated_at: nowIso() },
-      { id: 'part-3', name: 'Arogya Group Health', stage: 'Proposal', priority: 'medium', owner_id: 'u-hr-02', deal_value: '₹4,20,000', primary_contact: 'Neha Kulkarni', contact_email: 'neha@arogyahealth.example', notes: 'Group mediclaim — ₹5 L family floater incl. parents.', next_step: 'Compare top-up options', created_at: dayOffsetIso(-5), updated_at: nowIso() },
-      { id: 'part-4', name: 'Mehta & Associates (CA)', stage: 'Active', priority: 'medium', owner_id: 'u-fin-10', deal_value: '₹2,40,000', primary_contact: 'CA Rajesh Mehta', contact_email: 'rajesh@mehtaca.example', notes: 'Statutory audit, TDS returns (24Q) and GST filings.', next_step: 'Q3 24Q filing by 31 Jan', created_at: dayOffsetIso(-90), updated_at: nowIso() },
+      { id: 'part-1', name: 'Sahyadri Cloud Pvt. Ltd.', domain: 'Cloud hosting', stage: 'Active', priority: 'high', owner_id: 'u-gtm-11', deal_value: '₹18,00,000', primary_contact: 'Nikhil Bhat', contact_email: 'nikhil@sahyadricloud.example', notes: 'Hosting partner — Mumbai & Hyderabad regions, data stays in India.', next_step: 'Annual renewal in February', created_at: dayOffsetIso(-30), updated_at: nowIso() },
+      { id: 'part-2', name: 'Kavach Security Labs', domain: 'Security audits', stage: 'Negotiation', priority: 'high', owner_id: 'u-admin-01', deal_value: '₹7,50,000', primary_contact: 'Shalini Menon', contact_email: 'shalini@kavachlabs.example', notes: 'External VAPT and DPDP readiness audit.', next_step: 'Finalise audit window in January', created_at: dayOffsetIso(-10), updated_at: nowIso() },
+      { id: 'part-3', name: 'Arogya Group Health', domain: 'Health insurance', stage: 'Proposal', priority: 'medium', owner_id: 'u-hr-02', deal_value: '₹4,20,000', primary_contact: 'Neha Kulkarni', contact_email: 'neha@arogyahealth.example', notes: 'Group mediclaim — ₹5 L family floater incl. parents.', next_step: 'Compare top-up options', created_at: dayOffsetIso(-5), updated_at: nowIso() },
+      { id: 'part-4', name: 'Mehta & Associates (CA)', domain: 'Accounts and tax', stage: 'Active', priority: 'medium', owner_id: 'u-fin-10', deal_value: '₹2,40,000', primary_contact: 'CA Rajesh Mehta', contact_email: 'rajesh@mehtaca.example', notes: 'Statutory audit, TDS returns (24Q) and GST filings.', next_step: 'Q3 24Q filing by 31 Jan', created_at: dayOffsetIso(-90), updated_at: nowIso() },
     ],
     partner_contacts: [
       { id: 'pc-1', partner_id: 'part-1', name: 'Nikhil Bhat', role: 'Account Director', email: 'nikhil@sahyadricloud.example', phone: '+91 98450 11223', created_at: dayOffsetIso(-30) },
@@ -350,7 +382,7 @@ export function buildSeedDb(): Record<string, any[]> {
       { id: 'lv-2', user_id: 'u-eng-03', leave_type: 'sick', start_date: dayOffsetDate(-10), end_date: dayOffsetDate(-9), total_days: 2, reason: 'Viral fever', status: 'approved', reviewer_id: 'u-hr-02', reviewed_by: 'u-hr-02', reviewed_at: dayOffsetIso(-10), review_comment: 'Get well soon, Arjun.', created_at: dayOffsetIso(-11), updated_at: dayOffsetIso(-10) },
       { id: 'lv-3', user_id: 'u-admin-01', leave_type: 'annual', start_date: dayOffsetDate(14), end_date: dayOffsetDate(16), total_days: 3, reason: 'Family trip to Rishikesh', status: 'approved', reviewer_id: 'u-ceo-06', reviewed_by: 'u-ceo-06', reviewed_at: dayOffsetIso(-2), review_comment: 'Approved — enjoy the Ganga aarti!', created_at: dayOffsetIso(-3), updated_at: dayOffsetIso(-2) },
       { id: 'lv-4', user_id: 'u-eng-12', leave_type: 'casual', start_date: dayOffsetDate(-1), end_date: dayOffsetDate(1), total_days: 3, reason: 'Moving house in Pune', status: 'approved', reviewer_id: 'u-mgr-07', reviewed_by: 'u-mgr-07', reviewed_at: dayOffsetIso(-6), review_comment: 'All the best with the move!', created_at: dayOffsetIso(-7), updated_at: dayOffsetIso(-6) },
-      { id: 'lv-5', user_id: 'u-eng-08', leave_type: 'annual', start_date: dayOffsetDate(9), end_date: dayOffsetDate(10), total_days: 2, reason: 'Pongal at home — Madurai', status: 'pending', reviewer_id: null, reviewed_by: null, reviewed_at: null, created_at: dayOffsetIso(0), updated_at: nowIso() },
+      { id: 'lv-5', user_id: 'u-eng-08', leave_type: 'annual', start_date: dayOffsetDate(9), end_date: dayOffsetDate(10), total_days: 2, reason: 'New Year at home in Madurai', status: 'pending', reviewer_id: null, reviewed_by: null, reviewed_at: null, created_at: dayOffsetIso(0), updated_at: nowIso() },
     ],
     hr_onboarding: [
       { id: 'onb-1', user_id: 'u-int-05', start_date: dayOffsetDate(-18), status: 'in_progress', notes: 'MacBook Air issued; buddy: Arjun. Stipend ₹40,000/month.', created_by: 'u-hr-02', created_at: dayOffsetIso(-18), updated_at: nowIso() },

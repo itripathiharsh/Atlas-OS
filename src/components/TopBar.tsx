@@ -2,6 +2,7 @@ import React from 'react';
 import { Bell, Menu, Plus, Search, Sparkles } from 'lucide-react';
 import { ALL_ROUTES } from '../data/routeDirectory';
 import { useAuth } from '../context/AuthContext';
+import { useCurrentPageLabel } from '../lib/pageLabel';
 
 interface TopBarProps {
   currentPath: string;
@@ -23,6 +24,14 @@ const STATUS_DOT: Record<string, string> = {
   offline: 'var(--text-muted)',
 };
 
+/** Pages that show one thing: which list it belongs to. */
+const PARENT: Record<string, [string, string]> = {
+  project: ['Projects', '/projects'], task: ['Tasks', '/my-work'], person: ['Directory', '/people'], meeting: ['Meetings', '/meetings'],
+  document: ['Knowledge', '/knowledge'], file: ['Files', '/files'], announcement: ['Announcements', '/announcements'], partner: ['Partnerships', '/partnerships'],
+  'performance-okrs': ['Performance & OKRs', '/performance-okrs'], lms: ['Learning', '/lms'],
+};
+const isId = (part: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(part);
+
 /** Strips the long marketing suffix from route titles: "My Work — Personal Workspace" → "My Work". */
 function shortTitle(title: string): string {
   return title.split(/\s+[—–|-]\s+/)[0];
@@ -41,6 +50,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   const { user } = useAuth();
   const statusText = user?.status_text || 'Available';
   const pathParts = currentPath.split('/').filter(Boolean);
+  const pageLabel = useCurrentPageLabel();
   const currentRouteMeta = ALL_ROUTES.find((r) => r.path === currentPath);
 
   return (
@@ -69,17 +79,18 @@ export const TopBar: React.FC<TopBarProps> = ({
             </>
           ) : (
             pathParts.map((part, index) => {
-              const url = `/${pathParts.slice(0, index + 1).join('/')}`;
+              const parent = index === 0 && pathParts.length > 1 ? PARENT[part] : undefined;
+              const url = parent ? parent[1] : `/${pathParts.slice(0, index + 1).join('/')}`;
               const isLast = index === pathParts.length - 1;
-              const label = part.replace(/-/g, ' ');
+              const label = parent ? parent[0] : isId(part) ? pageLabel || 'Details' : part.replace(/-/g, ' ');
               return (
-                <React.Fragment key={url}>
+                <React.Fragment key={index}>
                   <span className="crumb-sep" aria-hidden="true">/</span>
                   {isLast ? (
                     <span
                       key={currentPath}
                       className="breadcrumb-active"
-                      style={{ textTransform: currentRouteMeta ? 'none' : 'capitalize' }}
+                      style={{ textTransform: currentRouteMeta || isId(part) ? 'none' : 'capitalize' }}
                     >
                       {currentRouteMeta ? shortTitle(currentRouteMeta.title) : label}
                     </span>

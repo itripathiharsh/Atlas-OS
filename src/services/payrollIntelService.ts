@@ -6,6 +6,7 @@ import { expenseAnalysisService } from './intel/expenseAnalysisService';
 import { forecastingService } from './intel/forecastingService';
 import { intelReportsService } from './intel/intelReportsService';
 import { payrollAnalysisService } from './intel/payrollAnalysisService';
+import type { IntelSeries } from '../lib/intelSeries';
 import type { AnomalyStatus, PayrollExpenseIntelV2Dashboard } from './intel/types';
 
 export * from './intel/types';
@@ -39,6 +40,14 @@ export const payrollIntelService = {
     });
     if (error) throw error;
     return data as PayrollExpenseIntelV2Dashboard;
+  },
+
+  /** Month-by-month totals behind the charts, up to two years back. The page does the filtering. */
+  async getSeries(): Promise<IntelSeries> {
+    ensureDb();
+    const { data, error } = await supabase.rpc('get_payroll_intel_series');
+    if (error) throw error;
+    return data as IntelSeries;
   },
 
   async getDashboard(months = 6): Promise<PayrollExpenseIntelV2Dashboard> {

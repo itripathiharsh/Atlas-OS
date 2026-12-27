@@ -22,7 +22,7 @@ export const announcementsService = {
       authorId: a.author_id,
       authorName: a.author?.name || 'Company Leadership',
       authorAvatar: a.author?.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-      date: new Date(a.created_at).toLocaleDateString(),
+      date: new Date(a.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
       priority: a.priority || 'normal',
       category: a.category || 'General',
       content: a.content || '',

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { extractMentions, MentionUser } from '../../src/components/MentionInput';
 import { matchesFilterCategory, NotificationFilterCategory } from '../../src/screens/NotificationsScreen';
 import { NotificationItem } from '../../src/services/notificationsService';
+import { dayGroup, plainText, whenText } from '../../src/lib/notificationText';
 
 describe('Notification & Collaboration System', () => {
   describe('1. Overdue Task Notifications (§Feature 1)', () => {
@@ -172,6 +173,33 @@ describe('Notification & Collaboration System', () => {
       const dedupeKey = `project_status:${projId}:${status}:${date}:${memberId}`;
 
       expect(dedupeKey).toBe('project_status:p-789:at_risk:2026-08-26:u-101');
+    });
+  });
+
+  describe('Notification wording', () => {
+    const now = new Date(2026, 11, 24, 18, 30);
+    const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).toISOString();
+
+    it('drops the emoji and writes dates the way people do', () => {
+      expect(plainText('⚠️ Overdue Task: Payslip PDF')).toBe('Overdue: Payslip PDF');
+      expect(plainText('Due date was 2026-12-22. Please update progress or complete.')).toBe('Due date was 22 Dec. Please update progress or complete.');
+      expect(plainText('Sick · 2026-12-22 → 2026-12-23 (2 days)')).toBe('Sick · 22 Dec to 23 Dec (2 days)');
+      expect(plainText('3 people are away')).toBe('3 people are away');
+      expect(plainText(null)).toBe('');
+    });
+
+    it('groups by day, so a late-night one from yesterday is not shown as today', () => {
+      expect(dayGroup(at(24, 0, 5), now)).toBe('Today');
+      expect(dayGroup(at(23, 23, 28), now)).toBe('Yesterday');
+      expect(dayGroup(at(20, 9), now)).toBe('Earlier');
+      expect(whenText(at(24, 18, 10), now)).toBe('20 min ago');
+      expect(whenText(at(20, 9), now)).toBe('20 Dec');
+    });
+
+    it('puts anything without its own filter under Other', () => {
+      const item = (type: string) => ({ id: '1', title: '', type, isRead: false, createdAt: at(24, 9) });
+      expect(matchesFilterCategory(item('system'), 'other')).toBe(true);
+      expect(matchesFilterCategory(item('task_overdue'), 'other')).toBe(false);
     });
   });
 });

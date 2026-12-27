@@ -6,7 +6,7 @@ import {
   ChevronRight,
   ArrowLeft,
   Plus,
-  Inbox,
+  BookOpen,
   Loader2,
   AlertCircle,
   Trash2,
@@ -30,7 +30,9 @@ import {
 } from 'lucide-react';
 import { KnowledgeDoc, Project } from '../data/atlasData';
 import { knowledgeService, KnowledgeDocVersion } from '../services/knowledgeService';
+import { UserAvatar } from '../components/UserAvatar';
 import { MarkdownViewer } from '../components/MarkdownViewer';
+import { usePageLabel } from '../lib/pageLabel';
 import { useAuth } from '../context/AuthContext';
 import { accessControlService } from '../services/accessControlService';
 import { projectsService } from '../services/projectsService';
@@ -40,8 +42,14 @@ interface KnowledgeScreenProps {
   docId?: string;
   subView?: 'hub' | 'doc' | 'edit' | 'history';
   navigate: (path: string) => void;
-  openCreate: () => void;
+  openCreate: (category?: string) => void;
 }
+
+/** First lines of an article without its title and markdown signs. */
+const plainPreview = (md: string): string => {
+  const text = md.replace(/^#\s.*$/m, '').replace(/^#+\s*(.*)$/gm, '$1:').replace(/[*_`>]|^\s*[-+]\s/gm, '').replace(/\s+/g, ' ').trim();
+  return text.length > 140 ? `${text.slice(0, 140)}…` : text;
+};
 
 export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
   docId,
@@ -60,6 +68,7 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
   const [docLoading, setDocLoading] = useState(false);
   const [docError, setDocError] = useState<string | null>(null);
   const [currentDoc, setCurrentDoc] = useState<KnowledgeDoc | null>(null);
+  usePageLabel(currentDoc?.title);
   const [relatedDocs, setRelatedDocs] = useState<KnowledgeDoc[]>([]);
 
   // Edit & Toolbar state
@@ -87,7 +96,7 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
     setError(null);
     try {
       const [docs, pList, catList] = await Promise.all([
-        knowledgeService.searchDocs(searchQuery, selectedCategory !== 'All' ? selectedCategory : undefined),
+        knowledgeService.searchDocs(searchQuery),
         projectsService.getUserProjects(user?.id, user?.role).catch(() => [] as Project[]),
         knowledgeService.getCategories().catch(() => [] as KnowledgeCategoryRow[])
       ]);
@@ -147,8 +156,10 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
     const timer = setTimeout(() => {
       loadDocs();
     }, 150);
-    return () => clearTimeout(timer);
-  }, [user?.id, user?.role, selectedCategory, searchQuery]);
+    // A document added from the form should show here without a reload.
+    window.addEventListener('atlas:refresh-data', loadDocs);
+    return () => { clearTimeout(timer); window.removeEventListener('atlas:refresh-data', loadDocs); };
+  }, [user?.id, user?.role, searchQuery]);
 
   useEffect(() => {
     if (docId) {
@@ -204,7 +215,7 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
 
   const handleRestore = async (version: KnowledgeDocVersion) => {
     if (!currentDoc) return;
-    if (!confirm(`Restore document to version "${version.version}" from ${new Date(version.createdAt).toLocaleString()}?`)) return;
+    if (!confirm(`Restore document to version "${version.version}" from ${new Date(version.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}?`)) return;
     setRestoring(true);
     setRestoreNotice(null);
     try {
@@ -240,118 +251,77 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
   // VIEW 1: KNOWLEDGE HUB OVERVIEW (When no docId)
   // =========================================================================
   if (!docId) {
+    const inCategory = (name: string) => docsList.filter((d) => name === 'All' || d.category === name);
+    const shown = inCategory(selectedCategory);
+    const searching = searchQuery.trim();
+    const add = () => openCreate(selectedCategory === 'All' ? '' : selectedCategory);
     return (
-      <div className="page-container">
-        {/* Hub Search Hero */}
-        <section
-          className="hero-band"
-          style={{
-            borderRadius: 16,
-            padding: '32px 28px',
-            marginBottom: 24,
-            textAlign: 'center',
-            border: '1px solid color-mix(in oklab, var(--accent-gold-bright) 28%, transparent)'
-          }}
-        >
-          <h1 className="hero-title" style={{ marginBottom: 8 }}>Policies &amp; <em>playbooks</em></h1>
-          <p className="hero-subtitle" style={{ fontSize: 14, maxWidth: 640, margin: '0 auto 20px' }}>
-            Leave policy, salary structure, POSH, runbooks — the answers your team keeps asking for.
-          </p>
-
-          <div style={{ maxWidth: 540, margin: '0 auto', position: 'relative' }}>
-            <Search size={18} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--atlas-text-secondary)' }} />
-            <input
-              type="text"
-              aria-label="Search knowledge base"
-              className="atlas-input"
-              placeholder="Search by title, code, keywords, or full text content…"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              style={{
-                padding: '12px 14px 12px 42px',
-                borderRadius: 10,
-                fontSize: 14,
-                boxShadow: 'var(--shadow-lg)'
-              }}
-            />
+      <div>
+        <section className="hero-band knowledge-hero">
+          <div>
+            <h1 className="hero-title">Policies &amp; <em>playbooks</em></h1>
+            <p className="hero-subtitle">Leave, salary, POSH and how-to guides. The answers your team keeps asking for.</p>
+          </div>
+          <div className="knowledge-search">
+            <Search size={17} />
+            <input type="text" aria-label="Search knowledge" className="atlas-input" placeholder="Search by title, code or any word inside" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
           </div>
         </section>
 
-        {/* Categories Filter Bar */}
-        <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--atlas-text-secondary)', textTransform: 'uppercase', marginRight: 4 }}>Categories:</span>
-          {['All', ...categories.map(c => c.name)].map((cat) => (
-            <button
-              key={cat}
-              onClick={() => setSelectedCategory(cat)}
-              className={`btn btn-sm ${selectedCategory.toLowerCase() === cat.toLowerCase() ? 'btn-secondary' : 'btn-outline'}`}
-              style={{ fontSize: 12, textTransform: 'capitalize', padding: '4px 12px' }}
-            >
-              {cat}
-            </button>
-          ))}
+        <div className="page-container">
+        <div className="knowledge-bar">
+          <div className="seg" role="group" aria-label="Show a category">
+            {['All', ...categories.map((c) => c.name)].map((cat) => (
+              <button key={cat} type="button" aria-pressed={selectedCategory === cat} onClick={() => setSelectedCategory(cat)}>
+                {cat} <span className="projects-count tabular-nums">{inCategory(cat).length}</span>
+              </button>
+            ))}
+          </div>
+          {canCreateDoc && <button type="button" className="btn btn-primary btn-sm" onClick={add}><Plus size={14} /> Add document</button>}
         </div>
 
         {error && (
-          <div style={{ padding: '12px 16px', background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', border: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)', borderRadius: 8, color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><AlertCircle size={16} />{error}</span>
-            <button className="btn btn-outline btn-sm" onClick={loadDocs} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'color-mix(in oklab, var(--status-danger) 30%, transparent)' }}>Retry</button>
+          <div role="alert" className="list-row tone-danger" style={{ marginBottom: 14 }}>
+            <span className="tone-icon danger"><AlertCircle size={15} /></span>
+            <span className="list-row-main"><span className="list-row-title">{error}</span></span>
+            <button type="button" className="btn btn-outline btn-sm" onClick={loadDocs}>Try again</button>
           </div>
         )}
 
-        {/* Categories / Documents Grid */}
-        {loading ? (
-          <div style={{ textAlign: 'center', padding: 40 }}>
-            <Loader2 size={24} className="animate-spin" style={{ margin: '0 auto 8px', color: 'var(--atlas-navy)' }} />
-            <p style={{ color: 'var(--atlas-text-secondary)', fontSize: 13 }}>Loading documentation…</p>
-          </div>
-        ) : docsList.length === 0 ? (
-          <div className="atlas-card" style={{ padding: 48, textAlign: 'center', color: 'var(--atlas-text-secondary)' }}>
-            <Inbox size={32} style={{ margin: '0 auto 12px', color: 'var(--atlas-text-muted)' }} />
-            <h3 style={{ fontSize: 16, color: 'var(--atlas-navy)', marginBottom: 4 }}>No Documents Found</h3>
-            <p style={{ fontSize: 13, color: 'var(--atlas-text-muted)', maxWidth: 420, margin: '0 auto 16px' }}>
-              {canCreateDoc
-                ? 'Publish your team’s first SOP or architecture document.'
-                : 'Knowledge documents published across your organization will appear here.'}
-            </p>
-            {canCreateDoc && (
-              <button className="btn btn-primary btn-sm" onClick={openCreate} style={{ gap: 6, margin: '0 auto' }}>
-                <Plus size={14} />
-                <span>Create First Document</span>
-              </button>
-            )}
-          </div>
-        ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 20 }}>
-            {docsList.map((doc) => (
-              <div
-                key={doc.id}
-                onClick={() => navigate(`/document/${doc.id}`)}
-                className="atlas-card"
-                style={{ padding: 20, cursor: 'pointer', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', transition: 'all 0.15s' }}
-              >
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                    <span className="badge badge-navy">{doc.category}</span>
-                    <span className="badge badge-yellow">{doc.version}</span>
-                  </div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-navy)', marginBottom: 4 }}>
-                    {doc.code}
-                  </div>
-                  <h3 style={{ fontSize: 16, marginBottom: 8, fontWeight: 700, color: 'var(--atlas-navy)' }}>{doc.title}</h3>
-                  <p className="font-editorial" style={{ fontSize: 13, color: 'var(--atlas-text-body-muted)', lineHeight: 1.5, marginBottom: 16 }}>
-                    {doc.content ? doc.content.slice(0, 140) + '…' : 'No content available.'}
-                  </p>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11, color: 'var(--atlas-text-secondary)', paddingTop: 10, borderTop: '1px solid var(--atlas-border)' }}>
-                  <span>Author: <strong>{doc.authorName}</strong></span>
-                  <span>Updated {doc.lastUpdated}</span>
-                </div>
+        {loading && docsList.length === 0 ? (
+          <div className="knowledge-grid" aria-busy="true">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 210, borderRadius: 'var(--radius-xl)' }} />)}</div>
+        ) : shown.length === 0 ? (
+          !error && !loading && (
+            <div className="pj-empty">
+              <span className="tone-icon kesar">{searching ? <Search size={18} /> : <BookOpen size={18} />}</span>
+              <div>
+                <strong>{searching ? `Nothing found for "${searching}"${selectedCategory === 'All' ? '' : ` in ${selectedCategory}`}` : selectedCategory === 'All' ? 'No documents yet' : `Nothing in ${selectedCategory} yet`}</strong>
+                <p>{searching ? 'Try another word, or look in all categories.' : canCreateDoc ? 'Add the first one and everyone on your team can read it.' : 'Documents will show here once someone adds them.'}</p>
               </div>
+              {searching && <button type="button" className="btn btn-outline btn-sm" onClick={() => { setSearchQuery(''); setSelectedCategory('All'); }}>Clear search</button>}
+            </div>
+          )
+        ) : (
+          <div className="knowledge-grid">
+            {shown.map((doc) => (
+              <button key={doc.id} type="button" className="feature-card knowledge-card" onClick={() => navigate(`/document/${doc.id}`)}>
+                <span className="project-card-row">
+                  <span className="badge badge-outline">{doc.category}</span>
+                  <span className="project-when">{doc.code}</span>
+                </span>
+                <span className="project-card-text">
+                  <span className="project-card-name">{doc.title}</span>
+                  <span className="project-card-about">{doc.content ? plainPreview(doc.content) : 'Nothing written yet.'}</span>
+                </span>
+                <span className="project-card-row knowledge-foot">
+                  <span className="project-card-owner"><UserAvatar name={doc.authorName} size={24} /> {doc.authorName}</span>
+                  <span>Version {doc.version.replace(/^v/i, '')}, {doc.lastUpdated}</span>
+                </span>
+              </button>
             ))}
           </div>
         )}
+        </div>
       </div>
     );
   }
@@ -373,7 +343,7 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
       <div className="page-container">
         <button className="btn btn-ghost btn-sm" onClick={() => navigate('/knowledge')} style={{ marginBottom: 16, gap: 6 }}>
           <ArrowLeft size={14} />
-          <span>Knowledge Hub</span>
+          <span>Knowledge</span>
         </button>
         <div className="atlas-card" style={{ padding: 40, textAlign: 'center', border: docError ? '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)' : undefined, background: docError ? 'color-mix(in oklab, var(--status-danger) 4%, transparent)' : undefined }}>
           <AlertCircle size={32} style={{ margin: '0 auto 12px', color: docError ? 'var(--atlas-danger-strong)' : 'var(--atlas-text-muted)' }} />
@@ -393,7 +363,7 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
         style={{ marginBottom: 16, gap: 6 }}
       >
         <ArrowLeft size={14} />
-        <span>Knowledge Hub</span>
+        <span>Knowledge</span>
       </button>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2.2fr) minmax(260px, 0.8fr)', gap: 28, alignItems: 'flex-start' }}>
@@ -766,7 +736,7 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
                           </div>
                           <div style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)', display: 'flex', alignItems: 'center', gap: 4 }}>
                             <Clock size={11} />
-                            <span>{new Date(ver.createdAt).toLocaleDateString()} {new Date(ver.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                            <span>{new Date(ver.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} {new Date(ver.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</span>
                           </div>
                           <div style={{ fontSize: 11, color: 'var(--atlas-text-muted)', marginTop: 2 }}>
                             By {ver.authorName || 'Teammate'}
@@ -786,7 +756,7 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
                       <div>
                         <span className="badge badge-yellow" style={{ marginRight: 8 }}>{selectedVersion.version}</span>
                         <span style={{ fontSize: 12, color: 'var(--atlas-text-secondary)' }}>
-                          Saved on {new Date(selectedVersion.createdAt).toLocaleString()} by {selectedVersion.authorName}
+                          Saved on {new Date(selectedVersion.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })} by {selectedVersion.authorName}
                         </span>
                       </div>
                       {canEdit && (

@@ -1,4 +1,5 @@
 import type { PayrollExpenseIntelV2Dashboard, PayrollPeriodComparison } from './types';
+import { getLocalDateString } from '../../lib/dateUtils';
 
 function csvCell(v: unknown): string {
   const s = String(v ?? '');
@@ -19,7 +20,7 @@ function downloadCsv(filename: string, headers: string[], rows: unknown[][]) {
   URL.revokeObjectURL(url);
 }
 
-const stamp = () => new Date().toISOString().slice(0, 10);
+const stamp = () => getLocalDateString();
 
 export const intelReportsService = {
   exportValidationSummary(dash: PayrollExpenseIntelV2Dashboard) {

@@ -14,18 +14,17 @@ import {
   CheckSquare,
   ShieldAlert,
   History,
-  Activity
+  BarChart3
 } from 'lucide-react';
-import { Project, Decision, KnowledgeDoc, Task, ProjectDoubt } from '../data/atlasData';
+import { Project, Decision, Task, ProjectDoubt } from '../data/atlasData';
 import { projectsService } from '../services/projectsService';
 import { meetingsService } from '../services/meetingsService';
-import { knowledgeService } from '../services/knowledgeService';
 import { tasksService, TaskRealtimeEvent } from '../services/tasksService';
 import { doubtsService } from '../services/doubtsService';
 import { useAuth } from '../context/AuthContext';
 import { accessControlService } from '../services/accessControlService';
 import { ProjectMilestonesTab } from './projects/ProjectMilestonesTab';
-import { ProjectTasksTab } from './projects/ProjectTasksTab';
+import { ProjectTasksTab, TaskFilter, TaskView } from './projects/ProjectTasksTab';
 import { ProjectDecisionsTab } from './projects/ProjectDecisionsTab';
 import { ProjectDoubtsTab } from './projects/ProjectDoubtsTab';
 import { ProjectMembersTab } from './projects/ProjectMembersTab';
@@ -34,8 +33,12 @@ import { ProjectWorkloadTab } from './projects/ProjectWorkloadTab';
 import { ProjectBlockersTab } from './projects/ProjectBlockersTab';
 import { healthForProjectTasks, ProjectHealthResult, taskBasedProgress } from '../lib/projectHealth';
 import { getLocalDateString, isTaskOverdue } from '../lib/dateUtils';
+import { isTaskBlocked } from '../lib/taskLabels';
+import { usePageLabel } from '../lib/pageLabel';
 import { UserAvatar } from '../components/UserAvatar';
 import { CountUp, ProgressRing } from '../components/motion';
+
+const PROJECT_TABS = ['milestones', 'tasks', 'blockers', 'workload', 'decisions', 'doubts', 'members', 'activity'] as const;
 
 interface ProjectsScreenProps {
   projectId?: string;
@@ -47,6 +50,7 @@ interface ProjectsScreenProps {
 
 export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
   projectId,
+  subTab,
   navigate,
   openCreate
 }) => {
@@ -54,12 +58,18 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [projectsList, setProjectsList] = useState<Project[]>([]);
   const [decisions, setDecisions] = useState<Decision[]>([]);
-  const [docs, setDocs] = useState<KnowledgeDoc[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [doubts, setDoubts] = useState<ProjectDoubt[]>([]);
-  const [activeSubTab, setActiveSubTab] = useState<
-    'milestones' | 'tasks' | 'blockers' | 'workload' | 'decisions' | 'doubts' | 'members' | 'activity'
-  >('milestones');
+  const [activeSubTab, setActiveSubTab] = useState<typeof PROJECT_TABS[number]>('tasks');
+  // A link can open one tab, for example /project/<id>/members.
+  useEffect(() => {
+    const tab = PROJECT_TABS.find((t) => t === subTab);
+    if (tab) setActiveSubTab(tab);
+  }, [projectId, subTab]);
+  const [taskFilter, setTaskFilter] = useState<TaskFilter>('open');
+  const [taskView, setTaskView] = useState<TaskView>(() => { try { return localStorage.getItem('atlas-project-tasks') === 'list' ? 'list' : 'board'; } catch { return 'board'; } });
+  const chooseTaskView = (view: TaskView) => { setTaskView(view); try { localStorage.setItem('atlas-project-tasks', view); } catch { /* the choice lasts until the page closes */ } };
+  const [waitingTasks, setWaitingTasks] = useState<ReadonlySet<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [members, setMembers] = useState<{ id: string; name: string; avatar: string; role: string }[]>([]);
@@ -73,15 +83,15 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const [pList, dList, docList, tList] = await Promise.all([
+      const [pList, dList, tList, waitingIds] = await Promise.all([
         projectsService.getActiveProjects(),
         meetingsService.getDecisions(),
-        knowledgeService.getDocs(),
-        tasksService.getTasks()
+        tasksService.getTasks(),
+        tasksService.getWaitingTaskIds()
       ]);
       setProjectsList(pList || []);
       setDecisions(dList || []);
-      setDocs(docList || []);
+      setWaitingTasks(waitingIds);
       setTasks(tList || []);
     } catch (err: any) {
       setError(err?.message || 'Failed to load projects');
@@ -134,15 +144,19 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
   const currentProject = projectId
     ? projectsList.find((p) => p.id === projectId) || null
     : null;
+  usePageLabel(currentProject?.name);
 
   // Categories come from the data itself, so the filter never offers an option that matches nothing.
   const categories = ['all', ...Array.from(new Set(projectsList.map((p) => p.category).filter(Boolean))).sort()];
   const filteredProjects = projectsList.filter((p) => activeCategory === 'all' || p.category === activeCategory);
+  const categoryName = (c?: string) => (c ? c.charAt(0).toUpperCase() + c.slice(1).replace(/_/g, ' ') : 'General');
+  const daysLeftText = (days: number) => (days < 0 ? `${-days} day${days === -1 ? '' : 's'} late` : days === 0 ? 'today' : days === 1 ? 'tomorrow' : `${days} days left`);
 
   // Helper to compute health for any project
   const getHealthForProject = (proj: Project): ProjectHealthResult =>
     healthForProjectTasks(proj, tasks, {
       todayStr,
+      waiting: waitingTasks,
       openDoubtsCount: doubts.filter((d) => d.projectId === proj.id && d.status === 'open').length,
     });
 
@@ -184,13 +198,19 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
     const needsAttention = healthList.filter((h) => h.status === 'needs_attention').length;
     const openTasks = tasks.filter((t) => t.projectId && t.status !== 'completed').length;
     const overdueAll = tasks.filter((t) => t.projectId && isTaskOverdue(t.dueDate, t.status, todayStr)).length;
+    // Most urgent first: at risk, then needs attention, then on track; the nearer deadline wins a tie.
+    const urgency = { at_risk: 0, needs_attention: 1, healthy: 2 };
+    const sortedProjects = filteredProjects
+      .map((p) => ({ p, h: getHealthForProject(p) }))
+      .sort((a, b) => urgency[a.h.status] - urgency[b.h.status] || (a.h.metrics.daysRemaining ?? Infinity) - (b.h.metrics.daysRemaining ?? Infinity) || a.p.name.localeCompare(b.p.name))
+      .map((x) => x.p);
     const avgProgress = healthList.length ? Math.round(healthList.reduce((s, h) => s + h.metrics.progress, 0) / healthList.length) : 0;
 
     return (
       <div>
         <section className="hero-band">
-          <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 28 }}>
-            <div style={{ flex: '1 1 360px' }}>
+          <div className="projects-hero">
+            <div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <span className="badge badge-yellow">Projects</span>
                 <span className="badge">{projectsList.length} active</span>
@@ -198,30 +218,33 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
               <h1 className="hero-title">Projects in <em>motion</em></h1>
               <p className="hero-subtitle">
                 {atRisk + needsAttention > 0
-                  ? `${atRisk + needsAttention} project${atRisk + needsAttention === 1 ? ' needs' : 's need'} attention. Health is worked out from tasks, blockers, doubts and deadlines.`
-                  : 'Every project is on track. Health is worked out from tasks, blockers, doubts and deadlines.'}
+                  ? `${atRisk + needsAttention} project${atRisk + needsAttention === 1 ? ' needs' : 's need'} attention. The most urgent ones come first.`
+                  : 'Every project is on track.'}
               </p>
               {canCreateProject && (
-                <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
-                  <button type="button" className="btn btn-primary" onClick={openCreate}><Plus size={15} /> New project</button>
-                </div>
+                <button type="button" className="btn btn-primary" style={{ marginTop: 16 }} onClick={openCreate}><Plus size={15} /> New project</button>
               )}
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
-              <ProgressRing value={avgProgress} size={128} stroke={9} track="rgba(255,255,255,0.1)">
-                <span className="tabular-nums" style={{ display: 'block', fontSize: '1.8rem', fontWeight: 600, letterSpacing: '-0.04em' }}><CountUp value={avgProgress} />%</span>
-                <span style={{ display: 'block', fontSize: '0.7rem', color: 'rgba(255,255,255,0.55)' }}>avg. progress</span>
+            <div className="projects-hero-numbers">
+              <ProgressRing value={avgProgress} size={112} stroke={8} track="rgba(255,255,255,0.1)">
+                <span className="tabular-nums" style={{ display: 'block', fontSize: '1.55rem', fontWeight: 600, letterSpacing: '-0.04em' }}><CountUp value={avgProgress} />%</span>
+                <span style={{ display: 'block', fontSize: '0.68rem', color: 'rgba(255,255,255,0.62)' }}>avg. progress</span>
               </ProgressRing>
-              <div className="hero-stats">
+              <div className="projects-hero-stats">
                 <div className={`hero-stat ${atRisk ? 'alert' : ''}`}>
-                  <div className="hero-stat-label"><AlertTriangle size={12} /> At risk</div>
-                  <div className="hero-stat-value"><CountUp value={atRisk} /></div>
-                  <div className="hero-stat-meta">{needsAttention} need attention</div>
+                  <div className="hero-stat-label"><ShieldAlert size={12} /> Need attention</div>
+                  <div className="hero-stat-value"><CountUp value={atRisk + needsAttention} /></div>
+                  <div className="hero-stat-meta">{atRisk} at risk</div>
                 </div>
-                <div className={`hero-stat ${overdueAll ? 'alert' : ''}`}>
+                <div className="hero-stat">
                   <div className="hero-stat-label"><CheckSquare size={12} /> Open tasks</div>
                   <div className="hero-stat-value"><CountUp value={openTasks} /></div>
-                  <div className="hero-stat-meta">{overdueAll} overdue</div>
+                  <div className="hero-stat-meta">in all projects</div>
+                </div>
+                <div className={`hero-stat ${overdueAll ? 'alert' : ''}`}>
+                  <div className="hero-stat-label"><AlertTriangle size={12} /> Overdue</div>
+                  <div className="hero-stat-value"><CountUp value={overdueAll} /></div>
+                  <div className="hero-stat-meta">past the due date</div>
                 </div>
               </div>
             </div>
@@ -229,15 +252,15 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
         </section>
 
         <div className="page-container">
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 14 }}>
+          <div className="projects-toolbar">
             <div className="seg" role="group" aria-label="Filter projects by category">
               {categories.map((cat) => (
-                <button key={cat} type="button" aria-pressed={activeCategory === cat} onClick={() => setActiveCategory(cat)} style={{ textTransform: 'capitalize' }}>
-                  {cat === 'all' ? 'All' : cat}
+                <button key={cat} type="button" aria-pressed={activeCategory === cat} onClick={() => setActiveCategory(cat)}>
+                  {cat === 'all' ? 'All' : categoryName(cat)}
+                  <span className="projects-count tabular-nums">{cat === 'all' ? projectsList.length : projectsList.filter((p) => p.category === cat).length}</span>
                 </button>
               ))}
             </div>
-            <span style={{ marginLeft: 'auto', fontSize: '0.78rem', color: 'var(--text-muted)' }}>{filteredProjects.length} project{filteredProjects.length === 1 ? '' : 's'}</span>
           </div>
 
           {error && (
@@ -249,7 +272,7 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
           )}
 
           {loading ? (
-            <div className="panel-grid-3">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 230, borderRadius: 'var(--radius-xl)' }} />)}</div>
+            <div className="projects-grid">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 290, borderRadius: 'var(--radius-xl)' }} />)}</div>
           ) : filteredProjects.length === 0 ? (
             <div className="empty-state">
               <Inbox size={28} />
@@ -260,49 +283,46 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
               {canCreateProject && <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}><Plus size={14} /> New project</button>}
             </div>
           ) : (
-            <div className="panel-grid-3">
-              {filteredProjects.map((p) => {
+            <div className="projects-grid">
+              {sortedProjects.map((p) => {
                 const health = getHealthForProject(p);
                 const tone = healthTone(health);
-                const pTasks = tasks.filter((t) => t.projectId === p.id);
-                const done = pTasks.filter((t) => t.status === 'completed').length;
-                const overdueCount = pTasks.filter((t) => isTaskOverdue(t.dueDate, t.status, todayStr)).length;
+                const { totalTasks, completedTasks, progress, overdueTasksCount, blockersCount, daysRemaining } = health.metrics;
+                const facts = [
+                  { label: 'Open', value: totalTasks - completedTasks, tone: '' },
+                  { label: 'Overdue', value: overdueTasksCount, tone: overdueTasksCount ? 'danger' : '' },
+                  { label: 'Blocked', value: blockersCount, tone: blockersCount ? 'warn' : '' },
+                ];
                 return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className={`feature-card tone-${tone}`}
-                    onClick={() => navigate(`/project/${p.id}`)}
-                    style={{ textAlign: 'left', font: 'inherit', color: 'inherit', cursor: 'pointer', minHeight: 230 }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
-                      <span className="badge badge-outline">{p.category}</span>
+                  <button key={p.id} type="button" className={`feature-card project-card tone-${tone}`} onClick={() => navigate(`/project/${p.id}`)}>
+                    <span className="project-card-row">
+                      <span className="badge badge-outline">{categoryName(p.category)}</span>
                       <span className={`health-pill ${tone}`}>{health.label}</span>
-                    </div>
-                    <div>
-                      <div style={{ fontSize: '1.05rem', fontWeight: 600, letterSpacing: '-0.015em' }}>{p.name}</div>
-                      <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.5, marginTop: 4, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                        {p.description}
-                      </p>
-                    </div>
-                    <div style={{ marginTop: 'auto' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.74rem', color: 'var(--text-muted)', marginBottom: 6 }}>
-                        <span className="tabular-nums">{done}/{pTasks.length} tasks done</span>
-                        <span className="tabular-nums" style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{health.metrics.progress}%</span>
-                      </div>
-                      <div className={`meter ${tone === 'ok' ? '' : tone}`}><span style={{ width: `${health.metrics.progress}%` }} /></div>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 10, borderTop: '1px solid var(--border-subtle)', fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                        <UserAvatar name={p.ownerName} size={22} />
-                        <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.ownerName}</span>
+                    </span>
+                    <span className="project-card-text">
+                      <span className="project-card-name">{p.name}</span>
+                      <span className="project-card-about">{p.description}</span>
+                    </span>
+                    <span>
+                      <span className="project-card-row project-card-progress">
+                        <span className="tabular-nums">{totalTasks ? `${completedTasks} of ${totalTasks} tasks done` : 'No tasks yet'}</span>
+                        <strong className="tabular-nums">{progress}%</strong>
                       </span>
-                      {overdueCount > 0 ? (
-                        <span style={{ color: 'var(--atlas-danger-strong)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}><AlertTriangle size={12} /> {overdueCount} overdue</span>
-                      ) : (
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Clock size={12} /> {fmtDeadline(p.deadline)}</span>
-                      )}
-                    </div>
+                      <span className={`meter ${tone === 'ok' ? '' : tone}`} style={{ display: 'block' }}><span style={{ width: `${progress}%` }} /></span>
+                    </span>
+                    <span className="project-card-facts">
+                      {facts.map((f) => (
+                        <span key={f.label} className={f.tone}><strong className="tabular-nums">{f.value}</strong>{f.label}</span>
+                      ))}
+                    </span>
+                    <span className="project-card-row project-card-foot">
+                      <span className="project-card-owner"><UserAvatar name={p.ownerName} size={24} /><span>{p.ownerName}</span></span>
+                      <span className="project-card-due">
+                        <Clock size={12} />
+                        <span>{fmtDeadline(p.deadline)}</span>
+                        {daysRemaining !== null && <span className={daysRemaining < 0 ? 'late' : ''}>· {daysLeftText(daysRemaining)}</span>}
+                      </span>
+                    </span>
                   </button>
                 );
               })}
@@ -327,51 +347,58 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
   const detailTone = healthTone(healthResult);
   const openDoubts = doubts.filter((d) => d.status === 'open').length;
 
-  const SUB_TABS: { id: typeof activeSubTab; label: string; icon: React.ComponentType<{ size?: number }>; count?: number }[] = [
-    { id: 'milestones', label: 'Milestones', icon: Target },
+  const blockedCount = projectTasks.filter((t) => isTaskBlocked(t, waitingTasks)).length;
+  const daysLeft = healthResult.metrics.daysRemaining;
+  const SUB_TABS: { id: typeof activeSubTab; label: string; icon: React.ComponentType<{ size?: number }>; count?: number; show?: boolean }[] = [
     { id: 'tasks', label: 'Tasks', icon: CheckSquare, count: projectTasks.length },
-    { id: 'blockers', label: 'Blockers', icon: ShieldAlert },
-    { id: 'workload', label: 'Workload', icon: Users },
+    { id: 'milestones', label: 'Milestones', icon: Target, count: currentProject.milestones.length },
+    { id: 'blockers', label: 'Blocked', icon: ShieldAlert, count: blockedCount },
+    { id: 'doubts', label: 'Questions', icon: MessageCircleQuestion, count: openDoubts },
     { id: 'decisions', label: 'Decisions', icon: Gavel, count: projectDecisions.length },
-    { id: 'doubts', label: 'Doubts', icon: MessageCircleQuestion, count: openDoubts },
     { id: 'members', label: 'Members', icon: Users, count: members.length },
-    { id: 'activity', label: 'Activity', icon: History },
+    // An outside guest does not need to see how loaded your staff are.
+    { id: 'workload', label: 'Workload', icon: BarChart3, show: user?.role !== 'guest' },
+    // The change history is readable by the CEO and admins only.
+    { id: 'activity', label: 'Activity', icon: History, show: ['super_admin', 'admin', 'ceo'].includes(user?.role || '') },
   ];
 
   return (
     <div>
       <section className="hero-band">
-        <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 28 }}>
-          <div style={{ flex: '1 1 420px', minWidth: 0 }}>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate('/projects')} style={{ marginLeft: -8, marginBottom: 8, color: 'rgba(255,255,255,0.7)' }}>
-              <ArrowLeft size={14} /> All projects
-            </button>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <span className="badge badge-yellow">{currentProject.category}</span>
-              <span className={`health-pill ${detailTone}`} style={{ background: 'rgba(255,255,255,0.08)' }}>{healthResult.label} · {healthResult.score}/100</span>
+        <button type="button" className="project-back" onClick={() => navigate('/projects')}><ArrowLeft size={14} /> All projects</button>
+        <div className="projects-hero">
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <span className="badge badge-yellow">{categoryName(currentProject.category)}</span>
+              <span className={`health-pill ${detailTone}`} style={{ background: 'rgba(255,255,255,0.08)' }}>{healthResult.label}</span>
             </div>
             <h1 className="hero-title">{currentProject.name}</h1>
-            <p className="hero-subtitle">{currentProject.description}</p>
-            <div style={{ display: 'flex', gap: 18, marginTop: 14, flexWrap: 'wrap', fontSize: '0.82rem', color: 'rgba(255,255,255,0.7)' }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><UserAvatar name={currentProject.ownerName} size={22} /> {currentProject.ownerName}</span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Clock size={13} /> Due {fmtDeadline(currentProject.deadline)}</span>
+            {currentProject.description && <p className="hero-subtitle">{currentProject.description}</p>}
+            <div className="project-hero-meta">
+              <span><UserAvatar name={currentProject.ownerName} size={22} /> {currentProject.ownerName}</span>
+              <span><Clock size={13} /> {fmtDeadline(currentProject.deadline)}{daysLeft !== null && ` · ${daysLeftText(daysLeft)}`}</span>
             </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
-            <ProgressRing value={dynamicProgress} size={132} stroke={10} track="rgba(255,255,255,0.1)">
-              <span className="tabular-nums" style={{ display: 'block', fontSize: '1.8rem', fontWeight: 600, letterSpacing: '-0.04em' }}><CountUp value={dynamicProgress} />%</span>
-              <span style={{ display: 'block', fontSize: '0.7rem', color: 'rgba(255,255,255,0.55)' }}>{completedTasks.length}/{projectTasks.length} tasks</span>
+          <div className="projects-hero-numbers">
+            <ProgressRing value={dynamicProgress} size={112} stroke={8} track="rgba(255,255,255,0.1)">
+              <span className="tabular-nums" style={{ display: 'block', fontSize: '1.55rem', fontWeight: 600, letterSpacing: '-0.04em' }}><CountUp value={dynamicProgress} />%</span>
+              <span style={{ display: 'block', fontSize: '0.68rem', color: 'rgba(255,255,255,0.62)' }}>{completedTasks.length} of {projectTasks.length} done</span>
             </ProgressRing>
-            <div className="hero-stats">
+            <div className="projects-hero-stats">
               <div className={`hero-stat ${projectOverdueTasks.length ? 'alert' : ''}`}>
                 <div className="hero-stat-label"><AlertTriangle size={12} /> Overdue</div>
                 <div className="hero-stat-value"><CountUp value={projectOverdueTasks.length} /></div>
-                <div className="hero-stat-meta">tasks past due</div>
+                <div className="hero-stat-meta">past the due date</div>
+              </div>
+              <div className={`hero-stat ${blockedCount ? 'alert' : ''}`}>
+                <div className="hero-stat-label"><ShieldAlert size={12} /> Blocked</div>
+                <div className="hero-stat-value"><CountUp value={blockedCount} /></div>
+                <div className="hero-stat-meta">cannot move yet</div>
               </div>
               <div className="hero-stat">
-                <div className="hero-stat-label"><MessageCircleQuestion size={12} /> Open doubts</div>
+                <div className="hero-stat-label"><MessageCircleQuestion size={12} /> Questions</div>
                 <div className="hero-stat-value"><CountUp value={openDoubts} /></div>
-                <div className="hero-stat-meta">{projectDecisions.length} decisions logged</div>
+                <div className="hero-stat-meta">waiting for an answer</div>
               </div>
             </div>
           </div>
@@ -379,124 +406,87 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
       </section>
 
       <div className="page-container">
-      {healthResult.reasons.length > 0 && (
-        <div className={`list-row ${detailTone === 'danger' ? 'tone-danger' : detailTone === 'warn' ? 'tone-warn' : ''}`} style={{ marginBottom: 14, alignItems: 'flex-start' }}>
-          <span className={`tone-icon ${detailTone === 'danger' ? 'danger' : detailTone === 'warn' ? 'warn' : 'teal'}`}><Activity size={15} /></span>
-          <span className="list-row-main">
-            <span className="list-row-title" style={{ display: 'block' }}>Why it’s {healthResult.label.toLowerCase()}</span>
-            <span style={{ display: 'block', fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: 2, lineHeight: 1.55 }}>{healthResult.reasons.join(' · ')}</span>
-          </span>
-          {projectOverdueTasks.length > 0 && (
-            <button type="button" className="btn btn-outline btn-sm" onClick={() => setActiveSubTab('tasks')}>See overdue <ChevronRight size={13} /></button>
-          )}
+        {healthResult.status !== 'healthy' && (
+          <div className={`list-row ${detailTone === 'danger' ? 'tone-danger' : 'tone-warn'}`} style={{ marginBottom: 16, flexWrap: 'wrap' }}>
+            <span className={`tone-icon ${detailTone}`}><AlertTriangle size={15} /></span>
+            <span className="list-row-main" style={{ minWidth: 200 }}>
+              <span className="list-row-title" style={{ display: 'block' }}>{healthResult.status === 'at_risk' ? 'Why this project is at risk' : 'Why this project needs attention'}</span>
+              <span className="project-note" style={{ display: 'block' }}>{healthResult.reasons.join(' ')}</span>
+            </span>
+            {projectOverdueTasks.length > 0 && (
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => { setTaskFilter('overdue'); setTaskView('list'); setActiveSubTab('tasks'); }}>See overdue <ChevronRight size={13} /></button>
+            )}
+          </div>
+        )}
+
+        <div className="seg project-tabs" role="tablist" aria-label="Project sections">
+          {SUB_TABS.filter((t) => t.show !== false).map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button key={tab.id} type="button" role="tab" aria-selected={activeSubTab === tab.id} onClick={() => setActiveSubTab(tab.id)}>
+                <Icon size={14} />
+                {tab.label}
+                {Boolean(tab.count) && <span className="projects-count tabular-nums">{tab.count}</span>}
+              </button>
+            );
+          })}
         </div>
-      )}
 
-      <div className="seg" role="tablist" aria-label="Project sections" style={{ marginBottom: '1.1rem', flexWrap: 'wrap' }}>
-        {SUB_TABS.map((tab) => {
-          const Icon = tab.icon;
-          return (
-            <button key={tab.id} type="button" role="tab" aria-selected={activeSubTab === tab.id} onClick={() => setActiveSubTab(tab.id)}>
-              <Icon size={14} />
-              {tab.label}
-              {tab.count !== undefined && tab.count > 0 && (
-                <span className="tabular-nums" style={{ fontSize: '0.68rem', padding: '0 6px', borderRadius: 99, background: 'var(--surface-sunken)', color: 'var(--text-muted)' }}>{tab.count}</span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* ==================== 1. MILESTONES TAB (§Feature 2) ==================== */}
-      {activeSubTab === 'milestones' && (
-        <ProjectMilestonesTab
-          projectId={currentProject.id}
-          projectTasks={projectTasks}
-          completedTasks={completedTasks}
-          dynamicProgress={dynamicProgress}
-          deadline={currentProject.deadline}
-          isLeadOrAdmin={isLeadOrAdmin}
-        />
-      )}
-
-      {/* ==================== 2. TASKS TAB ==================== */}
-      {activeSubTab === 'tasks' && (
-        <ProjectTasksTab
-          projectId={currentProject.id}
-          projectTasks={projectTasks}
-          isLeadOrAdmin={isLeadOrAdmin}
-          navigate={navigate}
-          onRefresh={() => {
-            tasksService.getTasks().then(setTasks);
-            projectsService.recalculateProgress(currentProject.id);
-          }}
-        />
-      )}
-
-      {/* ==================== 3. BLOCKERS TAB (§Feature 4) ==================== */}
-      {activeSubTab === 'blockers' && (
-        <ProjectBlockersTab
-          projectTasks={projectTasks}
-          navigate={navigate}
-        />
-      )}
-
-      {/* ==================== 4. WORKLOAD TAB (§Feature 5) ==================== */}
-      {activeSubTab === 'workload' && (
-        <ProjectWorkloadTab
-          projectTasks={projectTasks}
-          members={members}
-          navigate={navigate}
-        />
-      )}
-
-      {/* ==================== 5. DECISIONS TAB ==================== */}
-      {activeSubTab === 'decisions' && (
-        <ProjectDecisionsTab
-          projectId={currentProject.id}
-          projectDecisions={projectDecisions}
-          isProjectOwner={isProjectOwner}
-          isLeadOrAdmin={isLeadOrAdmin}
-          onRefresh={() => meetingsService.getDecisions().then(setDecisions)}
-        />
-      )}
-
-      {/* ==================== 6. DOUBTS TAB ==================== */}
-      {activeSubTab === 'doubts' && (
-        <ProjectDoubtsTab
-          projectId={currentProject.id}
-          projectTasks={projectTasks}
-          doubts={doubts}
-          isLeadOrAdmin={isLeadOrAdmin}
-          onRefresh={() => doubtsService.getProjectDoubts(currentProject.id).then(setDoubts)}
-        />
-      )}
-
-      {/* ==================== 7. MEMBERS TAB ==================== */}
-      {activeSubTab === 'members' && (
-        <ProjectMembersTab
-          projectId={currentProject.id}
-          members={members}
-          error={membersError}
-          isLeadOrAdmin={isLeadOrAdmin}
-          onRefresh={async () => {
-            try {
-              const m = await projectsService.getProjectMembers(currentProject.id);
-              setMembers(m);
-              setMembersError(null);
-            } catch (e: any) {
-              setMembersError(e?.message || 'Failed to load members');
-            }
-          }}
-        />
-      )}
-
-      {/* ==================== 8. ACTIVITY TAB (§Feature 3) ==================== */}
-      {activeSubTab === 'activity' && (
-        <ProjectActivityTab
-          projectId={currentProject.id}
-        />
-      )}
+        {activeSubTab === 'tasks' && (
+          <ProjectTasksTab
+            projectId={currentProject.id}
+            projectTasks={projectTasks}
+            waiting={waitingTasks}
+            filter={taskFilter}
+            setFilter={setTaskFilter}
+            view={taskView}
+            setView={chooseTaskView}
+            me={user ? { id: user.id, role: user.role || '', onProject: isProjectOwner || members.some((m) => m.id === user.id) } : null}
+            isLeadOrAdmin={isLeadOrAdmin}
+            navigate={navigate}
+            onRefresh={async () => { projectsService.recalculateProgress(currentProject.id).catch(() => {}); await tasksService.getTasks().then(setTasks).catch(() => {}); }}
+          />
+        )}
+        {activeSubTab === 'milestones' && <ProjectMilestonesTab projectId={currentProject.id} deadline={currentProject.deadline} isLeadOrAdmin={isLeadOrAdmin} />}
+        {activeSubTab === 'blockers' && <ProjectBlockersTab projectTasks={projectTasks} waiting={waitingTasks} navigate={navigate} />}
+        {activeSubTab === 'doubts' && (
+          <ProjectDoubtsTab
+            projectId={currentProject.id}
+            projectTasks={projectTasks}
+            doubts={doubts}
+            isLeadOrAdmin={isLeadOrAdmin}
+            onRefresh={() => doubtsService.getProjectDoubts(currentProject.id).then(setDoubts).catch(() => {})}
+          />
+        )}
+        {activeSubTab === 'decisions' && (
+          <ProjectDecisionsTab
+            projectId={currentProject.id}
+            projectDecisions={projectDecisions}
+            canWrite={isProjectOwner || isLeadOrAdmin}
+            onRefresh={() => meetingsService.getDecisions().then(setDecisions).catch(() => {})}
+          />
+        )}
+        {activeSubTab === 'members' && (
+          <ProjectMembersTab
+            projectId={currentProject.id}
+            ownerId={currentProject.ownerId}
+            members={members}
+            // Same rule as Workload: an outside guest does not see how busy your staff are.
+            projectTasks={user?.role === 'guest' ? null : projectTasks}
+            error={membersError}
+            isLeadOrAdmin={isLeadOrAdmin}
+            onRefresh={async () => {
+              try {
+                setMembers(await projectsService.getProjectMembers(currentProject.id));
+                setMembersError(null);
+              } catch (e: any) {
+                setMembersError(e?.message || 'Members could not be loaded.');
+              }
+            }}
+          />
+        )}
+        {activeSubTab === 'workload' && <ProjectWorkloadTab projectTasks={projectTasks} members={members} navigate={navigate} />}
+        {activeSubTab === 'activity' && <ProjectActivityTab projectId={currentProject.id} />}
       </div>
     </div>
   );

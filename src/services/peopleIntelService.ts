@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { getLocalDateString } from '../lib/dateUtils';
 
 export interface PeopleIntelligenceDashboard {
   overview: {
@@ -102,7 +103,7 @@ export const peopleIntelService = {
   async saveSnapshot(dash: PeopleIntelligenceDashboard): Promise<void> {
     ensureDb();
     const { error } = await supabase.from('people_intel_snapshots').upsert({
-      snapshot_date: new Date().toISOString().slice(0, 10),
+      snapshot_date: getLocalDateString(),
       headcount: dash.overview.active_employees,
       attrition_rate_pct: dash.overview.attrition_rate_pct,
       absenteeism_rate_pct: dash.overview.absenteeism_rate_pct,

@@ -26,8 +26,9 @@ describe('Phase 2 — Employee, Attendance, Shifts, OT & Leave', () => {
     expect(sql).toContain('get_team_leave_calendar');
   });
 
-  it('AttendanceScreen supports Field mode & AttendanceOpsPanel; LeaveScreen wires LeaveOpsPanel; /my-team routed', () => {
-    expect(read('src/screens/AttendanceScreen.tsx')).toContain('AttendanceOpsPanel');
+  it('AttendanceScreen has Field mode, corrections and overtime; LeaveScreen wires LeaveOpsPanel; /my-team routed', () => {
+    expect(read('src/screens/AttendanceScreen.tsx')).toContain('submitRegularisation');
+    expect(read('src/screens/AttendanceScreen.tsx')).toContain('submitOvertime');
     expect(read('src/screens/AttendanceScreen.tsx')).toContain("'field'");
     expect(read('src/screens/LeaveScreen.tsx')).toContain('LeaveOpsPanel');
     expect(read('src/App.tsx')).toContain('/my-team');

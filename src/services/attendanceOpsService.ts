@@ -39,11 +39,33 @@ export interface OvertimeRequest {
   created_at: string;
 }
 
+export interface WhoIsIn {
+  user_id: string;
+  work_mode: 'office' | 'remote' | 'focus' | 'field';
+  on_shift: boolean;
+}
+
 function ensureDb(): void {
   if (!isSupabaseConfigured) throw new Error('Supabase not configured');
 }
 
 export const attendanceOpsService = {
+  /** The shift I work today. */
+  async getMyShift(): Promise<ShiftItem | null> {
+    ensureDb();
+    const { data, error } = await supabase.rpc('my_shift');
+    if (error) throw error;
+    return ((data || [])[0] as ShiftItem) || null;
+  },
+
+  /** Who has clocked in and where they work, for everyone. Clock-in times are only for managers and HR. */
+  async getWhoIsIn(day: string): Promise<WhoIsIn[]> {
+    ensureDb();
+    const { data, error } = await supabase.rpc('who_is_in', { p_day: day });
+    if (error) throw error;
+    return (data || []) as WhoIsIn[];
+  },
+
   async getShifts(): Promise<ShiftItem[]> {
     ensureDb();
     const { data, error } = await supabase.from('shifts').select('*').order('name');

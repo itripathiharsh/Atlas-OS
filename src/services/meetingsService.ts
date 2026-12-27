@@ -1,5 +1,7 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { Meeting, Decision } from '../data/atlasData';
+import { getLocalDateString, isMeetingOver } from '../lib/dateUtils';
+import { nextCode } from './nextCode';
 import { auditService } from './auditService';
 import { notificationsService } from './notificationsService';
 
@@ -83,15 +85,17 @@ interface MeetingRowLike {
 
 /** Single source of truth for row -> app-model mapping (legacy-safe). */
 function mapMeetingRow(m: MeetingRowLike, attendees: string[] = []): Meeting {
+  const startsAt = m.starts_at || computeStartsAt(m.date, m.time) || undefined;
+  const durationMinutes = m.duration_minutes ?? parseDurationToMinutes(m.duration);
   return {
     id: m.id,
     title: m.title,
     projectId: m.project_id || undefined,
-    projectName: m.project?.name || 'General',
+    projectName: m.project?.name || '',
     date: m.date,
     time: m.time,
     duration: m.duration || '45 mins',
-    status: (m.status as Meeting['status']) || 'upcoming',
+    status: m.status !== 'completed' && isMeetingOver({ startsAt, date: m.date, durationMinutes }) ? 'completed' : (m.status as Meeting['status']) || 'upcoming',
     leadId: m.lead_id || '',
     leadName: m.lead?.name || '',
     attendees,
@@ -101,8 +105,8 @@ function mapMeetingRow(m: MeetingRowLike, attendees: string[] = []): Meeting {
     meetingLink: m.meeting_link || m.recording_url || undefined,
     recordingUrl: m.recording_url || undefined,
     summary: m.summary || '',
-    startsAt: m.starts_at || computeStartsAt(m.date, m.time) || undefined,
-    durationMinutes: m.duration_minutes ?? parseDurationToMinutes(m.duration),
+    startsAt,
+    durationMinutes,
     integrationStatus: m.integration_status || 'none'
   };
 }
@@ -119,6 +123,23 @@ export const meetingsService = {
 
     if (error) throw error;
     return (data || []).map((m) => mapMeetingRow(m));
+  },
+
+  /** Meetings this person leads or is invited to. getMeetings() also returns ones they may only look at. */
+  async getMyMeetingIds(userId: string, meetings: Meeting[]): Promise<Set<string>> {
+    ensureSupabase();
+    const { data, error } = await supabase.from('meeting_participants').select('meeting_id').eq('user_id', userId);
+    if (error) throw error;
+    const mine = new Set<string>((data || []).map((row: { meeting_id: string }) => row.meeting_id));
+    for (const m of meetings) if (m.leadId === userId) mine.add(m.id);
+    return mine;
+  },
+
+  async getMyMeetings(userId?: string): Promise<Meeting[]> {
+    if (!userId) return [];
+    const all = await this.getMeetings();
+    const mine = await this.getMyMeetingIds(userId, all);
+    return all.filter((m) => mine.has(m.id));
   },
 
   async getMeetingById(meetingId: string): Promise<Meeting | null> {
@@ -163,7 +184,7 @@ export const meetingsService = {
       if (!proj) throw new Error('Project not found or not accessible');
     }
 
-    const date = meeting.date || new Date().toISOString().split('T')[0];
+    const date = meeting.date || getLocalDateString();
 
     const { data, error } = await supabase
       .from('meetings')
@@ -351,7 +372,7 @@ export const meetingsService = {
       context: d.context,
       impact: d.impact,
       status: d.status,
-      date: d.formalized_at ? new Date(d.formalized_at).toLocaleDateString() : 'Pending',
+      date: d.formalized_at ? new Date(d.formalized_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Pending',
       authorId: d.author_id || '',
       authorName: d.author?.name || 'Author',
       projectId: d.project_id || '',
@@ -371,7 +392,7 @@ export const meetingsService = {
       context: d.context,
       impact: d.impact,
       status: d.status,
-      date: d.formalized_at ? new Date(d.formalized_at).toLocaleDateString() : 'Pending',
+      date: d.formalized_at ? new Date(d.formalized_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Pending',
       authorId: d.author_id || '',
       authorName: d.author?.name || 'Author',
       projectId: d.project_id || '',
@@ -385,18 +406,19 @@ export const meetingsService = {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) throw new Error('Not authenticated: cannot formalize decision');
     if (!decision.title?.trim()) throw new Error('Decision title is required');
-    const code = decision.code || `DEC-${Math.floor(50 + Math.random() * 50)}`;
+    const proposed = decision.status === 'proposed';
+    const code = decision.code || (await nextCode('decisions', 'DEC'));
     const { data, error } = await supabase
       .from('decisions')
       .insert({
         code,
         title: decision.title.trim(),
-        context: decision.context || 'Architecture consensus reached.',
-        impact: decision.impact || 'System wide impact.',
-        status: 'formalized',
+        context: decision.context || '',
+        impact: decision.impact || '',
+        status: proposed ? 'proposed' : 'formalized',
         meeting_id: decision.meetingId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(decision.meetingId) ? decision.meetingId : null,
         project_id: (decision.projectId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(decision.projectId)) ? decision.projectId : null,
-        formalized_at: new Date().toISOString(),
+        formalized_at: proposed ? null : new Date().toISOString(),
         author_id: user.id
       })
       .select()
@@ -406,7 +428,7 @@ export const meetingsService = {
     if (!data) throw new Error('Failed to formalize decision: no data returned');
 
     await auditService.logAuditEvent({
-      action: 'DECISION_FORMALIZED',
+      action: proposed ? 'DECISION_PROPOSED' : 'DECISION_FORMALIZED',
       entityType: 'decision',
       entityId: data.id,
       details: { code, title: data.title }
@@ -424,6 +446,15 @@ export const meetingsService = {
     payload.updated_at = new Date().toISOString();
     const { error } = await supabase.from('decisions').update(payload).eq('id', decisionId);
     if (error) throw error;
+  },
+
+  /** Leadership says yes to a proposal. From then on it is a decision. */
+  async agreeDecision(decision: { id: string; code: string; title: string }): Promise<void> {
+    ensureSupabase();
+    const { data, error } = await supabase.from('decisions').update({ status: 'formalized', formalized_at: new Date().toISOString() }).eq('id', decision.id).select('id');
+    if (error) throw error;
+    if (!data?.length) throw new Error('You cannot agree this decision.');
+    await auditService.logAuditEvent({ action: 'DECISION_FORMALIZED', entityType: 'decision', entityId: decision.id, details: { code: decision.code, title: decision.title } });
   },
 
   async deleteDecision(decisionId: string): Promise<void> {

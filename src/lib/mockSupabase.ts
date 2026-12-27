@@ -510,6 +510,34 @@ export function createMockSupabaseClient(): any {
           created_at: nowIso(),
         });
       }
+      if (fnName === 'next_record_code' && args) {
+        const codes = ((db as any)[args.p_table] || []).map((r: any) => Number(String(r.code || '').match(/-(\d+)$/)?.[1] || 0));
+        return { data: `${args.p_prefix}-${Math.max(100, ...codes) + 1}`, error: null };
+      }
+      if (fnName === 'is_product_owner') return { data: false, error: null };
+      if (fnName === 'request_access') return { data: null, error: { code: 'P0001', message: 'Requests are saved in the database, which this demo runs without.' } };
+      if (fnName === 'is_finance') return { data: false, error: null };
+      if (fnName === 'pay_rights') {
+        const role = (db as any).profiles?.find((p: any) => p.id === currentUser?.id)?.role;
+        return { data: { is_finance: false, can_pay: ['super_admin', 'admin', 'hr'].includes(role), finance: [] }, error: null };
+      }
+      if (fnName === 'people_for_task') {
+        const d = db as any;
+        const task = (d.tasks || []).find((t: any) => t.id === args?.p_task);
+        const team = new Set<string>([
+          ...(d.project_members || []).filter((m: any) => m.project_id === args?.p_project).map((m: any) => m.user_id),
+          (d.projects || []).find((p: any) => p.id === args?.p_project)?.owner_id,
+          task?.assignee_id,
+        ].filter(Boolean));
+        const rows = (d.profiles || []).filter((p: any) => team.has(p.id) && (p.account_status || 'active') === 'active');
+        return { data: rows.map((p: any) => ({ id: p.id, name: p.name, email: p.email, avatar_url: p.avatar_url, is_guest: p.role === 'guest', on_project: true, can_add: false })), error: null };
+      }
+      if (['refer_candidate', 'apply_for_job', 'withdraw_my_application'].includes(fnName)) {
+        return { data: null, error: { message: 'Referrals are saved in the database, which this demo runs without.' } };
+      }
+      if (fnName === 'calculate_payroll_run') {
+        return { data: null, error: { message: 'Payroll is calculated in the database, which this demo runs without.' } };
+      }
       return { data: null, error: null };
     },
     functions: {

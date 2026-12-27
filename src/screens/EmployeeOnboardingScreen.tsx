@@ -21,9 +21,15 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { hrms2026Service, type CandidateItem } from '../services/hrms2026Service';
+import { ReadyToJoin } from '../components/hiring/HiringSummary';
+import { readyToJoin } from '../lib/hiringPipeline';
 import { supabase } from '../lib/supabase';
+import { dayFromNow, formatDay, getLocalDateString } from '../lib/dateUtils';
 import { AtlasDialog } from '../components/AtlasDialog';
-import { DocumentProofPreview, ProofPreviewTarget } from '../components/onboarding/DocumentProofPreview';
+import { hasSomethingToRead } from '../lib/reading';
+import { documentsVaultService } from '../services/documentsVaultService';
+import { DOC_STATUS_TEXT, DocumentProofPreview, ProofPreviewTarget } from '../components/onboarding/DocumentProofPreview';
 import {
   CandidateInvite,
   ONBOARDING_STAGES,
@@ -39,16 +45,31 @@ interface EmployeeOnboardingScreenProps {
 type MainTab = 'journeys' | 'candidates' | 'templates';
 type DetailTab = 'tasks' | 'documents' | 'assets' | 'probation' | 'welcome';
 
+const PROBATION_TEXT: Record<string, string> = {
+  not_started: 'Not started',
+  in_probation: 'On probation',
+  confirmed: 'Confirmed',
+  extended: 'Extended',
+  terminated: 'Ended',
+};
+const OWNER_TEXT: Record<string, string> = { hr: 'HR', admin: 'IT / Admin', manager: 'Manager', employee: 'New joiner' };
+const REVIEW_TEXT: Record<string, string> = { confirm: 'Confirm employment', extend: 'Extend probation', terminate: 'End employment' };
+const probationLength = (j: { probation_value?: number; probation_unit?: string }) => {
+  const n = j.probation_value ?? 6;
+  return n === 0 ? 'No probation' : `${n} ${(j.probation_unit || 'months').replace(/s$/, '')}${n === 1 ? '' : 's'}`;
+};
+
 const DEFAULT_AGENDA = [
   { time: '10:00 AM', title: 'Welcome & IT setup check', owner: 'IT / HR' },
   { time: '11:30 AM', title: 'Company overview & handbook walkthrough', owner: 'HR' },
   { time: '02:30 PM', title: 'Team introduction & 30-day goals', owner: 'Reporting Manager' },
 ];
 
-export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> = () => {
+export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> = ({ navigate }) => {
   const { user } = useAuth();
   const isHrAdmin = ['hr', 'admin', 'super_admin'].includes(user?.role || '');
-  const isMgrUp = ['manager', 'ceo', 'hr', 'admin', 'super_admin'].includes(user?.role || '');
+  // Everyone else sees only their own joining checklist.
+  const managesOthers = isHrAdmin || ['team_lead', 'manager', 'ceo'].includes(user?.role || '');
 
   const [tab, setTab] = useState<MainTab>('journeys');
   const [loading, setLoading] = useState(true);
@@ -59,6 +80,7 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
   const [dash, setDash] = useState<OnboardingDashboard | null>(null);
   const [templates, setTemplates] = useState<OnboardingTemplate[]>([]);
   const [invites, setInvites] = useState<CandidateInvite[]>([]);
+  const [hires, setHires] = useState<CandidateItem[]>([]);
   const [stockAssets, setStockAssets] = useState<any[]>([]);
   const [depts, setDepts] = useState<Array<{ id: string; name: string }>>([]);
   const [branches, setBranches] = useState<Array<{ id: string; name: string }>>([]);
@@ -73,7 +95,7 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
   // Start journey modal
   const [createOpen, setCreateOpen] = useState(false);
   const [newUserId, setNewUserId] = useState('');
-  const [newStart, setNewStart] = useState(new Date().toISOString().slice(0, 10));
+  const [newStart, setNewStart] = useState(getLocalDateString());
   const [newTplId, setNewTplId] = useState('');
   const [newProbVal, setNewProbVal] = useState(6);
   const [newProbUnit, setNewProbUnit] = useState<'days' | 'months'>('months');
@@ -85,14 +107,14 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
     candidateName: '',
     candidateEmail: '',
     jobTitle: '',
-    joiningDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+    joiningDate: dayFromNow(7),
     departmentId: '',
     branchId: '',
     templateId: '',
     probationValue: 3,
     probationUnit: 'months' as 'days' | 'months',
     welcomeMessage: 'Welcome! Please complete your pre-joining form and upload clear scans of your KYC, address, bank, and education proofs.',
-    handbookSummary: 'Standard working hours: 9:30 AM – 6:30 PM IST (Mon–Fri). Leave policies, code of conduct, and privacy rules apply from Day 1.',
+    handbookSummary: 'Standard working hours: 9:30 AM – 6:30 PM IST. Leave policies, code of conduct, and privacy rules apply from Day 1.',
     orientationTime: '10:00 AM IST',
     orientationMeetingUrl: '',
   });
@@ -114,7 +136,25 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
   // Journey detail modal
   const [selected, setSelected] = useState<OnboardingDashboard['journeys'][0] | null>(null);
   const [detailTab, setDetailTab] = useState<DetailTab>('tasks');
-  const [details, setDetails] = useState<{ items: any[]; documents: any[]; assets: any[]; reviews: any[] }>({ items: [], documents: [], assets: [], reviews: [] });
+  const [details, setDetails] = useState<{ items: any[]; documents: any[]; assets: any[]; equipment: any[]; reviews: any[] }>({ items: [], documents: [], assets: [], equipment: [], reviews: [] });
+  const [askTitle, setAskTitle] = useState('');
+  const isMine = Boolean(selected && selected.user_id === user?.id);
+  /** Must-read policies this person has not read yet. null until we know. */
+  const [policiesLeft, setPoliciesLeft] = useState<number | null>(null);
+  useEffect(() => {
+    if (!isMine) return undefined;
+    let stopped = false;
+    Promise.all([documentsVaultService.getCompanyDocuments(), documentsVaultService.getAcknowledgements()])
+      .then(([docs, acks]) => {
+        if (stopped) return;
+        setPoliciesLeft(docs.filter((d) => d.active !== false && d.requires_ack && hasSomethingToRead({ body: d.body, fileId: d.file_id })
+          && !acks.some((a) => a.company_doc_id === d.id && a.user_id === user?.id && a.version === d.version)).length);
+      })
+      .catch(() => undefined); // The line then just asks them to read the policies.
+    return () => {
+      stopped = true;
+    };
+  }, [isMine, user?.id]);
 
   // Document upload & preview state
   const [uploadingDocId, setUploadingDocId] = useState<string | null>(null);
@@ -155,7 +195,7 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
     setLoading(true);
     setError(null);
     try {
-      const [dRes, tRes, depRes, brRes, prRes, invRes, stockRes] = await Promise.allSettled([
+      const [dRes, tRes, depRes, brRes, prRes, invRes, stockRes, hireRes] = await Promise.allSettled([
         onboardingAddonService.getDashboard({ deptId: fDept || undefined, branchId: fBranch || undefined, status: fStatus || undefined, fromDate: fFrom || undefined }),
         onboardingAddonService.getTemplates(),
         supabase.from('departments').select('id, name').order('name'),
@@ -163,6 +203,7 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
         isHrAdmin ? supabase.from('profiles').select('id, name, email').eq('account_status', 'active').order('name') : Promise.resolve({ data: [] }),
         isHrAdmin ? onboardingAddonService.getCandidateInvites() : Promise.resolve([]),
         isHrAdmin ? onboardingAddonService.getInStockAssets() : Promise.resolve([]),
+        isHrAdmin ? hrms2026Service.getCandidates() : Promise.resolve([]),
       ]);
       if (dRes.status === 'fulfilled') setDash(dRes.value);
       else throw dRes.reason;
@@ -172,6 +213,7 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
       if (prRes.status === 'fulfilled') setProfiles((prRes.value as any).data || []);
       if (invRes.status === 'fulfilled') setInvites(invRes.value as CandidateInvite[]);
       if (stockRes.status === 'fulfilled') setStockAssets(stockRes.value as any[]);
+      if (hireRes.status === 'fulfilled') setHires(hireRes.value);
     } catch (e: any) {
       setError(e?.message || 'Could not load Employee Onboarding data.');
     } finally {
@@ -201,20 +243,23 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
   };
 
   const openJourney = async (j: OnboardingDashboard['journeys'][0]) => {
+    setNotice(null);
+    setError(null);
+    setDetails({ items: [], documents: [], assets: [], equipment: [], reviews: [] });
     setSelected(j);
     hydrateSelectedFields(j);
     setDocPreview(null);
     setUploadingDocId(null);
     setDetailTab('tasks');
     try {
-      setDetails(await onboardingAddonService.getJourneyDetails(j.id));
+      setDetails(await onboardingAddonService.getJourneyDetails(j.id, j.user_id));
     } catch (e: any) {
       setError(e?.message || 'Could not load journey details.');
     }
   };
 
   const refreshSelected = async (id: string) => {
-    const det = await onboardingAddonService.getJourneyDetails(id);
+    const det = await onboardingAddonService.getJourneyDetails(id, selected?.user_id || '');
     setDetails(det);
     const fresh = await onboardingAddonService.getDashboard({ deptId: fDept || undefined, branchId: fBranch || undefined, status: fStatus || undefined, fromDate: fFrom || undefined });
     setDash(fresh);
@@ -228,6 +273,26 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
       setInvites(await onboardingAddonService.getCandidateInvites());
     }
   };
+
+  /** Runs one change on the open checklist and always says how it went. */
+  const act = async (change: () => Promise<unknown>, done?: string) => {
+    if (!selected) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await change();
+      await refreshSelected(selected.id);
+      if (done) setNotice(done);
+    } catch (e: any) {
+      setError(e?.message || 'That did not work. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const mayTick = (it: any) =>
+    isHrAdmin || it.assignee_id === user?.id || (it.owner_role === 'employee' && isMine) || (it.owner_role === 'manager' && !isMine && managesOthers);
 
   const handleCreateJourney = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -252,6 +317,45 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
       setBusy(false);
     }
   };
+
+  // Someone who said yes in Hirewise: open the invite with their details filled in.
+  const startFromHire = useCallback((hireId: string) => {
+    void (async () => {
+      try {
+        const [candidates, jobs] = await Promise.all([hrms2026Service.getCandidates(), hrms2026Service.getJobOpenings()]);
+        const hire = candidates.find((c) => c.id === hireId);
+        if (!hire || hire.stage !== 'hired' || hire.applicant_id) {
+          setError('Onboarding starts once the candidate has accepted an offer in Hirewise.');
+          return;
+        }
+        setTab('candidates');
+        if (invites.some((i) => i.candidate_email.toLowerCase() === hire.email.toLowerCase())) {
+          setNotice(`${hire.name} already has a joining invite.`);
+          return;
+        }
+        const department = jobs.find((j) => j.id === hire.job_id)?.department;
+        setInvForm((f) => ({
+          ...f,
+          candidateName: hire.name,
+          candidateEmail: hire.email,
+          jobTitle: hire.role_title,
+          joiningDate: hire.joining_date && hire.joining_date >= getLocalDateString() ? hire.joining_date : dayFromNow(7),
+          departmentId: depts.find((d) => d.name === department)?.id || '',
+        }));
+        setInviteOpen(true);
+      } catch (err: any) {
+        setError(err?.message || 'Could not load the hire from Hirewise.');
+      }
+    })();
+  }, [invites, depts]);
+
+  // The link in the notification, and on the Hirewise page.
+  useEffect(() => {
+    const hireId = window.location.pathname.match(/^\/onboarding\/from-hire\/([^/]+)$/)?.[1];
+    if (!hireId || loading || !isHrAdmin) return;
+    window.history.replaceState(window.history.state, '', '/onboarding');
+    startFromHire(hireId);
+  }, [loading, isHrAdmin, startFromHire]);
 
   const handleInviteCandidate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -337,12 +441,15 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 20 }}>
           <div style={{ flex: '1 1 420px' }}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <span className="badge badge-yellow"><UserPlus size={11} /> Employee Onboarding Add-on</span>
-              <span className="badge badge-outline">Candidate Portal + Real Proof Preview</span>
+              <span className="badge badge-yellow"><UserPlus size={11} /> Onboarding</span>
             </div>
-            <h1 className="hero-title">Employee <em>Onboarding</em></h1>
+            <h1 className="hero-title">{managesOthers ? <>Employee <em>onboarding</em></> : <>Your first <em>weeks</em></>}</h1>
             <p className="hero-subtitle">
-              Invite candidates to a self-service pre-joining form, visually inspect uploaded ID/address/bank proofs, allocate tracked IT assets, customise probation duration, and run rich Day-1 orientation.
+              {isHrAdmin
+                ? 'Invite new hires, check their documents, hand out laptops and follow everyone through to the end of probation.'
+                : managesOthers
+                ? 'New joiners on your team, what is left on their checklist and when their probation ends.'
+                : 'What is left to do before you are fully set up: your tasks, documents, laptop and probation.'}
             </p>
           </div>
           {isHrAdmin && (
@@ -383,7 +490,7 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
         )}
 
         {/* KPIs */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, marginBottom: 18 }}>
+        {managesOthers && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, marginBottom: 18 }}>
           {[
             ['Total Onboarding', k?.total ?? 0],
             ['Upcoming Joiners', k?.upcoming ?? 0],
@@ -391,7 +498,7 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
             ['Completed', k?.completed ?? 0],
             ['Overdue Tasks', k?.overdue_tasks ?? 0],
             ['Pending Proofs', k?.pending_documents ?? 0],
-            ['Open Invites', k?.candidate_invites_open ?? invites.filter((i) => i.status !== 'converted').length],
+            ...(isHrAdmin ? [['Open Invites', k?.candidate_invites_open ?? invites.filter((i) => i.status !== 'converted').length]] : []),
             ['Completion', `${k?.completion_pct ?? 0}%`],
           ].map(([label, val]) => (
             <div key={String(label)} className="atlas-card" style={{ padding: '0.9rem 1rem' }}>
@@ -399,10 +506,12 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
               <div style={{ fontSize: '1.4rem', fontWeight: 700, marginTop: 4 }} className="tabular-nums">{val}</div>
             </div>
           ))}
-        </div>
+        </div>}
+
+        {isHrAdmin && !loading && <ReadyToJoin people={readyToJoin(hires, invites, profiles)} onStart={startFromHire} />}
 
         {/* Tabs */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+        {managesOthers && <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button type="button" className={`btn btn-sm ${tab === 'journeys' ? 'btn-primary' : 'btn-outline'}`} onClick={() => setTab('journeys')}>
               <ClipboardList size={13} /> Journeys ({dash?.journeys.length ?? 0})
@@ -433,10 +542,10 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
                 <option value="completed">Completed</option>
               </select>
               <input className="atlas-input" style={{ width: 'auto' }} type="date" value={fFrom} onChange={(e) => setFFrom(e.target.value)} />
-              <button type="button" className="btn btn-outline btn-sm" onClick={() => void loadAll()}><RefreshCw size={12} /></button>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => void loadAll()} aria-label="Refresh"><RefreshCw size={12} /></button>
             </div>
           )}
-        </div>
+        </div>}
 
         {loading ? (
           <div className="skeleton" style={{ height: 220, borderRadius: 'var(--radius-xl)' }} />
@@ -444,7 +553,9 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
           <div className="atlas-card" style={{ padding: '0.75rem' }}>
             {!dash?.journeys.length ? (
               <div style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--text-muted)', fontSize: '0.86rem' }}>
-                No onboarding journeys yet. Use <strong>Invite Candidate</strong> for a self-service pre-joining form or <strong>Start Journey</strong> for an existing employee.
+                {isHrAdmin
+                  ? <>Nobody is joining right now. Use <strong>Invite Candidate</strong> for a new hire, or <strong>Start Journey</strong> for someone who already has an account.</>
+                  : managesOthers ? 'Nobody on your team is joining right now.' : 'You are all set. There is nothing left on your joining checklist.'}
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -453,14 +564,14 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
                     <div className="list-row-main">
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <strong>{j.employee_name}</strong>
-                        <span className="badge badge-outline" style={{ fontSize: '0.62rem' }}>{j.status}</span>
-                        <span className="badge badge-yellow" style={{ fontSize: '0.62rem' }}>{j.stage.replace(/_/g, ' ')}</span>
+                        <span className="badge badge-outline" style={{ fontSize: '0.62rem' }}>{j.status.replace(/_/g, ' ')}</span>
+                        {managesOthers && <span className="badge badge-yellow" style={{ fontSize: '0.62rem' }}>{ONBOARDING_STAGES.find((st) => st.key === j.stage)?.label || j.stage}</span>}
                       </div>
                       <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: 2 }}>
-                        {j.department_name || '—'} · {j.branch_name || '—'} · Joining {j.start_date} · Tasks {j.done_tasks}/{j.total_tasks} · Proofs verified {j.verified_docs}/{j.total_docs} · Probation: {j.probation_value === 0 ? 'None' : `${j.probation_value ?? 6} ${j.probation_unit || 'months'}`} ({j.probation_status})
+                        {[j.department_name, j.branch_name].filter(Boolean).join(' · ')}{j.department_name || j.branch_name ? ' · ' : ''}Joined {formatDay(j.start_date)} · {j.done_tasks} of {j.total_tasks} tasks done{j.total_docs ? ` · ${j.verified_docs} of ${j.total_docs} documents checked` : ''} · {j.probation_end_date ? `Probation until ${formatDay(j.probation_end_date)}` : 'Probation dates not set'}
                       </div>
                     </div>
-                    <button type="button" className="btn btn-primary btn-sm" onClick={() => void openJourney(j)}>Manage Journey</button>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => void openJourney(j)}>{isHrAdmin ? 'Manage' : 'Open checklist'}</button>
                   </div>
                 ))}
               </div>
@@ -620,36 +731,47 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
       </AtlasDialog>
 
       {/* Journey Detail Modal (5 Upgraded Tabs) */}
-      <AtlasDialog isOpen={Boolean(selected)} onClose={() => setSelected(null)} title={selected ? `Onboarding · ${selected.employee_name}` : ''} subtitle={selected ? `Joining ${selected.start_date} · Stage: ${selected.stage.replace(/_/g, ' ')}` : ''} titleId="onb-detail-title" maxWidth={920}>
+      <AtlasDialog isOpen={Boolean(selected)} onClose={() => setSelected(null)} title={selected ? (isMine ? 'Your joining checklist' : `Onboarding · ${selected.employee_name}`) : ''} subtitle={selected ? `${selected.status === 'upcoming' ? 'Joining' : 'Joined'} ${formatDay(selected.start_date)}${managesOthers ? ` · ${ONBOARDING_STAGES.find((st) => st.key === selected.stage)?.label || selected.stage}` : ''}` : ''} titleId="onb-detail-title" maxWidth={920}>
         {selected && (
           <div style={{ padding: '1rem 1.35rem 1.35rem', display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {([['tasks', 'Checklist & Stages'], ['documents', 'Documents & Proof Preview'], ['assets', 'Assets (Dynamic)'], ['probation', 'Probation (Editable)'], ['welcome', 'Welcome & Orientation']] as Array<[DetailTab, string]>).map(([k2, l]) => (
-                <button key={k2} type="button" className={`btn btn-sm ${detailTab === k2 ? 'btn-primary' : 'btn-outline'}`} onClick={() => setDetailTab(k2)}>{l}</button>
-              ))}
+            <div className="onb-tabs">
+              <div className="seg" role="tablist" aria-label="Joining checklist">
+                {([['tasks', 'Checklist'], ['documents', 'Documents'], ['assets', 'Equipment'], ['probation', 'Probation'], ['welcome', 'Welcome']] as Array<[DetailTab, string]>)
+                  // Documents are between the new joiner and HR.
+                  .filter(([k2]) => k2 !== 'documents' || isMine || isHrAdmin)
+                  .map(([k2, l]) => (
+                    <button key={k2} type="button" role="tab" aria-selected={detailTab === k2} onClick={() => { setDetailTab(k2); setNotice(null); setError(null); }}>{l}</button>
+                  ))}
+              </div>
             </div>
+
+            {(notice || error) && (
+              <div role={error ? 'alert' : 'status'} className={`list-row ${error ? 'tone-danger' : ''}`}>
+                <span className={`tone-icon ${error ? 'danger' : 'teal'}`}>{error ? <AlertCircle size={15} /> : <CheckCircle2 size={15} />}</span>
+                <span className="list-row-main" style={{ whiteSpace: 'normal' }}>{error || notice}</span>
+              </div>
+            )}
 
             {detailTab === 'tasks' && (
               <div className="stack" style={{ gap: 10 }}>
                 {isHrAdmin && (
                   <label className="atlas-field">
-                    <span className="atlas-label">Current stage (10-stage journey)</span>
-                    <select className="atlas-input" value={selected.stage} onChange={async (e) => {
+                    <span className="atlas-label">Where they are now</span>
+                    <select className="atlas-input" value={selected.stage} onChange={(e) => {
                       const next = e.target.value;
-                      await onboardingAddonService.updateStage(selected.id, next);
-                      setSelected({ ...selected, stage: next });
-                      await loadAll();
+                      void act(() => onboardingAddonService.updateStage(selected.id, next));
                     }}>
                       {ONBOARDING_STAGES.map((st) => <option key={st.key} value={st.key}>{st.label}</option>)}
                     </select>
                   </label>
                 )}
+                {details.items.length === 0 && <div className="empty-state">Nothing on this checklist yet.</div>}
                 {details.items.map((it) => (
-                  <label key={it.id} className="list-row" style={{ cursor: 'pointer' }}>
-                    <input type="checkbox" checked={Boolean(it.completed)} onChange={async (e) => { await onboardingAddonService.toggleTaskItem(it.id, e.target.checked); await refreshSelected(selected.id); }} />
+                  <label key={it.id} className="list-row" style={{ cursor: mayTick(it) ? 'pointer' : 'default' }} title={mayTick(it) ? undefined : `${OWNER_TEXT[it.owner_role] || 'Someone else'} ticks this one`}>
+                    <input type="checkbox" checked={Boolean(it.completed)} disabled={busy || !mayTick(it)} onChange={(e) => { const done = e.target.checked; void act(() => onboardingAddonService.toggleTaskItem(it.id, done)); }} />
                     <span style={{ flex: 1, textDecoration: it.completed ? 'line-through' : 'none', fontSize: '0.82rem' }}>{it.title}</span>
-                    <span className="badge badge-outline" style={{ fontSize: '0.62rem' }}>{it.owner_role}</span>
-                    {it.due_date && <span className="card-sub">Due {it.due_date}</span>}
+                    <span className="badge badge-outline" style={{ fontSize: '0.62rem' }}>{it.owner_role === 'employee' && isMine ? 'You' : OWNER_TEXT[it.owner_role] || it.owner_role}</span>
+                    {it.due_date && <span className="card-sub">Due {formatDay(it.due_date)}</span>}
                   </label>
                 ))}
               </div>
@@ -658,8 +780,26 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
             {detailTab === 'documents' && (
               <div className="stack">
                 <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <ShieldCheck size={14} color="var(--kesar-500)" /> Upload real PDF/JPG/PNG/WEBP proofs. HR previews the actual document inline before verifying or requesting resubmission.
+                  <ShieldCheck size={14} color="var(--kesar-500)" /> {isMine ? 'Add a clear PDF or photo of each document. Only you and HR can open them.' : 'Only this person and HR can open these. Check each file, then mark it as checked or ask for it again.'}
                 </div>
+
+                {isHrAdmin && (
+                  <form className="onb-ask" onSubmit={(e) => { e.preventDefault(); const title = askTitle.trim(); if (title) void act(async () => { if (!(await onboardingAddonService.requestDocuments(selected.id, title))) throw new Error('That document is already on the list.'); setAskTitle(''); }, `Asked for “${title}”.`); }}>
+                    <input className="atlas-input" aria-label="Document to ask for" placeholder="Ask for another document, e.g. Passport" maxLength={120} value={askTitle} onChange={(e) => setAskTitle(e.target.value)} />
+                    <button type="submit" className="btn btn-outline btn-sm" disabled={busy || !askTitle.trim()}><Plus size={12} /> Ask</button>
+                  </form>
+                )}
+
+                {details.documents.length === 0 && (
+                  <div className="empty-state">
+                    <div>{isHrAdmin ? 'No documents asked for yet.' : 'HR has not asked you for any documents yet. They will show up here, and you will get a notification.'}</div>
+                    {isHrAdmin && (
+                      <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 10 }} disabled={busy} onClick={() => void act(() => onboardingAddonService.requestDocuments(selected.id), 'Asked for the usual joining documents.')}>
+                        Ask for PAN, Aadhaar, bank proof and certificates
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 <div style={{ display: 'grid', gridTemplateColumns: docPreview ? 'minmax(260px, 1fr) minmax(320px, 1.3fr)' : '1fr', gap: 12, alignItems: 'start' }}>
                   <div className="stack" style={{ gap: 8 }}>
@@ -669,16 +809,17 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
                           <div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                               <FileCheck size={13} /> <strong>{doc.title}</strong>
-                              <span className={`badge ${doc.status === 'verified' ? 'badge-success' : doc.status === 'rejected' ? 'badge-danger' : 'badge-yellow'}`} style={{ fontSize: '0.62rem' }}>{doc.status.replace(/_/g, ' ')}</span>
+                              <span className={`badge ${doc.status === 'verified' ? 'badge-success' : doc.status === 'rejected' ? 'badge-danger' : 'badge-yellow'}`} style={{ fontSize: '0.62rem' }}>{DOC_STATUS_TEXT[doc.status] || doc.status}</span>
                             </div>
                             <div className="card-sub" style={{ marginTop: 2 }}>
-                              {doc.file_name ? `File: ${doc.file_name} · ` : 'No file uploaded · '}
-                              {doc.reference_masked ? `Ref: ${doc.reference_masked}` : ''}
-                              {doc.issuing_authority ? ` · ${doc.issuing_authority}` : ''}
+                              {[doc.file_name || 'No file yet', doc.reference_masked && `No. ${doc.reference_masked}`, doc.issuing_authority, doc.submitted_at && `sent ${formatDay(doc.submitted_at)}`].filter(Boolean).join(' · ')}
                             </div>
+                            {doc.review_comment && ['rejected', 'resubmission_requested'].includes(doc.status) && (
+                              <div style={{ marginTop: 4, fontSize: '0.76rem', color: 'var(--status-danger)' }}>HR says: {doc.review_comment}</div>
+                            )}
                           </div>
                           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                            <button type="button" className="btn btn-outline btn-sm" onClick={() => {
+                            {(doc.storage_path || isHrAdmin) && <button type="button" className="btn btn-outline btn-sm" onClick={() => {
                               setDocReviewComment(doc.review_comment || '');
                               setDocPreview({
                                 doc,
@@ -698,10 +839,10 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
                                   reviewComment: doc.review_comment,
                                 },
                               });
-                            }}><Eye size={12} /> {doc.storage_path ? 'Preview Proof' : 'Details'}</button>
+                            }}><Eye size={12} /> {doc.storage_path ? 'View' : 'Details'}</button>}
                             {(doc.user_id === user?.id || isHrAdmin) && doc.status !== 'verified' && (
                               <button type="button" className="btn btn-primary btn-sm" onClick={() => { setUploadingDocId(uploadingDocId === doc.id ? null : doc.id); setUploadMeta({ file: null, ref: doc.reference_masked || '', authority: doc.issuing_authority || '', issue: doc.issue_date || '', expiry: doc.expiry_date || '', notes: '' }); }}>
-                                <FileUp size={12} /> {doc.storage_path ? 'Replace' : 'Upload Proof'}
+                                <FileUp size={12} /> {doc.storage_path ? 'Replace' : 'Upload'}
                               </button>
                             )}
                           </div>
@@ -710,10 +851,9 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
                         {uploadingDocId === doc.id && (
                           <form
                             style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, paddingTop: 8, borderTop: '1px solid var(--border-subtle)' }}
-                            onSubmit={async (e) => {
+                            onSubmit={(e) => {
                               e.preventDefault();
-                              setBusy(true);
-                              try {
+                              void act(async () => {
                                 await onboardingAddonService.submitDocumentProof({
                                   docId: doc.id,
                                   file: uploadMeta.file,
@@ -724,20 +864,19 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
                                   proofNotes: uploadMeta.notes,
                                 });
                                 setUploadingDocId(null);
-                                setNotice(`Proof uploaded for ${doc.title}.`);
-                                await refreshSelected(selected.id);
-                              } catch (err2: any) { setError(err2?.message); } finally { setBusy(false); }
+                                setDocPreview(null);
+                              }, isMine ? `${doc.title} sent to HR.` : `${doc.title} added.`);
                             }}
                           >
-                            <label className="atlas-field" style={{ gridColumn: '1 / -1' }}><span className="atlas-label">Proof file (PDF, JPG, PNG, WEBP · max 10 MB)</span><input className="atlas-input" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={(e) => setUploadMeta((p) => ({ ...p, file: e.target.files?.[0] || null }))} /></label>
-                            <label className="atlas-field"><span className="atlas-label">Masked Doc / Ref #</span><input className="atlas-input" placeholder="e.g. XXXXX1234F" value={uploadMeta.ref} onChange={(e) => setUploadMeta((p) => ({ ...p, ref: e.target.value }))} /></label>
-                            <label className="atlas-field"><span className="atlas-label">Issuing Authority</span><input className="atlas-input" placeholder="e.g. UIDAI / Income Tax / Bank" value={uploadMeta.authority} onChange={(e) => setUploadMeta((p) => ({ ...p, authority: e.target.value }))} /></label>
-                            <label className="atlas-field"><span className="atlas-label">Issue Date</span><input className="atlas-input" type="date" value={uploadMeta.issue} onChange={(e) => setUploadMeta((p) => ({ ...p, issue: e.target.value }))} /></label>
-                            <label className="atlas-field"><span className="atlas-label">Expiry Date</span><input className="atlas-input" type="date" value={uploadMeta.expiry} onChange={(e) => setUploadMeta((p) => ({ ...p, expiry: e.target.value }))} /></label>
-                            <label className="atlas-field" style={{ gridColumn: '1 / -1' }}><span className="atlas-label">Notes</span><input className="atlas-input" placeholder="Optional context for HR reviewer" value={uploadMeta.notes} onChange={(e) => setUploadMeta((p) => ({ ...p, notes: e.target.value }))} /></label>
+                            <label className="atlas-field" style={{ gridColumn: '1 / -1' }}><span className="atlas-label">File (PDF or photo, up to 10 MB)</span><input className="atlas-input" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={(e) => setUploadMeta((p) => ({ ...p, file: e.target.files?.[0] || null }))} /></label>
+                            <label className="atlas-field"><span className="atlas-label">Last 4 digits of the number</span><input className="atlas-input" placeholder="e.g. 1234" value={uploadMeta.ref} onChange={(e) => setUploadMeta((p) => ({ ...p, ref: e.target.value }))} /></label>
+                            <label className="atlas-field"><span className="atlas-label">Issued by</span><input className="atlas-input" placeholder="e.g. UIDAI, Income Tax, bank" value={uploadMeta.authority} onChange={(e) => setUploadMeta((p) => ({ ...p, authority: e.target.value }))} /></label>
+                            <label className="atlas-field"><span className="atlas-label">Issued on (optional)</span><input className="atlas-input" type="date" value={uploadMeta.issue} onChange={(e) => setUploadMeta((p) => ({ ...p, issue: e.target.value }))} /></label>
+                            <label className="atlas-field"><span className="atlas-label">Expires on (optional)</span><input className="atlas-input" type="date" value={uploadMeta.expiry} onChange={(e) => setUploadMeta((p) => ({ ...p, expiry: e.target.value }))} /></label>
+                            <label className="atlas-field" style={{ gridColumn: '1 / -1' }}><span className="atlas-label">Note for HR (optional)</span><input className="atlas-input" placeholder="Anything HR should know" value={uploadMeta.notes} onChange={(e) => setUploadMeta((p) => ({ ...p, notes: e.target.value }))} /></label>
                             <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
                               <button type="button" className="btn btn-outline btn-sm" onClick={() => setUploadingDocId(null)}>Cancel</button>
-                              <button type="submit" className="btn btn-primary btn-sm" disabled={busy || (!uploadMeta.file && !uploadMeta.ref)}>Save &amp; Submit Proof</button>
+                              <button type="submit" className="btn btn-primary btn-sm" disabled={busy || (!uploadMeta.file && !doc.storage_path)}>{busy ? 'Sending…' : isMine ? 'Send to HR' : 'Save'}</button>
                             </div>
                           </form>
                         )}
@@ -751,11 +890,11 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
                       onClose={() => setDocPreview(null)}
                       footer={isHrAdmin ? (
                         <div className="stack" style={{ gap: 8, paddingTop: 8, borderTop: '1px solid var(--border-subtle)' }}>
-                          <textarea className="atlas-input" rows={2} placeholder="Verification note or reason for resubmission…" value={docReviewComment} onChange={(e) => setDocReviewComment(e.target.value)} />
+                          <textarea className="atlas-input" rows={2} placeholder="Note, or what they should fix…" value={docReviewComment} onChange={(e) => setDocReviewComment(e.target.value)} />
                           <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                            <button type="button" className="btn btn-outline btn-sm" onClick={async () => { await onboardingAddonService.reviewDocument(docPreview.doc.id, 'resubmission_requested', docReviewComment || 'Please upload a clearer proof'); setDocPreview(null); await refreshSelected(selected.id); }}>Request Resubmission</button>
-                            <button type="button" className="btn btn-ghost btn-sm" onClick={async () => { await onboardingAddonService.reviewDocument(docPreview.doc.id, 'rejected', docReviewComment || 'Proof rejected'); setDocPreview(null); await refreshSelected(selected.id); }}>Reject</button>
-                            <button type="button" className="btn btn-primary btn-sm" onClick={async () => { await onboardingAddonService.reviewDocument(docPreview.doc.id, 'verified', docReviewComment || 'Proof visually verified by HR'); setDocPreview(null); await refreshSelected(selected.id); }}><Check size={12} /> Verify Proof</button>
+                            <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => void act(async () => { await onboardingAddonService.reviewDocument(docPreview.doc.id, 'resubmission_requested', docReviewComment || 'Please upload a clearer copy'); setDocPreview(null); }, 'Asked them to send it again.')}>Ask again</button>
+                            <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void act(async () => { await onboardingAddonService.reviewDocument(docPreview.doc.id, 'rejected', docReviewComment || 'This document was not accepted'); setDocPreview(null); }, 'Marked as not accepted.')}>Not accepted</button>
+                            <button type="button" className="btn btn-primary btn-sm" disabled={busy || !docPreview.doc.storage_path} onClick={() => void act(async () => { await onboardingAddonService.reviewDocument(docPreview.doc.id, 'verified', docReviewComment || undefined); setDocPreview(null); }, 'Marked as checked.')}><Check size={12} /> Mark as checked</button>
                           </div>
                         </div>
                       ) : undefined}
@@ -770,9 +909,10 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
                 {isHrAdmin && (
                   <form
                     className="atlas-card card-body stack"
-                    onSubmit={async (e) => {
+                    onSubmit={(e) => {
                       e.preventDefault();
                       if (!assetLabel.trim() && !assetStockId) return;
+                      void act(async () => {
                       await onboardingAddonService.allocateAssetV2({
                         onboardingId: selected.id,
                         category: assetCat,
@@ -784,8 +924,7 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
                         expectedReturnDate: assetReturnDate || null,
                       });
                       setAssetStockId(''); setAssetLabel(''); setAssetSerial(''); setAssetSpecs({}); setAssetReturnDate('');
-                      setNotice('Asset allocated and synced with Core IT Assets inventory.');
-                      await refreshSelected(selected.id);
+                      }, 'Handed over. They will be asked to confirm they got it.');
                     }}
                   >
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
@@ -806,7 +945,7 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
                         </select>
                       </label>
                       <label className="atlas-field"><span className="atlas-label">Category</span><select className="atlas-input" value={assetCat} onChange={(e) => { setAssetCat(e.target.value); setAssetSpecs({}); }}><option value="laptop">Laptop</option><option value="desktop">Desktop</option><option value="mobile">Mobile</option><option value="id_card">ID Card</option><option value="access_credentials">Access Credentials</option><option value="other">Other</option></select></label>
-                      <label className="atlas-field"><span className="atlas-label">Asset Label</span><input className="atlas-input" required={!assetStockId} placeholder="e.g. MacBook Pro 14" value={assetLabel} onChange={(e) => setAssetLabel(e.target.value)} /></label>
+                      <label className="atlas-field"><span className="atlas-label">What is it?</span><input className="atlas-input" required={!assetStockId} placeholder="e.g. MacBook Pro 14" value={assetLabel} onChange={(e) => setAssetLabel(e.target.value)} /></label>
                       <label className="atlas-field"><span className="atlas-label">Serial / Tag #</span><input className="atlas-input" value={assetSerial} onChange={(e) => setAssetSerial(e.target.value)} /></label>
                       <label className="atlas-field"><span className="atlas-label">Condition</span><select className="atlas-input" value={assetCondition} onChange={(e) => setAssetCondition(e.target.value as any)}><option value="new">New</option><option value="good">Good</option><option value="refurbished">Refurbished</option></select></label>
                       <label className="atlas-field"><span className="atlas-label">Expected Return (optional)</span><input className="atlas-input" type="date" value={assetReturnDate} onChange={(e) => setAssetReturnDate(e.target.value)} /></label>
@@ -820,18 +959,30 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
                       ))}
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                      <button type="submit" className="btn btn-primary btn-sm"><Laptop size={12} /> Allocate Asset</button>
+                      <button type="submit" className="btn btn-primary btn-sm"><Laptop size={12} /> Hand over</button>
                     </div>
                   </form>
                 )}
 
-                {details.assets.length === 0 ? (
-                  <div className="empty-state">No onboarding assets allocated yet.</div>
-                ) : details.assets.map((a) => (
+                {isMine && <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>The laptop, phone, ID card and logins the company has given you.</div>}
+                {details.assets.length + details.equipment.length === 0 && (
+                  <div className="empty-state">{isMine ? 'Nothing has been given to you yet.' : 'Nothing has been handed over yet.'}</div>
+                )}
+                {details.equipment.map((a) => (
+                  <div key={a.id} className="list-row">
+                    <span className="tone-icon indigo"><Laptop size={15} /></span>
+                    <div className="list-row-main">
+                      <strong style={{ fontSize: '0.84rem' }}>{a.name}</strong>
+                      <div className="card-sub">{[a.category, a.tag && `Tag ${a.tag}`, a.serial && `Serial ${a.serial}`].filter(Boolean).join(' · ')}</div>
+                    </div>
+                    <span className="badge badge-success">{isMine ? 'With you' : 'Handed over'}</span>
+                  </div>
+                ))}
+                {details.assets.map((a) => (
                   <div key={a.id} className="list-row" style={{ flexWrap: 'wrap', gap: 8 }}>
                     <div className="list-row-main">
                       <div style={{ fontSize: '0.84rem' }}>
-                        <strong>{a.asset_label}</strong> <span className="badge badge-outline">{a.asset_category}</span>{' '}
+                        <strong>{a.asset_label}</strong> <span className="badge badge-outline">{String(a.asset_category).replace(/_/g, ' ')}</span>{' '}
                         <span className="badge badge-outline">{a.condition_on_issue || 'new'}</span>{' '}
                         {a.serial_number && <span className="card-sub">· SN: {a.serial_number}</span>}
                       </div>
@@ -841,11 +992,11 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
                     </div>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                       {a.status === 'allocated' && a.user_id === user?.id && (
-                        <button type="button" className="btn btn-primary btn-sm" onClick={async () => { await onboardingAddonService.acknowledgeAsset(a.id); await refreshSelected(selected.id); }}>Acknowledge Receipt</button>
+                        <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void act(() => onboardingAddonService.acknowledgeAsset(a.id), 'Thanks, HR can see you have it.')}>Yes, I got it</button>
                       )}
-                      <span className={`badge ${a.status === 'acknowledged' ? 'badge-success' : a.status === 'returned' ? 'badge-outline' : 'badge-yellow'}`}>{a.status}</span>
+                      <span className={`badge ${a.status === 'acknowledged' ? 'badge-success' : a.status === 'returned' ? 'badge-outline' : 'badge-yellow'}`}>{a.status === 'acknowledged' ? 'Received' : a.status === 'returned' ? 'Returned' : isMine ? 'Did you get it?' : 'Not confirmed yet'}</span>
                       {isHrAdmin && a.status !== 'returned' && (
-                        <button type="button" className="btn btn-outline btn-sm" onClick={async () => { await onboardingAddonService.returnAsset(a.id); await refreshSelected(selected.id); }}><RotateCcw size={11} /> Return</button>
+                        <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => void act(() => onboardingAddonService.returnAsset(a.id), 'Marked as returned.')}><RotateCcw size={11} /> Return</button>
                       )}
                     </div>
                   </div>
@@ -855,37 +1006,46 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
 
             {detailTab === 'probation' && (
               <div className="stack">
-                <div className="list-row">
-                  <div className="list-row-main" style={{ fontSize: '0.82rem' }}>
-                    Current schedule: <strong>{selected.probation_start_date || '—'}</strong> to <strong>{selected.probation_end_date || '—'}</strong> · Duration: <strong>{selected.probation_value === 0 ? 'No probation' : `${selected.probation_value ?? 6} ${selected.probation_unit || 'months'}`}</strong> · Status: <span className="badge badge-yellow">{selected.probation_status}</span>
+                {selected.probation_end_date && selected.probation_value !== 0 ? (
+                  <div className="onb-facts">
+                    <div className="list-row"><div><div className="card-sub">Starts</div><strong>{formatDay(selected.probation_start_date || selected.start_date, { year: 'numeric' })}</strong></div></div>
+                    <div className="list-row"><div><div className="card-sub">Ends</div><strong>{formatDay(selected.probation_end_date, { year: 'numeric' })}</strong></div></div>
+                    <div className="list-row"><div><div className="card-sub">Length</div><strong>{probationLength(selected)}</strong></div></div>
+                    <div className="list-row"><div><div className="card-sub">Status</div><strong>{PROBATION_TEXT[selected.probation_status] || selected.probation_status}</strong></div></div>
                   </div>
-                </div>
+                ) : (
+                  <div className="empty-state">
+                    {selected.probation_end_date ? 'There is no probation period.' : isHrAdmin ? 'No probation dates yet. Set them below.' : 'HR has not set the probation dates yet.'}
+                  </div>
+                )}
+                {isMine && !isHrAdmin && selected.probation_end_date && ['in_probation', 'extended'].includes(selected.probation_status) && (
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>HR and your manager set these dates. You will see the decision here when it is made.</div>
+                )}
 
                 {isHrAdmin && (
                   <form
                     className="atlas-card card-body stack"
-                    onSubmit={async (e) => {
+                    onSubmit={(e) => {
                       e.preventDefault();
-                      setBusy(true);
-                      try {
+                      void act(async () => {
                         await onboardingAddonService.updateProbation({
                           onboardingId: selected.id,
                           startDate: probStart,
                           value: probVal,
                           unit: probUnit,
                           customEndDate: probCustomEnd || null,
+                          // Saving dates for someone who has already joined starts their probation.
+                          status: selected.probation_status === 'not_started' && probVal > 0 && selected.status !== 'upcoming' ? 'in_probation' : null,
                         });
-                        setNotice('Custom probation duration saved & audited.');
-                        await refreshSelected(selected.id);
-                      } catch (err2: any) { setError(err2?.message); } finally { setBusy(false); }
+                      }, 'Probation dates saved.');
                     }}
                   >
-                    <strong style={{ fontSize: '0.84rem' }}>Edit Probation Duration (any custom days or months, e.g. 0 / 1 / 2 / 3 / 45 / 90 / 12)</strong>
+                    <strong style={{ fontSize: '0.84rem' }}>Change the dates</strong>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
                       <label className="atlas-field"><span className="atlas-label">Start Date</span><input className="atlas-input" type="date" value={probStart} onChange={(e) => setProbStart(e.target.value)} /></label>
                       <label className="atlas-field"><span className="atlas-label">Duration</span><input className="atlas-input" type="number" min={0} max={730} value={probVal} onChange={(e) => { setProbVal(Number(e.target.value)); setProbCustomEnd(''); }} /></label>
                       <label className="atlas-field"><span className="atlas-label">Unit</span><select className="atlas-input" value={probUnit} onChange={(e) => { setProbUnit(e.target.value as any); setProbCustomEnd(''); }}><option value="months">Months</option><option value="days">Days</option></select></label>
-                      <label className="atlas-field"><span className="atlas-label">Exact End Date Override</span><input className="atlas-input" type="date" value={probCustomEnd} onChange={(e) => setProbCustomEnd(e.target.value)} /></label>
+                      <label className="atlas-field"><span className="atlas-label">Or pick the last day</span><input className="atlas-input" type="date" value={probCustomEnd} onChange={(e) => setProbCustomEnd(e.target.value)} /></label>
                     </div>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' }}>
                       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
@@ -893,26 +1053,27 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
                           <button key={l} type="button" className="btn btn-outline btn-sm" onClick={() => { setProbVal(v); setProbUnit(u); setProbCustomEnd(''); }}>{l}</button>
                         ))}
                       </div>
-                      <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>Save Schedule</button>
+                      <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>Save dates</button>
                     </div>
                   </form>
                 )}
 
-                {isMgrUp && (
-                  <form onSubmit={async (e) => {
+                {managesOthers && !isMine && (
+                  <form onSubmit={(e) => {
                     e.preventDefault();
                     if (!probFeedback.trim()) return;
-                    await onboardingAddonService.submitProbationReview({ onboardingId: selected.id, feedback: probFeedback.trim(), recommendation: probRec, applyToCore: probApply });
-                    setProbFeedback('');
-                    await refreshSelected(selected.id);
+                    void act(async () => {
+                      await onboardingAddonService.submitProbationReview({ onboardingId: selected.id, feedback: probFeedback.trim(), recommendation: probRec, applyToCore: probApply });
+                      setProbFeedback('');
+                    }, probApply && isHrAdmin ? 'Decision saved and applied.' : 'Review saved. The employee does not see it until HR applies a decision.');
                   }} className="atlas-card card-body stack">
-                    <strong style={{ fontSize: '0.84rem' }}>Probation Review &amp; Recommendation</strong>
-                    <textarea className="atlas-input" rows={2} placeholder="Manager / HR probation review feedback…" value={probFeedback} onChange={(e) => setProbFeedback(e.target.value)} />
+                    <strong style={{ fontSize: '0.84rem' }}>Review and recommendation</strong>
+                    <textarea className="atlas-input" rows={2} placeholder="How is it going?" value={probFeedback} onChange={(e) => setProbFeedback(e.target.value)} />
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                       <select className="atlas-input" style={{ width: 'auto' }} value={probRec} onChange={(e) => setProbRec(e.target.value as any)}>
                         <option value="confirm">Confirm employment</option><option value="extend">Extend probation</option><option value="terminate">Terminate / exit</option>
                       </select>
-                      {isHrAdmin && <label style={{ fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: 5 }}><input type="checkbox" checked={probApply} onChange={(e) => setProbApply(e.target.checked)} /> Apply status to Atlas Core</label>}
+                      {isHrAdmin && <label style={{ fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: 5 }}><input type="checkbox" checked={probApply} onChange={(e) => setProbApply(e.target.checked)} /> Make this the final decision</label>}
                       <button type="submit" className="btn btn-primary btn-sm">Submit Review</button>
                     </div>
                   </form>
@@ -921,7 +1082,7 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
                 {details.reviews.map((r) => (
                   <div key={r.id} className="list-row">
                     <div className="list-row-main">
-                      <div><strong>{r.recommendation.toUpperCase()}</strong> ({r.reviewer_role}) {r.applied_to_core && <span className="badge badge-success">Applied to Core</span>}</div>
+                      <div><strong>{REVIEW_TEXT[r.recommendation] || r.recommendation}</strong> · {OWNER_TEXT[r.reviewer_role] || r.reviewer_role.replace(/_/g, ' ')} {r.applied_to_core && <span className="badge badge-success">Final</span>}</div>
                       <div className="card-sub">{r.feedback}</div>
                     </div>
                   </div>
@@ -931,32 +1092,51 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
 
             {detailTab === 'welcome' && (
               <div className="stack">
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
-                  <div className="list-row"><div><div className="card-sub">Welcome Sent</div><strong>{selected.welcome_sent_at ? new Date(selected.welcome_sent_at).toLocaleString('en-IN') : 'Pending'}</strong>{(selected.welcome_resend_count ?? 0) > 0 && <div className="card-sub">Resent {selected.welcome_resend_count}×</div>}</div></div>
-                  <div className="list-row"><div><div className="card-sub">Reporting Manager</div><strong>{selected.manager_name || 'Unassigned'}</strong></div></div>
-                  <div className="list-row"><div><div className="card-sub">Orientation Host</div><strong>{selected.orientation_host_name || 'HR Team'}</strong></div></div>
-                  <div className="list-row">
-                    <div style={{ flex: 1 }}>
-                      <div className="card-sub">Handbook Acknowledgement</div>
-                      {selected.policy_acknowledged_at ? (
-                        <span className="badge badge-success">Acknowledged {new Date(selected.policy_acknowledged_at).toLocaleDateString('en-IN')}</span>
-                      ) : (
-                        <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 4 }} onClick={async () => { await onboardingAddonService.acknowledgePolicy(selected.id); await refreshSelected(selected.id); }}>Acknowledge Now</button>
+                {!isHrAdmin && selected.welcome_message && (
+                  <p className="onb-hello">{selected.welcome_message}</p>
+                )}
+                <div className="onb-facts">
+                  <div className="list-row"><div><div className="card-sub">{isMine ? 'Your manager' : 'Manager'}</div><strong>{selected.manager_name || 'Not set'}</strong></div></div>
+                  <div className="list-row"><div><div className="card-sub">Who runs your orientation</div><strong>{selected.orientation_host_name || 'HR team'}</strong></div></div>
+                  <div className="list-row"><div><div className="card-sub">Orientation</div><strong>{selected.orientation_date ? [formatDay(selected.orientation_date), selected.orientation_time].filter(Boolean).join(', ') : 'Date not set yet'}</strong></div></div>
+                  {isHrAdmin && (
+                    <div className="list-row"><div><div className="card-sub">Welcome message</div><strong>{selected.welcome_sent_at ? `Sent ${formatDay(selected.welcome_sent_at)}` : 'Not sent yet'}</strong></div></div>
+                  )}
+                </div>
+
+                <div className="list-row" style={{ flexWrap: 'wrap', gap: 10 }}>
+                  <span className={`tone-icon ${selected.policy_acknowledged_at ? 'teal' : 'kesar'}`}><FileCheck size={15} /></span>
+                  <div className="list-row-main" style={{ whiteSpace: 'normal', flex: '1 1 180px' }}>
+                    <strong style={{ fontSize: '0.84rem' }}>Company handbook</strong>
+                    <div className="card-sub">
+                      {selected.policy_acknowledged_at
+                        ? `${isMine ? 'You' : selected.employee_name} confirmed reading it on ${formatDay(selected.policy_acknowledged_at)}.`
+                        : isMine ? (policiesLeft === null ? 'Read the company policies. This ticks itself when you finish the last one.' : policiesLeft ? `${policiesLeft} ${policiesLeft === 1 ? 'policy' : 'policies'} left to read. This ticks itself when you finish the last one.` : 'You have read every policy. Confirm it here for HR.') : `${selected.employee_name} has not confirmed reading it yet.`}
+                    </div>
+                    {selected.handbook_summary && !isHrAdmin && <div style={{ marginTop: 6, fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{selected.handbook_summary}</div>}
+                  </div>
+                  {isMine && (
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <button type="button" className={`btn btn-sm ${policiesLeft && !selected.policy_acknowledged_at ? 'btn-primary' : 'btn-outline'}`} onClick={() => navigate('/documents')}>{policiesLeft === 0 ? 'See the policies' : 'Read the policies'}</button>
+                      {!selected.policy_acknowledged_at && policiesLeft === 0 && (
+                        <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void act(() => onboardingAddonService.acknowledgePolicy(selected.id), 'Thank you. HR can see that you have read the handbook.')}>
+                          <Check size={12} /> I have read it
+                        </button>
                       )}
                     </div>
-                  </div>
+                  )}
                 </div>
 
                 {isHrAdmin ? (
                   <form
                     className="atlas-card card-body stack"
-                    onSubmit={async (e) => {
+                    onSubmit={(e) => {
                       e.preventDefault();
                       const agenda = welForm.agendaText.split('\n').map((line) => line.trim()).filter(Boolean).map((line) => {
                         const [time, title, owner] = line.split('|').map((s) => s.trim());
                         return { time: time || 'TBD', title: title || line, owner: owner || 'HR' };
                       });
-                      await onboardingAddonService.updateWelcome({
+                      void act(() => onboardingAddonService.updateWelcome({
                         onboardingId: selected.id,
                         welcomeMessage: welForm.message,
                         orientationDate: welForm.orientationDate || null,
@@ -966,9 +1146,7 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
                         handbookSummary: welForm.handbook,
                         dayOneAgenda: agenda,
                         resendNotification: true,
-                      });
-                      setNotice('Welcome journey updated & notification resent to employee.');
-                      await refreshSelected(selected.id);
+                      }), `Saved, and ${selected.employee_name} got a notification.`);
                     }}
                   >
                     <label className="atlas-field"><span className="atlas-label">Welcome Message</span><textarea className="atlas-input" rows={2} value={welForm.message} onChange={(e) => setWelForm({ ...welForm, message: e.target.value })} /></label>
@@ -978,23 +1156,29 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
                       <label className="atlas-field"><span className="atlas-label">Meeting Link</span><input className="atlas-input" placeholder="https://meet.google.com/…" value={welForm.meetingUrl} onChange={(e) => setWelForm({ ...welForm, meetingUrl: e.target.value })} /></label>
                       <label className="atlas-field"><span className="atlas-label">Orientation Host</span><select className="atlas-input" value={welForm.hostId} onChange={(e) => setWelForm({ ...welForm, hostId: e.target.value })}><option value="">HR Team</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
                     </div>
-                    <label className="atlas-field"><span className="atlas-label">Company Handbook Summary</span><textarea className="atlas-input" rows={2} value={welForm.handbook} onChange={(e) => setWelForm({ ...welForm, handbook: e.target.value })} /></label>
-                    <label className="atlas-field"><span className="atlas-label">Day-1 Agenda (`Time | Session | Owner`, one per line)</span><textarea className="atlas-input" rows={3} value={welForm.agendaText} onChange={(e) => setWelForm({ ...welForm, agendaText: e.target.value })} /></label>
+                    <label className="atlas-field"><span className="atlas-label">Handbook in short</span><textarea className="atlas-input" rows={2} value={welForm.handbook} onChange={(e) => setWelForm({ ...welForm, handbook: e.target.value })} /></label>
+                    <label className="atlas-field"><span className="atlas-label">Day-one plan (one per line: time | what | who)</span><textarea className="atlas-input" rows={3} value={welForm.agendaText} onChange={(e) => setWelForm({ ...welForm, agendaText: e.target.value })} /></label>
                     <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                      <button type="submit" className="btn btn-primary btn-sm"><Send size={12} /> Save &amp; Resend Welcome</button>
+                      <button type="submit" className="btn btn-primary btn-sm"><Send size={12} /> {selected.welcome_sent_at ? 'Save and send again' : 'Save and send welcome'}</button>
                     </div>
                   </form>
                 ) : (
-                  <div className="atlas-card card-body stack">
-                    <p style={{ margin: 0, fontSize: '0.86rem', lineHeight: 1.55 }}>{selected.welcome_message}</p>
-                    {selected.orientation_meeting_url && (
-                      <a href={selected.orientation_meeting_url} target="_blank" rel="noreferrer" className="btn btn-outline btn-sm" style={{ alignSelf: 'flex-start' }}>Join Orientation Meeting</a>
-                    )}
-                    {selected.handbook_summary && <div className="card-sub"><strong>Handbook:</strong> {selected.handbook_summary}</div>}
-                    {(selected.day_one_agenda || DEFAULT_AGENDA).map((a, i) => (
-                      <div key={i} className="list-row"><strong>{a.time}</strong><span className="list-row-main">{a.title}</span><span className="badge badge-outline">{a.owner}</span></div>
-                    ))}
-                  </div>
+                  // The day-one plan starts out as a sample for HR to edit, so it is shown once HR has sent it.
+                  selected.welcome_sent_at && (selected.day_one_agenda || []).length > 0 ? (
+                    <div className="stack" style={{ gap: 6 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <strong style={{ fontSize: '0.84rem' }}>Day one, {formatDay(selected.orientation_date || selected.start_date)}</strong>
+                        {selected.orientation_meeting_url && (selected.orientation_date || selected.start_date) >= getLocalDateString() && (
+                          <a href={selected.orientation_meeting_url} target="_blank" rel="noreferrer" className="btn btn-outline btn-sm">Join the orientation call</a>
+                        )}
+                      </div>
+                      {(selected.day_one_agenda || []).map((a, i) => (
+                        <div key={i} className="list-row"><strong className="tabular-nums" style={{ minWidth: 74, fontSize: '0.8rem' }}>{a.time}</strong><span className="list-row-main" style={{ whiteSpace: 'normal', fontSize: '0.84rem' }}>{a.title}</span><span className="badge badge-outline">{a.owner}</span></div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="empty-state">HR has not shared a day-one plan.</div>
+                  )
                 )}
               </div>
             )}

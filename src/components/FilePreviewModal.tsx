@@ -13,6 +13,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({ file, onClos
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
+  const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   const [textContent, setTextContent] = useState<string | null>(null);
 
   useEffect(() => {
@@ -25,6 +26,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({ file, onClos
     let isMounted = true;
     setLoading(true);
     setError(null);
+    setDownloadUrl(null);
     setSignedUrl(null);
     setTextContent(null);
 
@@ -36,12 +38,13 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({ file, onClos
       .then(async (res) => {
         if (!isMounted) return;
         if (res.error || !res.url) {
-          setError(res.error || 'Failed to generate secure preview URL');
+          setError(res.error || 'The file could not be opened.');
           setLoading(false);
           return;
         }
 
         setSignedUrl(res.url);
+        setDownloadUrl(res.downloadUrl || res.url);
 
         if (isText) {
           try {
@@ -85,9 +88,9 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({ file, onClos
       maxWidth={860}
     >
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
-        {signedUrl && (
+        {downloadUrl && !error && (
           <a
-            href={signedUrl}
+            href={downloadUrl}
             download={file.name}
             target="_blank"
             rel="noreferrer"
@@ -109,17 +112,17 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({ file, onClos
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          background: '#0A101E',
-          color: '#E2E8F0',
+          background: 'var(--surface-sunken)',
+          color: 'var(--text-secondary)',
         }}
       >
         {loading ? (
-          <div style={{ textAlign: 'center', color: '#94A3B8' }}>
-            <Loader2 size={30} className="animate-spin" style={{ margin: '0 auto 10px', color: 'var(--accent-gold-bright)' }} />
-            <p style={{ fontSize: '0.85rem' }}>Generating secure preview…</p>
+          <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+            <Loader2 size={30} className="animate-spin" style={{ margin: '0 auto 10px', color: 'var(--kesar-500)' }} />
+            <p style={{ fontSize: '0.85rem' }}>Opening the file…</p>
           </div>
         ) : error ? (
-          <div style={{ padding: 24, borderRadius: 10, color: '#FCA5A5', textAlign: 'center', maxWidth: 420 }}>
+          <div style={{ padding: 24, borderRadius: 10, color: 'var(--status-danger)', textAlign: 'center', maxWidth: 420 }}>
             <AlertCircle size={28} style={{ margin: '0 auto 8px' }} />
             <p style={{ fontSize: '0.88rem', fontWeight: 600 }}>{error}</p>
           </div>
@@ -127,6 +130,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({ file, onClos
           <img
             src={signedUrl}
             alt={file.name}
+            onError={() => setError('This picture could not be shown. Try downloading it.')}
             style={{ maxWidth: '100%', maxHeight: '60dvh', objectFit: 'contain', borderRadius: 8 }}
           />
         ) : isPdf && signedUrl && !isLocalMock ? (
@@ -142,8 +146,8 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({ file, onClos
               maxHeight: '60dvh',
               overflow: 'auto',
               padding: 16,
-              background: '#111827',
-              color: '#E2E8F0',
+              background: 'var(--surface-card)',
+              color: 'var(--text-primary)',
               borderRadius: 8,
               fontSize: '0.8rem',
               fontFamily: 'var(--font-mono)',
@@ -155,14 +159,14 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({ file, onClos
           </pre>
         ) : (
           <div style={{ textAlign: 'center', padding: '2rem 1rem' }}>
-            <FileText size={44} style={{ margin: '0 auto 12px', color: 'var(--accent-gold-bright)' }} />
-            <h2 style={{ fontSize: '1rem', color: '#FFFFFF', marginBottom: 6 }}>
-              {isLocalMock ? 'Local Dev File Record' : 'Preview Unavailable'}
+            <FileText size={44} style={{ margin: '0 auto 12px', color: 'var(--text-muted)' }} />
+            <h2 style={{ fontSize: '1rem', color: 'var(--text-primary)', marginBottom: 6 }}>
+              {isLocalMock ? 'Local Dev File Record' : 'No preview for this type'}
             </h2>
-            <p style={{ fontSize: '0.84rem', color: '#94A3B8', maxWidth: 380, margin: '0 auto 16px' }}>
+            <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', maxWidth: 380, margin: '0 auto 16px' }}>
               {isLocalMock
                 ? `File metadata (${file.name}, ${file.size}) is active in local dev mode. Connect Supabase Storage for live binary streaming.`
-                : `Inline preview is not supported for .${ext} files.`}
+                : `A .${ext} file cannot be shown here. Download it to open it.`}
             </p>
           </div>
         )}

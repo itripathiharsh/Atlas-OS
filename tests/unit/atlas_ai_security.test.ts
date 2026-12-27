@@ -209,11 +209,11 @@ describe('Atlas AI Grounding & Security Hardening Test Suite (§₹0 First)', ()
       peopleSignal: { activeCount: 45, onLeaveTodayCount: 2, newJoinersCount: 1, upcomingExitsCount: 0 }
     };
 
-    it('CEO receives fact-grounded risk briefing with explicit recommendations and sources', async () => {
+    it('CEO receives a risk briefing built from real project numbers, with sources', async () => {
       const brief = await ceoService.askAtlasExecutiveBrief('What is at risk right now?', mockCEOContextData, mockCEO);
-      expect(brief.answer).toContain('**FACT:**');
       expect(brief.answer).toContain('Atlas Client Launch');
-      expect(brief.answer).toContain('**RECOMMENDATION:**');
+      expect(brief.answer).toContain('2 overdue, 0 blocked');
+      expect(brief.answer).toMatch(/Why: .+/);
       expect(brief.sources).toContain('Strategic Projects Register');
     });
 

@@ -151,6 +151,13 @@ export const onboardingAddonService = {
     return data as OnboardingDashboard;
   },
 
+  /** Whether this person has an onboarding journey that isn't finished yet. */
+  async hasOpenJourney(userId: string): Promise<boolean> {
+    if (!isSupabaseConfigured) return false;
+    const { data, error } = await supabase.from('hr_onboarding').select('id, status').eq('user_id', userId);
+    return !error && (data || []).some((j: { status: string }) => j.status !== 'completed');
+  },
+
   async getTemplates(): Promise<OnboardingTemplate[]> {
     ensureDb();
     const [{ data: tpls, error }, { data: items }] = await Promise.all([
@@ -217,18 +224,24 @@ export const onboardingAddonService = {
     return onbId;
   },
 
-  async getJourneyDetails(onboardingId: string): Promise<{ items: any[]; documents: any[]; assets: any[]; reviews: any[] }> {
+  async getJourneyDetails(onboardingId: string, userId: string): Promise<{ items: any[]; documents: any[]; assets: any[]; equipment: any[]; reviews: any[] }> {
     ensureDb();
-    const [items, docs, assets, reviews] = await Promise.all([
-      supabase.from('hr_onboarding_items').select('*').eq('onboarding_id', onboardingId).order('due_date'),
-      supabase.from('onboarding_documents').select('*').eq('onboarding_id', onboardingId).order('created_at'),
+    const [items, docs, assets, equipment, reviews] = await Promise.all([
+      supabase.from('hr_onboarding_items').select('*').eq('onboarding_id', onboardingId).order('due_date').order('created_at').order('title'),
+      supabase.from('onboarding_documents').select('*').eq('onboarding_id', onboardingId).order('created_at').order('title'),
       supabase.from('onboarding_asset_allocations').select('*').eq('onboarding_id', onboardingId).order('allocated_at', { ascending: false }),
+      supabase.from('it_assets').select('id, tag, name, category, serial').eq('assigned_to', userId).order('name'),
       supabase.from('onboarding_probation_reviews').select('*').eq('onboarding_id', onboardingId).order('created_at', { ascending: false }),
     ]);
+    const failed = items.error || docs.error || assets.error || equipment.error || reviews.error;
+    if (failed) throw failed;
+    const handedOver = new Set((assets.data || []).map((a: any) => a.it_asset_id));
     return {
       items: items.data || [],
       documents: docs.data || [],
       assets: assets.data || [],
+      // Things IT gave this person outside the joining checklist.
+      equipment: (equipment.data || []).filter((a: any) => !handedOver.has(a.id)),
       reviews: reviews.data || [],
     };
   },
@@ -314,7 +327,7 @@ export const onboardingAddonService = {
 
   async toggleTaskItem(itemId: string, completed: boolean): Promise<void> {
     ensureDb();
-    const { error } = await supabase.from('hr_onboarding_items').update({ completed, completed_at: completed ? new Date().toISOString() : null }).eq('id', itemId);
+    const { error } = await supabase.rpc('set_onboarding_item_done', { p_item_id: itemId, p_done: completed });
     if (error) throw error;
   },
 
@@ -332,8 +345,16 @@ export const onboardingAddonService = {
 
   async acknowledgePolicy(onboardingId: string): Promise<void> {
     ensureDb();
-    const { error } = await supabase.from('hr_onboarding').update({ policy_acknowledged_at: new Date().toISOString() }).eq('id', onboardingId);
+    const { error } = await supabase.rpc('acknowledge_onboarding_handbook', { p_onboarding_id: onboardingId });
     if (error) throw error;
+  },
+
+  /** With a title, asks for that one document. Without, asks for the usual joining documents. */
+  async requestDocuments(onboardingId: string, title?: string): Promise<number> {
+    ensureDb();
+    const { data, error } = await supabase.rpc('request_onboarding_documents', { p_onboarding_id: onboardingId, p_title: title || null });
+    if (error) throw error;
+    return Number(data) || 0;
   },
 
   async reviewDocument(docId: string, status: 'verified' | 'rejected' | 'resubmission_requested', comment?: string): Promise<void> {

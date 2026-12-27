@@ -1,5 +1,13 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { EchoKeyError, GROQ_URL, keyRefused, pickKey, recordUse } from '../_shared/echoKey.mjs';
+
+/** Only for choosing the key. Company data is read with the caller's own rights. */
+async function keyRpc(name: string, args: Record<string, unknown>) {
+  const { data, error } = await createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!).rpc(name, args);
+  if (error) throw new Error(`${name}: ${error.message}`);
+  return data;
+}
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -51,8 +59,9 @@ serve(async (req) => {
       });
     }
 
-    const groqApiKey = Deno.env.get('GROQ_API_KEY');
-    if (!groqApiKey) {
+    // The same key, the same switch and the same limits as Atlas Echo.
+    const picked = await pickKey({ userId: user.id, rpc: keyRpc, env: { sharedKey: Deno.env.get('GROQ_API_KEY') ?? '', encryptionKey: Deno.env.get('EXTENSIONS_ENCRYPTION_KEY') ?? '' } });
+    if (picked.needsKey) {
       return new Response(JSON.stringify({ error: 'AI service not configured.' }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         status: 503,
@@ -85,10 +94,10 @@ serve(async (req) => {
     ].join('\n');
 
     // 4. Call LLM with Strict Security & Grounding Directives
-    const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const groqRes = await fetch(`${GROQ_URL}/openai/v1/chat/completions`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${groqApiKey}`,
+        'Authorization': `Bearer ${picked.key}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -116,6 +125,7 @@ CRITICAL SECURITY RULES:
       })
     });
 
+    if (groqRes.status === 401) throw await keyRefused(picked, keyRpc);
     if (!groqRes.ok) {
       const groqError = await groqRes.json().catch(() => ({}));
       const message = groqError?.error?.message || `Groq API returned status ${groqRes.status}`;
@@ -126,6 +136,7 @@ CRITICAL SECURITY RULES:
     }
 
     const groqData = await groqRes.json();
+    await recordUse(keyRpc, user.id, { kind: 'chat', tokens: Number(groqData?.usage?.total_tokens || 0), model: 'openai/gpt-oss-20b', own: picked.own });
     const answer = groqData?.choices?.[0]?.message?.content;
 
     if (!answer || typeof answer !== 'string' || answer.length < 5) {
@@ -148,6 +159,9 @@ CRITICAL SECURITY RULES:
       }
     );
   } catch (error: any) {
+    if (error instanceof EchoKeyError) {
+      return new Response(JSON.stringify({ code: error.code, error: error.message }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: error.status });
+    }
     return new Response(JSON.stringify({ error: error?.message || 'Internal server error.' }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 500,

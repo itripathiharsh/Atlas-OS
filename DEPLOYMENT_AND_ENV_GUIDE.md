@@ -30,9 +30,10 @@ All tenant data is scoped by `organisation_id` with PostgreSQL `AS RESTRICTIVE` 
 | `EMAIL_FROM` | `notifications-worker` | Verified sender address, e.g. `Atlas OS <no-reply@yourdomain.com>`. |
 | `WEBHOOK_DISPATCHER_SECRET` | `webhooks-dispatcher` | Shared secret header (`x-worker-secret`) for webhook retry worker. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | `google-integration` | Optional Google Calendar/Meet OAuth credentials. |
-| `EXTENSIONS_ENCRYPTION_KEY` | `extensions` | 32-byte base64 AES-256-GCM key for outbound connector secrets. |
-| `GROQ_API_KEY` | `atlas-echo`, `nexus-ai` | Optional Groq AI provider key (strictly server-side). |
-| `GROQ_MODEL` | `atlas-echo` | Optional Groq model override (defaults to `llama-3.3-70b-versatile`). |
+| `EXTENSIONS_ENCRYPTION_KEY` | `extensions` | 32-byte base64 AES-256-GCM key for outbound connector secrets. Also used by `hirewise`, and by `atlas-echo` to lock the API key a company adds for Echo. If it changes, every saved key has to be added again. |
+| `HIREWISE_URL`, `HIREWISE_PROVISION_SECRET`, `HIREWISE_CRON_SECRET` | `hirewise` | Where Hirewise runs, the secret both servers share (32+ characters), and the secret for the once-a-minute schedule. |
+| `GROQ_API_KEY` | `atlas-echo`, `nexus-ai` | The Groq key of the owner of Atlas. Every company uses it, up to the maximum the owner sets in Add-ons, Configure Echo, API key. Without it, each company has to add its own key there. For local work, put it in `.env.server.local`. |
+| `GROQ_MODEL` | `atlas-echo` | Optional Groq model override (defaults to `openai/gpt-oss-120b`). |
 
 ---
 
@@ -42,6 +43,10 @@ All tenant data is scoped by `organisation_id` with PostgreSQL `AS RESTRICTIVE` 
    supabase db push
    ```
    Applies `001` through `036_phase4_helpdesk_api_webhooks_compliance.sql`.
+   Then say who owns the product, once, in the SQL editor. This person (and nobody else) gets the messages from the public contact page:
+   ```sql
+   INSERT INTO public.product_owners (user_id) SELECT id FROM public.profiles WHERE email = '<your sign-in email>';
+   ```
 2. **Deploy Edge Functions:**
    ```bash
    supabase functions deploy notifications-worker
@@ -49,6 +54,7 @@ All tenant data is scoped by `organisation_id` with PostgreSQL `AS RESTRICTIVE` 
    supabase functions deploy webhooks-dispatcher
    supabase functions deploy google-integration
    supabase functions deploy extensions
+   supabase functions deploy hirewise --no-verify-jwt   # checks the session itself; the schedule has no session
    supabase functions deploy atlas-echo
    supabase functions deploy nexus-ai
    ```

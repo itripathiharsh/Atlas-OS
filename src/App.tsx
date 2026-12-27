@@ -1,5 +1,4 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
-import { flushSync } from 'react-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -8,6 +7,7 @@ import { EchoWidget } from './components/echo/EchoWidget';
 import { onEchoEntitlementChange } from './services/echoService';
 import { ADDON_ROUTE_MAP, AddonCatalogItem, addonsService, onAddonsChange } from './services/addonsService';
 import { QuickCreateModal } from './components/QuickCreateModal';
+import { withViewTransition } from './lib/viewTransition';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './context/ToastContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -17,6 +17,7 @@ import { AuthScreens } from './screens/AuthScreens';
 import { SystemScreens } from './screens/SystemScreens';
 import { accessControlService } from './services/accessControlService';
 import { ALL_ROUTES } from './data/routeDirectory';
+import { canOpenPage } from './lib/pageAccess';
 
 // Code-split Lazy Screens
 const MyWorkScreen = lazy(() => import('./screens/MyWorkScreen').then((m) => ({ default: m.MyWorkScreen })));
@@ -28,7 +29,6 @@ const AttendanceScreen = lazy(() => import('./screens/AttendanceScreen').then((m
 const PayrollScreen = lazy(() => import('./screens/PayrollScreen').then((m) => ({ default: m.PayrollScreen })));
 const PerformanceScreen = lazy(() => import('./screens/PerformanceScreen').then((m) => ({ default: m.PerformanceScreen })));
 const TalentAssetsScreen = lazy(() => import('./screens/TalentAssetsScreen').then((m) => ({ default: m.TalentAssetsScreen })));
-const InternWorkspaceScreen = lazy(() => import('./screens/InternWorkspaceScreen').then((m) => ({ default: m.InternWorkspaceScreen })));
 const CEOCommandCenterScreen = lazy(() => import('./screens/CEOCommandCenterScreen').then((m) => ({ default: m.CEOCommandCenterScreen })));
 const CalendarScreen = lazy(() => import('./screens/CalendarScreen').then((m) => ({ default: m.CalendarScreen })));
 const MeetingsScreen = lazy(() => import('./screens/MeetingsScreen').then((m) => ({ default: m.MeetingsScreen })));
@@ -39,6 +39,7 @@ const PartnershipsScreen = lazy(() => import('./screens/PartnershipsScreen').the
 const AvailabilityScreen = lazy(() => import('./screens/AvailabilityScreen').then((m) => ({ default: m.AvailabilityScreen })));
 const LeaveScreen = lazy(() => import('./screens/LeaveScreen').then((m) => ({ default: m.LeaveScreen })));
 const ExtensionsScreen = lazy(() => import('./screens/ExtensionsScreen').then((m) => ({ default: m.ExtensionsScreen })));
+const HirewiseScreen = lazy(() => import('./screens/HirewiseScreen').then((m) => ({ default: m.HirewiseScreen })));
 const AddonUnavailableScreen = lazy(() => import('./screens/AddonUnavailableScreen').then((m) => ({ default: m.AddonUnavailableScreen })));
 const AddonModuleScreen = lazy(() => import('./screens/AddonModuleScreen').then((m) => ({ default: m.AddonModuleScreen })));
 const EmployeeOnboardingScreen = lazy(() => import('./screens/EmployeeOnboardingScreen').then((m) => ({ default: m.EmployeeOnboardingScreen })));
@@ -50,6 +51,9 @@ const PerformanceOkrsScreen = lazy(() => import('./screens/PerformanceOkrsScreen
 const LmsScreen = lazy(() => import('./screens/LmsScreen').then((m) => ({ default: m.LmsScreen })));
 const IntegrationHubScreen = lazy(() => import('./screens/IntegrationHubScreen').then((m) => ({ default: m.IntegrationHubScreen })));
 const LandingScreen = lazy(() => import('./screens/LandingScreen'));
+const TermsScreen = lazy(() => import('./screens/TermsScreen'));
+const ContactScreen = lazy(() => import('./screens/ContactScreen'));
+const AccessRequestsScreen = lazy(() => import('./screens/AccessRequestsScreen'));
 const NotificationsScreen = lazy(() => import('./screens/NotificationsScreen').then((m) => ({ default: m.NotificationsScreen })));
 const InsightsScreen = lazy(() => import('./screens/InsightsScreen').then((m) => ({ default: m.InsightsScreen })));
 const AdminScreen = lazy(() => import('./screens/AdminScreen').then((m) => ({ default: m.AdminScreen })));
@@ -79,16 +83,26 @@ const SINGULAR_REDIRECTS: Record<string, string> = {
   '/task': '/my-work',
   '/project': '/projects',
   '/person': '/people',
-  '/department': '/organisation',
-  '/team': '/organisation',
+  '/organisation': '/people?view=chart',
+  '/department': '/people?view=chart',
+  '/team': '/people?view=chart',
   '/document': '/knowledge',
   '/file': '/files',
   '/announcement': '/announcements',
   '/discussion': '/discussions',
   '/partner': '/partnerships',
-  '/contact': '/partnerships',
   '/meeting': '/meetings',
+  '/my-work/tasks': '/my-work',
+  '/my-work/projects': '/projects',
+  '/intern': '/my-work',
 };
+
+/** Pages that search and the menu do not list. */
+const UNLISTED_TITLES: Record<string, string> = { '/terms': 'Terms of use', '/contact': 'Request access', '/admin/access-requests': 'Access requests' };
+
+/** Pages that moved: the chart now lives in the Directory, and the intern page is part of My Work. */
+const movedTo = (path: string): string | undefined =>
+  SINGULAR_REDIRECTS[path] ?? (/^\/(organisation|department|team)\//.test(path) ? '/people?view=chart' : /^\/people\/intern(\/|$)/.test(path) ? '/my-work' : undefined);
 
 const ScreenLoadingFallback: React.FC = () => (
   <div aria-busy="true" aria-label="Loading" style={{ padding: '1rem 1.25rem 2rem' }}>
@@ -102,23 +116,6 @@ const ScreenLoadingFallback: React.FC = () => (
   </div>
 );
 
-/** Runs a DOM update inside a View Transition when the browser supports it. */
-function withViewTransition(update: () => void) {
-  type VT = { ready: Promise<void>; finished: Promise<void>; updateCallbackDone: Promise<void> };
-  const doc = document as Document & { startViewTransition?: (cb: () => void) => VT };
-  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  if (doc.startViewTransition && !reduce && document.visibilityState === 'visible') {
-    const t = doc.startViewTransition(() => flushSync(update));
-    // A transition can be skipped (hidden tab, rapid navigation); the DOM update still runs, so swallow the rejection.
-    const ignore = () => {};
-    t.ready.catch(ignore);
-    t.finished.catch(ignore);
-    t.updateCallbackDone.catch(ignore);
-  } else {
-    update();
-  }
-}
-
 function AppContent() {
   const { user, loading, authNotice } = useAuth();
   const [currentPath, setCurrentPath] = useState<string>(window.location.pathname === '/' ? '/' : window.location.pathname);
@@ -131,12 +128,14 @@ function AppContent() {
   const [addonsLoaded, setAddonsLoaded] = useState<boolean>(false);
   const [createOpen, setCreateOpen] = useState<boolean>(false);
   const [initialCreateType, setInitialCreateType] = useState<'task' | 'project' | 'meeting' | 'doc' | 'announcement'>('task');
+  const [initialDocCategory, setInitialDocCategory] = useState('');
 
   const navigate = (path: string) => {
     if (path === window.location.pathname) return;
     window.history.pushState({}, '', path);
     withViewTransition(() => {
-      setCurrentPath(path);
+      // Read it now, not before: Back may have been pressed while this change was starting.
+      setCurrentPath(window.location.pathname);
       setMobileNavOpen(false);
     });
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -155,10 +154,12 @@ function AppContent() {
 
   useEffect(() => {
     const match = ALL_ROUTES.find((r) => r.path === currentPath);
-    document.title = match ? `${match.title} · Atlas` : 'Atlas — People OS for Indian teams';
+    const named = UNLISTED_TITLES[currentPath] ?? match?.title;
+    document.title = named ? `${named} · Atlas` : 'Atlas · The people OS for teams everywhere';
   }, [currentPath]);
 
-  const openCreate = (typeOverride?: 'task' | 'project' | 'meeting' | 'doc' | 'announcement') => {
+  const openCreate = (typeOverride?: 'task' | 'project' | 'meeting' | 'doc' | 'announcement', docCategory = '') => {
+    setInitialDocCategory(docCategory);
     if (typeOverride) {
       setInitialCreateType(typeOverride);
     } else if (currentPath.startsWith('/my-work') || currentPath.startsWith('/task')) {
@@ -217,10 +218,10 @@ function AppContent() {
     };
   }, [refreshAddons]);
   useEffect(() => {
-    const target = accessGranted && AUTH_PATHS.includes(currentPath) ? '/my-work' : SINGULAR_REDIRECTS[currentPath];
+    const target = accessGranted && AUTH_PATHS.includes(currentPath) ? '/my-work' : movedTo(currentPath);
     if (target) {
       window.history.replaceState({}, '', target);
-      setCurrentPath(target);
+      setCurrentPath(target.split('?')[0]);
     }
   }, [accessGranted, currentPath]);
 
@@ -252,6 +253,22 @@ function AppContent() {
     return (
       <Suspense fallback={<div style={{ minHeight: '100dvh', background: '#08070A' }} />}>
         <LandingScreen navigate={navigate} signedIn={accessGranted} />
+      </Suspense>
+    );
+  }
+
+  if (currentPath === '/terms') {
+    return (
+      <Suspense fallback={<div style={{ minHeight: '100dvh', background: '#08070A' }} />}>
+        <TermsScreen navigate={navigate} signedIn={accessGranted} />
+      </Suspense>
+    );
+  }
+
+  if (currentPath === '/contact') {
+    return (
+      <Suspense fallback={<div style={{ minHeight: '100dvh', background: '#08070A' }} />}>
+        <ContactScreen navigate={navigate} signedIn={accessGranted} />
       </Suspense>
     );
   }
@@ -298,17 +315,20 @@ function AppContent() {
   }
 
   const renderScreen = () => {
+    // The owner of the product may have any role here, so this page checks for itself who is asking.
+    if (currentPath === '/admin/access-requests') return <AccessRequestsScreen navigate={navigate} />;
+    if (user && !canOpenPage(user, currentPath)) {
+      return <SystemScreens type="denied" navigate={navigate} />;
+    }
     if (
       currentPath === '/' ||
       AUTH_PATHS.includes(currentPath) ||
-      currentPath === '/my-work' ||
-      currentPath === '/my-work/tasks' ||
-      currentPath === '/my-work/projects'
+      currentPath === '/my-work'
     ) {
-      return <MyWorkScreen navigate={navigate} openCreate={() => openCreate('task')} openAI={() => setAiOpen(true)} />;
+      return <MyWorkScreen navigate={navigate} openCreate={() => openCreate('task')} />;
     }
 
-    if (SINGULAR_REDIRECTS[currentPath]) {
+    if (movedTo(currentPath)) {
       return null; // redirected in an effect — never set state during render
     }
 
@@ -336,12 +356,6 @@ function AppContent() {
       }
       return <CEOCommandCenterScreen navigate={navigate} />;
     }
-    if (currentPath === '/people/intern' || currentPath.startsWith('/people/intern/') || currentPath === '/intern') {
-      if (!accessControlService.canAccessInternWorkspace(user)) {
-        return <SystemScreens type="denied" navigate={navigate} />;
-      }
-      return <InternWorkspaceScreen navigate={navigate} />;
-    }
     if (currentPath === '/people/hr' || currentPath.startsWith('/people/hr/') || currentPath === '/people/hr-operations') {
       if (!accessControlService.isHR(user)) {
         return <SystemScreens type="denied" navigate={navigate} />;
@@ -360,17 +374,14 @@ function AppContent() {
       return <PerformanceScreen navigate={navigate} />;
     }
     if (currentPath === '/talent' || currentPath.startsWith('/talent/')) {
-      return <TalentAssetsScreen navigate={navigate} />;
+      return <TalentAssetsScreen navigate={navigate} hirewiseEnabled={!!addonsCatalog.find((a) => a.id === 'hirewise')?.runtime_access} />;
     }
 
     if (currentPath === '/people') {
-      return <PeopleScreen viewMode="directory" navigate={navigate} />;
+      return <PeopleScreen navigate={navigate} />;
     }
     if (currentPath.startsWith('/person/')) {
-      return <PeopleScreen personId={currentPath.split('/')[2]} viewMode="profile" navigate={navigate} />;
-    }
-    if (currentPath === '/organisation' || currentPath.startsWith('/department/') || currentPath.startsWith('/team/')) {
-      return <PeopleScreen viewMode="org_chart" navigate={navigate} />;
+      return <PeopleScreen personId={currentPath.split('/')[2]} navigate={navigate} />;
     }
     if (currentPath === '/calendar') {
       return <CalendarScreen navigate={navigate} openCreate={() => openCreate('meeting')} />;
@@ -390,12 +401,12 @@ function AppContent() {
       );
     }
     if (currentPath === '/knowledge' || currentPath.startsWith('/knowledge/')) {
-      return <KnowledgeScreen subView="hub" navigate={navigate} openCreate={() => openCreate('doc')} />;
+      return <KnowledgeScreen subView="hub" navigate={navigate} openCreate={(category) => openCreate('doc', category)} />;
     }
     if (currentPath.startsWith('/document/')) {
       const parts = currentPath.split('/');
       const sub = parts[3] === 'edit' ? 'edit' : parts[3] === 'history' ? 'history' : 'doc';
-      return <KnowledgeScreen docId={parts[2]} subView={sub as any} navigate={navigate} openCreate={() => openCreate('doc')} />;
+      return <KnowledgeScreen docId={parts[2]} subView={sub as any} navigate={navigate} openCreate={(category) => openCreate('doc', category)} />;
     }
     if (currentPath === '/files' || currentPath.startsWith('/files/') || currentPath.startsWith('/file/')) {
       const fileId = currentPath.startsWith('/file/') ? currentPath.split('/')[2] : undefined;
@@ -428,7 +439,7 @@ function AppContent() {
         return <SystemScreens type="denied" navigate={navigate} />;
       }
       const partnerId = currentPath.startsWith('/partner/') ? currentPath.split('/')[2] : undefined;
-      return <PartnershipsScreen partnerId={partnerId} navigate={navigate} openCreate={() => setCreateOpen(true)} />;
+      return <PartnershipsScreen partnerId={partnerId} navigate={navigate} />;
     }
     if (currentPath === '/availability' || currentPath.startsWith('/availability/')) {
       return <AvailabilityScreen navigate={navigate} openCreate={() => setCreateOpen(true)} />;
@@ -448,6 +459,9 @@ function AppContent() {
         if (!item?.runtime_access) {
           return <AddonUnavailableScreen name={matched.name} isAdmin={user?.role === 'super_admin' || user?.role === 'admin'} navigate={navigate} />;
         }
+        if (item.id === 'hirewise') {
+          return <HirewiseScreen navigate={navigate} onboardingEnabled={!!addonsCatalog.find((a) => a.id === 'employee_onboarding')?.runtime_access} />;
+        }
         return <AddonModuleScreen addon={item} navigate={navigate} onRefresh={refreshAddons} />;
       }
     }
@@ -465,9 +479,6 @@ function AppContent() {
       const item = addonsCatalog.find((a) => a.id === 'payroll_expense_intel');
       if (!item?.runtime_access) {
         return <AddonUnavailableScreen name="Payroll & Expense Intelligence" isAdmin={user?.role === 'super_admin' || user?.role === 'admin'} navigate={navigate} />;
-      }
-      if (user && !accessControlService.isManagerOrAbove(user.role) && !accessControlService.isHR(user)) {
-        return <SystemScreens type="denied" navigate={navigate} />;
       }
       return <PayrollExpenseIntelScreen navigate={navigate} />;
     }
@@ -539,9 +550,6 @@ function AppContent() {
       return <DocumentsScreen navigate={navigate} />;
     }
     if (currentPath === '/reports' || currentPath.startsWith('/reports/')) {
-      if (user && !accessControlService.canAccessRoute(user, 'insights') && !accessControlService.isHR(user)) {
-        return <SystemScreens type="denied" navigate={navigate} />;
-      }
       return <ReportsScreen navigate={navigate} />;
     }
     if (currentPath === '/requests' || currentPath.startsWith('/requests/')) {
@@ -566,7 +574,7 @@ function AppContent() {
             <div className="atlas-card card-body stack" style={{ maxWidth: 520, margin: '40px auto', textAlign: 'center' }}>
               <h2>Atlas Echo is not enabled</h2>
               <p className="card-sub">An organisation administrator can activate the Atlas Echo add-on from the Add-ons page.</p>
-              <div><button type="button" className="btn btn-primary btn-sm" onClick={() => navigate('/add-ons')}>Go to Add-ons</button></div>
+              {canOpenPage(user, '/add-ons') && <div><button type="button" className="btn btn-primary btn-sm" onClick={() => navigate('/add-ons')}>Go to Add-ons</button></div>}
             </div>
           </div>
         );
@@ -612,13 +620,13 @@ function AppContent() {
           openSearch={() => setSearchOpen(true)}
           openAI={echoEnabled ? () => setAiOpen(true) : undefined}
           echoEnabled={echoEnabled}
-          openCreate={() => setCreateOpen(true)}
+          openCreate={user?.role === 'guest' ? undefined : () => setCreateOpen(true)}
           mobileNavOpen={mobileNavOpen}
           onToggleMobileNav={() => setMobileNavOpen((prev) => !prev)}
         />
 
         <main id="main-content" tabIndex={-1} style={{ flex: 1, outline: 'none' }}>
-          <ErrorBoundary>
+          <ErrorBoundary resetKey={currentPath}>
             <Suspense fallback={<ScreenLoadingFallback />}>{renderScreen()}</Suspense>
           </ErrorBoundary>
         </main>
@@ -626,12 +634,14 @@ function AppContent() {
 
       <CommandPaletteModal isOpen={searchOpen} onClose={() => setSearchOpen(false)} navigate={navigate} />
       {echoEnabled && (
-        <EchoWidget isOpen={aiOpen} onOpen={() => setAiOpen(true)} onClose={() => setAiOpen(false)} currentPath={currentPath} />
+        <EchoWidget isOpen={aiOpen} onOpen={() => setAiOpen(true)} onClose={() => setAiOpen(false)} currentPath={currentPath}
+          onAddKey={() => { setAiOpen(false); navigate('/add-ons?echo=key'); window.dispatchEvent(new CustomEvent('atlas:echo-key')); }} />
       )}
       <QuickCreateModal
         key={`${initialCreateType}-${createOpen}`}
         isOpen={createOpen}
         initialType={initialCreateType}
+        initialDocCategory={initialDocCategory}
         onClose={() => setCreateOpen(false)}
         navigate={navigate}
       />
@@ -645,7 +655,7 @@ export function App() {
       <ThemeProvider>
         <AuthProvider>
           <ToastProvider>
-            <ErrorBoundary fallbackTitle="Atlas Workspace Fatal Exception">
+            <ErrorBoundary fallbackTitle="Atlas could not open">
               <AppContent />
             </ErrorBoundary>
           </ToastProvider>

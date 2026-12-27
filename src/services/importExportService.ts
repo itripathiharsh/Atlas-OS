@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { getLocalDateString } from '../lib/dateUtils';
 import { buildCsvBlob, triggerDownload } from './payrollEngineService';
 
 export interface ParsedImportRow {
@@ -125,6 +126,6 @@ export const importExportService = {
       holidays: holidays.data || [],
       leave_types: leaveTypes.data || [],
     };
-    triggerDownload(new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' }), `atlas-org-backup-${new Date().toISOString().slice(0, 10)}.json`);
+    triggerDownload(new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' }), `atlas-org-backup-${getLocalDateString()}.json`);
   },
 };

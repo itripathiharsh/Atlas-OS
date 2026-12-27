@@ -44,6 +44,10 @@ describe('accessControlService (RBAC & Status Gates)', () => {
     expect(accessControlService.canCreateDoc(superAdminUser, 0)).toBe(true);
     expect(accessControlService.canCreateDoc(employeeUser, 1)).toBe(true);
     expect(accessControlService.canCreateDoc(null, 5)).toBe(false);
+    // HR writes the policies, so they do not need a project. Guests never add documents.
+    expect(accessControlService.canCreateDoc({ ...employeeUser, role: 'hr' }, 0)).toBe(true);
+    expect(accessControlService.canCreateDoc({ ...employeeUser, role: 'employee' }, 0)).toBe(false);
+    expect(accessControlService.canCreateDoc({ ...employeeUser, role: 'guest' }, 2)).toBe(false);
   });
 
   it('fails closed when user account is pending', () => {

@@ -16,6 +16,15 @@ function inferFileType(fileName: string, mimeType?: string): FileItem['type'] {
   return 'doc';
 }
 
+/** Storage only takes plain letters, digits, dots, dashes and underscores. The name people see is kept separately. */
+export function storageSafeName(name: string): string {
+  const dot = name.lastIndexOf('.');
+  const clean = (part: string) => part.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
+  const base = clean(dot > 0 ? name.slice(0, dot) : name) || 'file';
+  const ext = dot > 0 ? clean(name.slice(dot + 1)) : '';
+  return (ext ? `${base.slice(0, 100)}.${ext}` : base.slice(0, 100));
+}
+
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB default, adjust per requirements
 const ALLOWED_MIME_PREFIXES = ['image/', 'application/pdf', 'text/', 'video/', 'audio/']; // broad, project may restrict
 
@@ -35,17 +44,19 @@ export const filesService = {
     if (filters?.folder && filters.folder !== 'All') {
       query = query.eq('folder', filters.folder);
     }
-    const { data, error } = await query;
+    const [{ data, error }, me] = await Promise.all([query, supabase.auth.getSession()]);
     if (error) throw error;
-    return (data || []).map((f: any) => ({
+    const myId = me.data.session?.user.id;
+    // Other people's bills open from their claim. They are not files to browse.
+    return (data || []).filter((f: any) => f.folder !== 'Receipts' || f.owner_id === myId).map((f: any) => ({
       id: f.id,
       name: f.name,
       type: inferFileType(f.name, f.file_type),
-      size: f.size_bytes ? `${Math.round(f.size_bytes / 1024)} KB` : '0 KB',
+      size: f.size_bytes ? `${Math.max(1, Math.round(f.size_bytes / 1024))} KB` : '0 KB',
       rawBytes: f.size_bytes,
       fileType: f.file_type,
       storagePath: f.storage_path,
-      modified: new Date(f.updated_at || f.created_at).toLocaleDateString(),
+      modified: new Date(f.updated_at || f.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
       ownerId: f.owner_id,
       ownerName: f.owner?.name || 'Teammate',
       folder: f.folder || 'General',
@@ -74,11 +85,11 @@ export const filesService = {
       id: data.id,
       name: data.name,
       type: inferFileType(data.name, data.file_type),
-      size: data.size_bytes ? `${Math.round(data.size_bytes / 1024)} KB` : '0 KB',
+      size: data.size_bytes ? `${Math.max(1, Math.round(data.size_bytes / 1024))} KB` : '0 KB',
       rawBytes: data.size_bytes,
       fileType: data.file_type,
       storagePath: data.storage_path,
-      modified: new Date(data.updated_at || data.created_at).toLocaleDateString(),
+      modified: new Date(data.updated_at || data.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
       ownerId: data.owner_id,
       ownerName: data.owner?.name || 'Teammate',
       folder: data.folder || 'General',
@@ -127,7 +138,7 @@ export const filesService = {
     // Tenant-prefix storage path so restrictive Storage RLS enforces multi-tenant isolation
     const { data: profileRow } = await supabase.from('profiles').select('organisation_id').eq('id', user.id).maybeSingle();
     const orgPrefix = (profileRow as any)?.organisation_id || '00000000-0000-4000-8000-000000000001';
-    const path = `${orgPrefix}/${user.id}/${Date.now()}_${file.name.replace(/\s+/g, '_')}`;
+    const path = `${orgPrefix}/${user.id}/${Date.now()}_${storageSafeName(file.name)}`;
 
     const { error: storageErr } = await supabase.storage.from('atlas-files').upload(path, file, {
       cacheControl: '3600',
@@ -181,17 +192,21 @@ export const filesService = {
     return { error: null, data };
   },
 
-  async downloadFile(fileId: string): Promise<{ error: string | null; url?: string; blob?: Blob }> {
+  async downloadFile(fileId: string): Promise<{ error: string | null; url?: string; downloadUrl?: string }> {
     ensureSupabase();
     const { data: file, error: fileErr } = await supabase.from('files').select('storage_path, name').eq('id', fileId).maybeSingle();
     if (fileErr) return { error: fileErr.message };
     if (!file) return { error: 'File not found or not accessible' };
 
     const { data: signed, error: signedErr } = await supabase.storage.from('atlas-files').createSignedUrl(file.storage_path, 3600);
-    if (signedErr) return { error: `Failed to create download URL: ${signedErr.message}` };
+    if (signedErr) {
+      return { error: /not.?found/i.test(signedErr.message || '') ? 'The file itself is missing. Upload it again to see it here.' : `The file could not be opened: ${signedErr.message}` };
+    }
     if (!signed?.signedUrl) return { error: 'Failed to create download URL' };
 
-    return { error: null, url: signed.signedUrl };
+    // `url` opens the file in the browser, `downloadUrl` saves it under its own name.
+    const downloadUrl = `${signed.signedUrl}${signed.signedUrl.includes('?') ? '&' : '?'}download=${encodeURIComponent(file.name)}`;
+    return { error: null, url: signed.signedUrl, downloadUrl };
   },
 
   async getFileSignedUrl(storagePath: string, expiresInSecs: number = 3600): Promise<{ error: string | null; url?: string }> {

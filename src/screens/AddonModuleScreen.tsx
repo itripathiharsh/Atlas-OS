@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Check, CheckCircle2, Loader2, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { ExtensionLogo, hasBrandLogo } from '../components/extensions/ExtensionLogo';
 import { AddonCatalogItem, addonsService } from '../services/addonsService';
 
 interface AddonModuleScreenProps {
@@ -47,7 +48,10 @@ export const AddonModuleScreen: React.FC<AddonModuleScreenProps> = ({ addon, nav
       </div>
 
       <section className="atlas-card card-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <h1 style={{ fontSize: '1.4rem', margin: 0 }}>{addon.name}</h1>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          {hasBrandLogo(addon.id) && <ExtensionLogo id={addon.id} />}
+          <h1 style={{ fontSize: '1.4rem', margin: 0 }}>{addon.name}</h1>
+        </div>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', margin: 0, maxWidth: 720 }}>{addon.description}</p>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
           {addon.features.map((f) => (

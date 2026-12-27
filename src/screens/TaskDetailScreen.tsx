@@ -35,15 +35,17 @@ import {
   Lock
 } from 'lucide-react';
 import { UserAvatar } from '../components/UserAvatar';
-import { Task, TaskSubtask, TaskDependency, Person, FileItem } from '../data/atlasData';
-import { tasksService, TaskCommentItem, TaskActivityItem } from '../services/tasksService';
+import { Task, TaskSubtask, TaskDependency, FileItem } from '../data/atlasData';
+import { tasksService, TaskCommentItem, TaskActivityItem, TaskPerson } from '../services/tasksService';
 import { filesService } from '../services/filesService';
 import { FilePreviewModal } from '../components/FilePreviewModal';
 import { openSafeExternalUrl } from '../lib/urlSafety';
-import { projectsService } from '../services/projectsService';
+import { usePageLabel } from '../lib/pageLabel';
 import { useAuth } from '../context/AuthContext';
+import { formatShortDate, isTaskOverdue } from '../lib/dateUtils';
+import { changeText, priorityName, taskStatus, tasksToWaitFor } from '../lib/taskLabels';
 import { notificationsService } from '../services/notificationsService';
-import { usersService } from '../services/usersService';
+import { TaskPersonSelect, TaskPeopleHint } from '../components/TaskPersonSelect';
 import { MentionInput, extractMentions, MentionText } from '../components/MentionInput';
 
 interface TaskDetailScreenProps {
@@ -57,11 +59,15 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
 }) => {
   const { user } = useAuth();
   const [currentTask, setCurrentTask] = useState<Task | null>(null);
+  usePageLabel(currentTask?.title);
   const [projectTasks, setProjectTasks] = useState<Task[]>([]);
+  const [rights, setRights] = useState({ edit: false, comment: false });
+  const seesHistory = ['super_admin', 'admin', 'ceo'].includes(user?.role || '');
   const [comments, setComments] = useState<TaskCommentItem[]>([]);
   const [activities, setActivities] = useState<TaskActivityItem[]>([]);
   const [dependencies, setDependencies] = useState<{ blockers: TaskDependency[]; blockedTasks: TaskDependency[] }>({ blockers: [], blockedTasks: [] });
-  const [people, setPeople] = useState<Person[]>([]);
+  const [people, setPeople] = useState<TaskPerson[]>([]);
+  const [peopleFailed, setPeopleFailed] = useState(false);
 
   const [newComment, setNewComment] = useState('');
   const [loading, setLoading] = useState(true);
@@ -79,9 +85,10 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
   const [saveError, setSaveError] = useState<string | null>(null);
 
   // Assignment
-  const [assignQuery, setAssignQuery] = useState('');
-  const [assignResults, setAssignResults] = useState<{ id: string; name: string; avatar: string; email: string }[]>([]);
+  const [newOwner, setNewOwner] = useState('');
   const [assigning, setAssigning] = useState(false);
+  const ownerId = currentTask?.assigneeId || '';
+  useEffect(() => { setNewOwner(ownerId); }, [ownerId]);
   const [assignError, setAssignError] = useState<string | null>(null);
 
   // Subtask form state (§Feature 2)
@@ -116,18 +123,21 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const [task, commentList, deps, activityList, peopleList, filesList] = await Promise.all([
+      const [task, commentList, deps, activityList, filesList] = await Promise.all([
         tasksService.getTaskById(taskId),
         tasksService.getTaskComments(taskId),
         tasksService.getTaskDependencies(taskId).catch(() => ({ blockers: [], blockedTasks: [] })),
         tasksService.getTaskActivity(taskId).catch(() => []),
-        usersService.getPeopleDirectory().catch(() => []),
         filesService.getTaskFiles(taskId).catch(() => [] as FileItem[])
       ]);
 
       if (!task) {
         setCurrentTask(null);
       } else {
+        if (user) setRights(await tasksService.getTaskRights(task, user).catch(() => ({ edit: false, comment: false })));
+        const team = await tasksService.getPeopleForTask(task.projectId, task.id).catch(() => null);
+        setPeopleFailed(!team);
+        setPeople(team || []);
         setCurrentTask(task);
         setEditTitle(task.title);
         setEditDesc(task.description || '');
@@ -144,7 +154,6 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
       setComments(commentList || []);
       setDependencies(deps);
       setActivities(activityList || []);
-      setPeople(peopleList || []);
       setTaskFiles(filesList || []);
     } catch (e: any) {
       setError(e?.message || 'Failed to load task');
@@ -192,7 +201,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
       unsubComments();
       window.removeEventListener('atlas:refresh-data', handler);
     };
-  }, [taskId]);
+  }, [taskId, user?.id, user?.role]);
 
   const handleSaveEdit = async () => {
     if (!currentTask) return;
@@ -207,7 +216,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
         title: editTitle.trim(),
         description: editDesc.trim(),
         priority: editPriority,
-        dueDate: editDueDate || undefined
+        dueDate: editDueDate
       });
       setCurrentTask(updated);
       setIsEditing(false);
@@ -234,17 +243,6 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
     }
   };
 
-  const handleAssignSearch = async (q: string) => {
-    setAssignQuery(q);
-    if (q.length < 2) { setAssignResults([]); return; }
-    try {
-      const res = await projectsService.searchEmployees(q);
-      setAssignResults(res);
-    } catch {
-      setAssignResults([]);
-    }
-  };
-
   const handleAssign = async (assigneeId: string | null) => {
     if (!currentTask) return;
     setAssigning(true);
@@ -252,8 +250,6 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
     try {
       await tasksService.assignTask(currentTask.id, assigneeId);
       await loadTaskData();
-      setAssignQuery('');
-      setAssignResults([]);
     } catch (e: any) {
       setAssignError(e?.message || 'Failed to assign');
     } finally {
@@ -360,7 +356,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
 
       // Mentions dispatch
       try {
-        const mentionUsers = people.map(p => ({ id: p.id, name: p.name, email: p.email }));
+        const mentionUsers = people.filter(p => !p.canAdd).map(p => ({ id: p.id, name: p.name, email: p.email }));
         const mentionedUserIds = extractMentions(commentContent, mentionUsers);
         const senderName = user?.name || 'A teammate';
 
@@ -419,7 +415,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
     if (res.error) {
       setTaskFileError(res.error);
     } else if (res.url) {
-      if (!openSafeExternalUrl(res.url)) {
+      if (!openSafeExternalUrl(res.downloadUrl)) {
         setTaskFileError('Blocked unsafe attachment URL protocol.');
       }
     }
@@ -466,38 +462,41 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
 
   const completedSubtasks = currentTask.checklist.filter(s => s.completed).length;
   const totalSubtasks = currentTask.checklist.length;
+  // Someone who has left still shows as the owner until the task is given to someone else.
+  const ownerChoices = !ownerId || people.some((p) => p.id === ownerId) ? people
+    : [...people, { id: ownerId, name: currentTask.assigneeName, email: '', isGuest: false, onProject: false, canAdd: false }];
   const subtaskProgress = totalSubtasks > 0 ? Math.round((completedSubtasks / totalSubtasks) * 100) : 0;
+  const overdue = isTaskOverdue(currentTask.dueDate, currentTask.status);
+  const waitChoices = tasksToWaitFor(projectTasks, new Set([currentTask.id, ...dependencies.blockers.map((b) => b.dependsOnTaskId), ...dependencies.blockedTasks.map((b) => b.taskId)]), user?.id);
   const unresolvedBlockers = dependencies.blockers.filter(b => !b.isResolved);
 
   return (
     <div className="page-container">
       <button
         className="btn btn-ghost btn-sm"
-        onClick={() => navigate('/my-work')}
+        onClick={() => navigate(currentTask.projectId ? `/project/${currentTask.projectId}` : '/my-work')}
         style={{ marginBottom: 16, gap: 6 }}
       >
         <ArrowLeft size={14} />
-        <span>Back to My Work</span>
+        <span>{currentTask.projectId ? currentTask.projectName : 'My Work'}</span>
       </button>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2.2fr) minmax(280px, 1fr)', gap: 24, alignItems: 'flex-start' }}>
+      <div className="task-layout">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           {/* Main Task Header Card */}
           <div className="atlas-card" style={{ padding: 24 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
-              <span className={`badge ${currentTask.priority === 'urgent' ? 'badge-danger' : 'badge-yellow'}`}>
-                {currentTask.priority}
-              </span>
-              <span className="badge badge-navy">{currentTask.status.replace('_', ' ')}</span>
+              <span className={`badge ${taskStatus(currentTask.status).badge}`}>{taskStatus(currentTask.status).label}</span>
+              <span className={`badge ${['high', 'urgent'].includes(currentTask.priority) ? 'badge-danger' : 'badge-outline'}`}>{priorityName(currentTask.priority)} priority</span>
               {currentTask.dueDate && (
-                <span style={{ fontSize: 12, color: 'var(--atlas-text-secondary)' }}>Due: {currentTask.dueDate}</span>
+                <span className={overdue ? 'task-late' : 'task-due'}>{overdue ? 'Was due' : currentTask.dueDate === 'No deadline' ? '' : 'Due'} {formatShortDate(currentTask.dueDate)}</span>
               )}
               {unresolvedBlockers.length > 0 && (
                 <span className="badge badge-danger" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <ShieldAlert size={11} /> Blocked ({unresolvedBlockers.length})
+                  <ShieldAlert size={11} /> Waiting for {unresolvedBlockers.length} {unresolvedBlockers.length === 1 ? 'task' : 'tasks'}
                 </span>
               )}
-              {!isEditing && (
+              {!isEditing && rights.edit && (
                 <button className="btn btn-ghost btn-sm" onClick={() => setIsEditing(true)} style={{ marginLeft: 'auto', gap: 4 }}>
                   <Edit3 size={14} />
                   <span>Edit</span>
@@ -537,12 +536,14 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                   {currentTask.title}
                 </h1>
                 <div style={{ fontSize: 14, color: 'var(--atlas-text-body)', lineHeight: 1.6, marginBottom: 20 }}>
-                  {currentTask.description || 'No description provided.'}
+                  {currentTask.description || 'No description.'}
                 </div>
               </>
             )}
 
+            {!rights.edit && <p className="task-note">{rights.comment ? 'You can read this task and comment on it. The project team changes it.' : 'You can read this task. Only people on this project, the task owner and admins can change it.'}</p>}
             {/* Status Selector */}
+            {rights.edit && <>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--atlas-text-secondary)' }}>Status:</span>
               {(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'completed'] as Task['status'][]).map((s) => (
@@ -551,9 +552,9 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                   onClick={() => handleStatusChange(s)}
                   disabled={statusUpdating}
                   className={`btn btn-sm ${currentTask.status === s ? 'btn-primary' : 'btn-outline'}`}
-                  style={{ fontSize: 11, padding: '4px 8px', textTransform: 'capitalize' }}
+                  aria-pressed={currentTask.status === s}
                 >
-                  {s.replace('_', ' ')}
+                  {taskStatus(s).label}
                 </button>
               ))}
               {statusUpdating && <Loader2 size={14} className="animate-spin" />}
@@ -568,27 +569,17 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
             {/* Assignment Controls */}
             <div style={{ borderTop: '1px solid var(--atlas-grey)', paddingTop: 16, marginBottom: 20 }}>
               <h3 style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-navy)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <UserPlus size={14} />Assignee: {currentTask.assigneeName}
+                <UserPlus size={14} />Owner
               </h3>
-              {assignError && <div style={{ color: 'var(--atlas-danger-strong)', fontSize: 12, marginBottom: 6 }}>{assignError}</div>}
-              <div style={{ display: 'flex', gap: 8 }}>
-                <div style={{ flex: 1, position: 'relative' }}>
-                  <input type="text" placeholder="Search employee to reassign..." value={assignQuery} onChange={(e) => handleAssignSearch(e.target.value)} style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13 }} />
-                  {assignResults.length > 0 && (
-                    <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: 'var(--atlas-white)', border: '1px solid var(--atlas-grey)', borderRadius: 6, marginTop: 4, maxHeight: 160, overflowY: 'auto', zIndex: 10, boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}>
-                      {assignResults.map((r) => (
-                        <div key={r.id} onClick={() => handleAssign(r.id)} style={{ padding: '8px 10px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #F1F5F9' }}>
-                          <span style={{ fontSize: 13 }}>{r.name}</span>
-                          <Plus size={12} />
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <button className="btn btn-outline btn-sm" onClick={() => handleAssign(null)} disabled={assigning}>Unassign</button>
+              {assignError && <div role="alert" style={{ color: 'var(--atlas-danger-strong)', fontSize: 12, marginBottom: 6 }}>{assignError}</div>}
+              <div className="task-owner">
+                <TaskPersonSelect label="Owner" none="No owner" value={newOwner} onChange={setNewOwner} disabled={assigning} people={ownerChoices} />
+                <button className="btn btn-outline btn-sm" onClick={() => handleAssign(newOwner || null)} disabled={assigning || newOwner === ownerId}>{assigning ? 'Saving…' : 'Change owner'}</button>
               </div>
+              <TaskPeopleHint projectId={currentTask.projectId} people={people} failed={peopleFailed} navigate={navigate} />
             </div>
 
+            </>}
             {/* =========================================================================
                 TRUE SUBTASKS SECTION (§Feature 2)
                ========================================================================= */}
@@ -597,7 +588,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <CheckSquare size={16} color="var(--atlas-navy)" />
                   <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--atlas-navy)' }}>
-                    Subtasks ({completedSubtasks}/{totalSubtasks}) · {subtaskProgress}% Complete
+                    Subtasks{totalSubtasks > 0 && ` · ${completedSubtasks} of ${totalSubtasks} done`}
                   </h3>
                 </div>
               </div>
@@ -614,6 +605,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                 </div>
               )}
 
+              {totalSubtasks === 0 && <p className="task-note" style={{ margin: '0 0 12px' }}>No subtasks.</p>}
               {/* Subtask List */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
                 {currentTask.checklist.map((st) => (
@@ -633,6 +625,8 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                     <input
                       type="checkbox"
                       checked={st.completed}
+                      disabled={!rights.edit}
+                      aria-label={`${st.text} done`}
                       onChange={() => handleToggleSubtask(st.id, st.completed)}
                       style={{ cursor: 'pointer', accentColor: 'var(--atlas-navy)', width: 16, height: 16 }}
                     />
@@ -648,7 +642,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                     ) : (
                       <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
                         <span
-                          onClick={() => { setEditingSubtaskId(st.id); setEditSubtaskText(st.text); }}
+                          onClick={() => { if (!rights.edit) return; setEditingSubtaskId(st.id); setEditSubtaskText(st.text); }}
                           style={{
                             fontSize: 13.5,
                             textDecoration: st.completed ? 'line-through' : 'none',
@@ -666,7 +660,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                           )}
                           {st.dueDate && (
                             <span style={{ color: st.isOverdue ? 'var(--atlas-danger-strong)' : 'var(--atlas-text-secondary)', fontWeight: st.isOverdue ? 700 : 400 }}>
-                              {st.isOverdue ? '⚠️ Overdue: ' : 'Due: '}{st.dueDate}
+                              {st.isOverdue ? 'Was due' : 'Due'} {formatShortDate(st.dueDate)}
                             </span>
                           )}
                         </div>
@@ -678,10 +672,10 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                         <button onClick={() => handleSaveSubtaskEdit(st.id)} className="btn btn-primary btn-sm" style={{ padding: '2px 8px', fontSize: 11 }}>Save</button>
                         <button onClick={() => setEditingSubtaskId(null)} className="btn btn-ghost btn-sm" style={{ padding: '2px 6px' }}><X size={12} /></button>
                       </>
-                    ) : (
+                    ) : rights.edit && (
                       <div style={{ display: 'flex', gap: 4 }}>
-                        <button onClick={() => { setEditingSubtaskId(st.id); setEditSubtaskText(st.text); }} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--atlas-text-secondary)' }}><Edit3 size={13} /></button>
-                        <button onClick={() => handleDeleteSubtask(st.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--status-danger)' }}><Trash2 size={13} /></button>
+                        <button onClick={() => { setEditingSubtaskId(st.id); setEditSubtaskText(st.text); }} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--atlas-text-secondary)' }} aria-label={`Edit ${st.text}`}><Edit3 size={13} /></button>
+                        <button onClick={() => handleDeleteSubtask(st.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--status-danger)' }} aria-label={`Delete ${st.text}`}><Trash2 size={13} /></button>
                       </div>
                     )}
                   </div>
@@ -689,35 +683,27 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
               </div>
 
               {/* Add True Subtask Form */}
-              <form onSubmit={handleAddSubtask} style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 2fr) minmax(130px, 1fr) minmax(130px, 1fr) auto', gap: 8, alignItems: 'center' }}>
+              {rights.edit && <form onSubmit={handleAddSubtask} className="task-subform">
                 <input
                   type="text"
-                  placeholder="New subtask title…"
+                  placeholder="Add a subtask"
                   value={subtaskTitle}
                   onChange={(e) => setSubtaskTitle(e.target.value)}
                   style={{ padding: '8px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13 }}
                 />
-                <select
-                  value={subtaskAssigneeId}
-                  onChange={(e) => setSubtaskAssigneeId(e.target.value)}
-                  style={{ padding: '8px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 12 }}
-                >
-                  <option value="">Assignee (Optional)</option>
-                  {people.map(p => (
-                    <option key={p.id} value={p.id}>{p.name}</option>
-                  ))}
-                </select>
+                <TaskPersonSelect label="Subtask owner" none="Owner (optional)" value={subtaskAssigneeId} onChange={setSubtaskAssigneeId} people={people.filter((p) => p.onProject)} />
                 <input
                   type="date"
                   value={subtaskDueDate}
+                  aria-label="Due date"
                   onChange={(e) => setSubtaskDueDate(e.target.value)}
                   style={{ padding: '7px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 12 }}
                 />
                 <button type="submit" disabled={addingSubtask || !subtaskTitle.trim()} className="btn btn-primary btn-sm" style={{ gap: 4 }}>
                   {addingSubtask ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
-                  <span>Add Subtask</span>
+                  <span>Add</span>
                 </button>
-              </form>
+              </form>}
             </div>
 
             {/* =========================================================================
@@ -727,7 +713,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
                 <GitCommit size={16} color="var(--atlas-navy)" />
                 <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--atlas-navy)' }}>
-                  Task Dependencies & Blockers
+                  Waiting for other tasks
                 </h3>
               </div>
 
@@ -740,12 +726,9 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
 
               {/* Blocked By List */}
               <div style={{ marginBottom: 16 }}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--atlas-text-secondary)', textTransform: 'uppercase', marginBottom: 6 }}>
-                  Prerequisites (This task is Blocked By):
-                </div>
                 {dependencies.blockers.length === 0 ? (
                   <div style={{ fontSize: 12.5, color: 'var(--atlas-text-muted)', padding: '6px 0' }}>
-                    No prerequisite blockers. This task can be worked on and completed immediately.
+                    Nothing. This task can go ahead now.
                   </div>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -764,7 +747,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <span className={`badge ${b.isResolved ? 'badge-green' : 'badge-danger'}`} style={{ fontSize: 10 }}>
-                            {b.isResolved ? 'Resolved' : 'Blocking'}
+                            {b.isResolved ? 'Finished' : 'Not finished'}
                           </span>
                           <span
                             onClick={() => navigate(`/task/${b.dependsOnTaskId}`)}
@@ -776,13 +759,13 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                             <span style={{ fontSize: 11, color: 'var(--atlas-text-secondary)' }}>({b.dependsOnTaskAssigneeName})</span>
                           )}
                         </div>
-                        <button
+                        {rights.edit && <button
                           onClick={() => handleRemoveDependency(b.id)}
                           style={{ background: 'none', border: 'none', color: 'var(--status-danger)', cursor: 'pointer', padding: 2 }}
-                          title="Remove dependency"
+                          title="Stop waiting for this task"
                         >
                           <Unlink size={14} />
-                        </button>
+                        </button>}
                       </div>
                     ))}
                   </div>
@@ -792,8 +775,8 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
               {/* Tasks Blocked By This */}
               {dependencies.blockedTasks.length > 0 && (
                 <div style={{ marginBottom: 16 }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--atlas-text-secondary)', textTransform: 'uppercase', marginBottom: 6 }}>
-                    Downstream Dependents (Tasks waiting for this task to complete):
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--atlas-text-secondary)', marginBottom: 6 }}>
+                    These tasks wait for this one
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     {dependencies.blockedTasks.map((b) => (
@@ -813,6 +796,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                       >
                         <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--atlas-navy)' }}>
                           {b.dependsOnTaskTitle}
+                          {b.dependsOnTaskAssigneeName && <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 400, color: 'var(--atlas-text-secondary)' }}>({b.dependsOnTaskAssigneeName})</span>}
                         </span>
                         <ExternalLink size={12} color="var(--atlas-text-secondary)" />
                       </div>
@@ -822,15 +806,18 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
               )}
 
               {/* Add Dependency Control */}
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              {rights.edit && waitChoices.length > 0 && <><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 <select
+                  aria-label="Task that must finish first"
                   value={selectedBlockerTaskId}
                   onChange={(e) => setSelectedBlockerTaskId(e.target.value)}
                   style={{ flex: 1, padding: '8px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13 }}
                 >
-                  <option value="">Select a prerequisite task in this project…</option>
-                  {projectTasks.map(t => (
-                    <option key={t.id} value={t.id}>{t.title} ({t.status})</option>
+                  <option value="">Choose a task that must finish first</option>
+                  {waitChoices.map((g) => (
+                    <optgroup key={g.owner} label={g.owner}>
+                      {g.tasks.map((t) => <option key={t.id} value={t.id}>{t.title} ({taskStatus(t.status).label})</option>)}
+                    </optgroup>
                   ))}
                 </select>
                 <button
@@ -840,9 +827,10 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                   style={{ gap: 4 }}
                 >
                   {addingDependency ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
-                  <span>Add Blocker</span>
+                  <span>Add</span>
                 </button>
               </div>
+              <p className="task-people-hint">Optional. Add a task only if this one cannot be finished before it. These are the unfinished tasks in {currentTask.projectName}.</p></>}
             </div>
 
             {/* =========================================================================
@@ -853,25 +841,25 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Paperclip size={16} color="var(--atlas-navy)" />
                   <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--atlas-navy)' }}>
-                    Task Attachments ({taskFiles.length})
+                    Files{taskFiles.length > 0 && ` · ${taskFiles.length}`}
                   </h3>
                 </div>
 
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                {rights.edit && <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <select
                     value={uploadFilePermissions}
                     onChange={(e) => setUploadFilePermissions(e.target.value as any)}
                     style={{ padding: '4px 6px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 11, background: 'var(--atlas-white)' }}
-                    title="Attachment access policy"
+                    title="Who can open the file"
                   >
-                    <option value="Internal">Internal (Team)</option>
-                    <option value="Confidential">Confidential (Assignee & Leads)</option>
-                    <option value="Public">Public</option>
+                    <option value="Internal">Whole team</option>
+                    <option value="Confidential">Owner and leads only</option>
+                    <option value="Public">Anyone</option>
                   </select>
 
                   <label className="btn btn-primary btn-sm" style={{ gap: 4, cursor: 'pointer', padding: '4px 8px', fontSize: 12 }}>
                     {uploadingTaskFile ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />}
-                    <span>{uploadingTaskFile ? 'Uploading…' : 'Attach File'}</span>
+                    <span>{uploadingTaskFile ? 'Uploading…' : 'Add file'}</span>
                     <input
                       type="file"
                       onChange={handleUploadTaskFile}
@@ -879,7 +867,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                       style={{ display: 'none' }}
                     />
                   </label>
-                </div>
+                </div>}
               </div>
 
               {taskFileError && (
@@ -890,7 +878,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
 
               {taskFiles.length === 0 ? (
                 <div style={{ fontSize: 12.5, color: 'var(--atlas-text-muted)', padding: '6px 0' }}>
-                  No files attached to this task. Attach specs, test plans, or screenshots.
+                  No files.
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -935,19 +923,19 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                           disabled={downloadingFileId === f.id}
                           className="btn btn-ghost btn-sm"
                           style={{ padding: '3px 6px' }}
-                          title="Download via signed URL"
+                          title="Download"
                         >
                           {downloadingFileId === f.id ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
                         </button>
-                        <button
+                        {rights.edit && <button
                           onClick={() => handleDeleteTaskFile(f)}
                           disabled={deletingFileId === f.id}
                           className="btn btn-ghost btn-sm"
                           style={{ padding: '3px 6px', color: 'var(--status-danger)' }}
-                          title="Delete Attachment"
+                          title="Delete"
                         >
                           {deletingFileId === f.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
-                        </button>
+                        </button>}
                       </div>
                     </div>
                   ))}
@@ -960,7 +948,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
                 <MessageSquare size={16} color="var(--atlas-navy)" />
                 <h3 style={{ fontSize: 14, color: 'var(--atlas-navy)', fontWeight: 700 }}>
-                  Discussion & Context Thread ({comments.length})
+                  Comments{comments.length > 0 && ` · ${comments.length}`}
                 </h3>
               </div>
 
@@ -968,7 +956,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
                 {comments.length === 0 ? (
                   <div style={{ padding: '16px', background: 'var(--atlas-bg)', borderRadius: 6, fontSize: 12.5, color: 'var(--atlas-text-secondary)' }}>
-                    No comments yet. Start the discussion below.
+                    No comments yet.
                   </div>
                 ) : (
                   comments.map((comm) => (
@@ -986,7 +974,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                           {comm.authorName}
                         </span>
                         <span style={{ fontSize: 11, color: 'var(--atlas-text-muted)' }}>
-                          {new Date(comm.createdAt).toLocaleString()}
+                          {new Date(comm.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}
                         </span>
                       </div>
                       <div style={{ fontSize: 13, color: 'var(--atlas-text-body)', lineHeight: 1.5 }}>
@@ -997,12 +985,13 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                 )}
               </div>
 
-              <form onSubmit={handleAddComment} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {rights.comment && <form onSubmit={handleAddComment} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <MentionInput
                   value={newComment}
                   onChange={setNewComment}
                   onSubmit={() => handleAddComment()}
-                  placeholder="Post an update, question, or verification note… type @ to mention colleagues (Ctrl+Enter to post)"
+                  placeholder="Write a comment. Type @ to mention someone."
+                  people={people.filter(p => !p.canAdd)}
                   disabled={sendingComment}
                   rows={2}
                 />
@@ -1012,7 +1001,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                     <span>Comment</span>
                   </button>
                 </div>
-              </form>
+              </form>}
             </div>
           </div>
         </div>
@@ -1021,12 +1010,12 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {/* Metadata Card */}
           <div className="atlas-card" style={{ padding: 18 }}>
-            <h3 style={{ fontSize: 12.5, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 12, fontWeight: 700 }}>
-              Task Metadata
+            <h3 style={{ fontSize: 12.5, color: 'var(--atlas-navy)', marginBottom: 12, fontWeight: 700 }}>
+              Details
             </h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13 }}>
               <div>
-                <span style={{ color: 'var(--atlas-text-secondary)', display: 'block', fontSize: 11 }}>Assignee</span>
+                <span style={{ color: 'var(--atlas-text-secondary)', display: 'block', fontSize: 11 }}>Owner</span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
                   <UserAvatar name={currentTask.assigneeName} src={currentTask.assigneeAvatar} size={26} />
                   <span style={{ fontWeight: 600 }}>{currentTask.assigneeName}</span>
@@ -1035,57 +1024,47 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
 
               <div>
                 <span style={{ color: 'var(--atlas-text-secondary)', display: 'block', fontSize: 11 }}>Project</span>
-                <span style={{ fontWeight: 600 }}>{currentTask.projectName}</span>
+                {currentTask.projectId ? <button type="button" className="project-link" onClick={() => navigate(`/project/${currentTask.projectId}`)}>{currentTask.projectName}</button> : <span style={{ fontWeight: 600 }}>None</span>}
               </div>
 
               <div>
-                <span style={{ color: 'var(--atlas-text-secondary)', display: 'block', fontSize: 11 }}>Due Date</span>
-                <span style={{ fontWeight: 600 }}>{currentTask.dueDate}</span>
+                <span style={{ color: 'var(--atlas-text-secondary)', display: 'block', fontSize: 11 }}>Due</span>
+                <span style={{ fontWeight: 600 }}>{formatShortDate(currentTask.dueDate)}</span>
               </div>
 
               <div>
-                <span style={{ color: 'var(--atlas-text-secondary)', display: 'block', fontSize: 11 }}>Subtasks Completion</span>
-                <span style={{ fontWeight: 600 }}>{completedSubtasks}/{totalSubtasks} ({subtaskProgress}%)</span>
+                <span style={{ color: 'var(--atlas-text-secondary)', display: 'block', fontSize: 11 }}>Subtasks</span>
+                <span style={{ fontWeight: 600 }}>{totalSubtasks ? `${completedSubtasks} of ${totalSubtasks} done` : 'None'}</span>
               </div>
             </div>
           </div>
 
-          {/* Activity History Card (§Feature 4) */}
-          <div className="atlas-card" style={{ padding: 18 }}>
+          {/* Only the CEO and admins may read the history. */}
+          {seesHistory && <div className="atlas-card" style={{ padding: 18 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 14 }}>
               <History size={16} color="var(--atlas-navy)" />
-              <h3 style={{ fontSize: 12.5, textTransform: 'uppercase', color: 'var(--atlas-navy)', fontWeight: 700 }}>
-                Activity & Audit History
+              <h3 style={{ fontSize: 12.5, color: 'var(--atlas-navy)', fontWeight: 700 }}>
+                History
               </h3>
             </div>
 
             {activities.length === 0 ? (
               <div style={{ fontSize: 12, color: 'var(--atlas-text-muted)' }}>
-                No audit events recorded yet for this task.
+                No changes yet.
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxHeight: 380, overflowY: 'auto' }}>
                 {activities.map((act) => (
                   <div key={act.id} style={{ borderLeft: '2px solid var(--atlas-yellow)', paddingLeft: 10, fontSize: 12 }}>
-                    <div style={{ fontWeight: 600, color: 'var(--atlas-navy)' }}>
-                      {act.actorName} · <span style={{ fontWeight: 400, color: 'var(--atlas-text-secondary)' }}>{act.action.replace('TASK_', '').replace('_', ' ').toLowerCase()}</span>
-                    </div>
-                    {act.details && (
-                      <div style={{ fontSize: 11, color: 'var(--atlas-text-body-muted)', marginTop: 2 }}>
-                        {act.details.newStatus && <span>Status → {act.details.newStatus}</span>}
-                        {act.details.prerequisiteTitle && <span>Added blocker: "{act.details.prerequisiteTitle}"</span>}
-                        {act.details.text && <span>Subtask: "{act.details.text}"</span>}
-                        {act.details.title && !act.details.newStatus && <span>Created task</span>}
-                      </div>
-                    )}
+                    <div className="project-change"><strong>{act.actorName}</strong> {changeText({ action: act.action, details: act.details || {} })}</div>
                     <div style={{ fontSize: 10, color: 'var(--atlas-text-muted)', marginTop: 3 }}>
-                      {new Date(act.createdAt).toLocaleString()}
+                      {new Date(act.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}
                     </div>
                   </div>
                 ))}
               </div>
             )}
-          </div>
+          </div>}
         </div>
       </div>
 

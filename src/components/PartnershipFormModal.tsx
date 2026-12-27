@@ -1,225 +1,98 @@
-import React, { useState, useId } from 'react';
-import { Loader2, AlertCircle, Building2, Globe, Tag, Users } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { AlertCircle, Loader2 } from 'lucide-react';
+import type { Partner, Person, Project } from '../data/atlasData';
+import { useAuth } from '../context/AuthContext';
+import { PARTNER_STAGES, type PartnerStage } from '../lib/partners';
+import { ROUTE_ROLES } from '../services/accessControlService';
 import { partnershipsService } from '../services/partnershipsService';
+import { projectsService } from '../services/projectsService';
+import { usersService } from '../services/usersService';
 import { AtlasDialog } from './AtlasDialog';
 
-const DOMAIN_OPTIONS = [
-  'Technology & Software',
-  'Research & AI',
-  'Cloud & Infrastructure',
-  'Security & Compliance',
-  'Data & Analytics',
-  'Consulting & Services',
-];
-
-const STAGE_OPTIONS = ['Prospect', 'Contacted', 'Negotiation', 'Active', 'Closed'];
-const PRIORITY_OPTIONS = ['High', 'Medium', 'Low'];
+const KINDS = ['Accounts and tax', 'Cloud hosting', 'Consulting', 'Data and analytics', 'Health insurance', 'Office and facilities', 'Research and AI', 'Sales channel', 'Security audits', 'Software'];
 
 interface PartnershipFormModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onCreated: () => void;
+  onSaved: () => void;
+  /** Changes this partner. Without it, a new one is added. */
+  partner?: Partner;
 }
 
-export const PartnershipFormModal: React.FC<PartnershipFormModalProps> = ({ isOpen, onClose, onCreated }) => {
-  const baseId = useId();
-  const [name, setName] = useState('');
-  const [domain, setDomain] = useState(DOMAIN_OPTIONS[0]);
-  const [website, setWebsite] = useState('');
-  const [stage, setStage] = useState('Prospect');
-  const [priority, setPriority] = useState('');
-  const [profCount, setProfCount] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+const start = (p?: Partner, me = '') => ({
+  name: p?.name || '', domain: p?.domain || '', website: p?.website || '', stage: (p?.stage || 'Prospect') as PartnerStage, priority: p?.partnershipPriority || '',
+  size: p?.professionalsCount == null ? '' : String(p.professionalsCount), scope: p?.scope || '', ownerId: p?.ownerId || me, next: p?.nextAction || '', nextDate: p?.nextActionDate || '', projectId: p?.connectedProjectId || '',
+});
+
+export const PartnershipFormModal: React.FC<PartnershipFormModalProps> = ({ isOpen, onClose, onSaved, partner }) => {
+  const { user } = useAuth();
+  const [f, setF] = useState(() => start(partner, user?.id));
+  const [people, setPeople] = useState<Person[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
 
-  const reset = () => {
-    setName('');
-    setDomain(DOMAIN_OPTIONS[0]);
-    setWebsite('');
-    setStage('Prospect');
-    setPriority('');
-    setProfCount('');
+  useEffect(() => {
+    if (!isOpen) return;
+    setF(start(partner, user?.id));
     setError(null);
-  };
+    usersService.getStaffDirectory().then(setPeople).catch(() => setPeople([]));
+    projectsService.getActiveProjects().then(setProjects).catch(() => setProjects([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, partner?.id]);
 
-  const handleClose = () => {
-    if (submitting) return;
-    reset();
-    onClose();
-  };
+  // Someone who cannot open this page cannot look after a partner. Whoever does so today stays in the list.
+  const owners = people.filter((p) => (ROUTE_ROLES.partnerships as readonly string[]).includes(p.role || '') || p.id === f.ownerId).sort((a, b) => a.name.localeCompare(b.name));
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const save = async (e: React.FormEvent) => {
     e.preventDefault();
+    setBusy(true);
     setError(null);
-
-    if (!name.trim()) {
-      setError('Organization name is required.');
-      return;
-    }
-
-    let profVal: number | null = null;
-    if (profCount.trim() !== '') {
-      const parsed = parseInt(profCount, 10);
-      if (isNaN(parsed) || parsed < 0) {
-        setError('Number of professionals must be a valid non-negative number.');
-        return;
-      }
-      profVal = parsed;
-    }
-
-    setSubmitting(true);
+    const values = {
+      name: f.name, domain: f.domain, website: f.website, partnershipPriority: f.priority, professionalsCount: f.size.trim() ? Number(f.size) : null,
+      scope: f.scope, ownerId: f.ownerId, nextAction: f.next, nextActionDate: f.next.trim() ? f.nextDate : '', connectedProjectId: f.projectId,
+    };
     try {
-      const res = await partnershipsService.createPartner({
-        name: name.trim(),
-        stage: stage as any,
-        scope: '',
-        statusText: 'New partnership',
-        domain,
-        website: website.trim(),
-        partnershipPriority: priority || undefined,
-        professionalsCount: profVal,
-      });
-      if (res.error) {
-        setError(res.error);
-        return;
+      if (partner) await partnershipsService.updatePartner(partner.id, values);
+      else {
+        const res = await partnershipsService.createPartner({ ...values, stage: f.stage });
+        if (res.error) throw new Error(res.error);
       }
-      reset();
-      onCreated();
-    } catch (err: any) {
-      setError(err?.message || 'Failed to create partner. Please try again.');
+      onSaved();
+    } catch (err) {
+      setError((err as Error)?.message || 'The partner was not saved. Please try again.');
     } finally {
-      setSubmitting(false);
+      setBusy(false);
     }
   };
 
   return (
-    <AtlasDialog
-      isOpen={isOpen}
-      onClose={handleClose}
-      title="New Partner"
-      subtitle="Add a strategic alliance or vendor to the pipeline"
-      maxWidth={480}
-    >
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-        {error && (
-          <div
-            role="alert"
-            style={{
-              padding: '0.65rem 0.85rem',
-              background: 'var(--status-danger-bg)',
-              border: '1px solid color-mix(in oklab, var(--status-danger) 30%, transparent)',
-              borderRadius: 8,
-              color: 'var(--atlas-danger-strong)',
-              fontSize: '0.82rem',
-              display: 'flex',
-              gap: 8,
-              alignItems: 'flex-start',
-            }}
-          >
-            <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <div>
-          <label htmlFor={`${baseId}-org`} className="atlas-label">
-            <Building2 size={11} style={{ display: 'inline', marginRight: 4, verticalAlign: '-1px' }} />
-            Organization Name <span style={{ color: 'var(--status-danger)' }}>*</span>
-          </label>
-          <input
-            id={`${baseId}-org`}
-            type="text"
-            required
-            className="atlas-input"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Sentio Systems Inc."
-            maxLength={160}
-            autoFocus
-          />
+    <AtlasDialog isOpen={isOpen} onClose={() => { if (!busy) onClose(); }} title={partner ? `Edit ${partner.name}` : 'New partner'} subtitle={partner ? undefined : 'A vendor, CA firm, insurer or channel partner'} maxWidth={560} titleId="partner-form">
+      <form onSubmit={save} className="stack" style={{ gap: 14 }}>
+        {error && <div role="alert" className="list-row tone-danger"><span className="tone-icon danger"><AlertCircle size={14} /></span><span className="list-row-main">{error}</span></div>}
+        <label className="atlas-field"><span className="atlas-label">Company name</span><input className="atlas-input" required autoFocus maxLength={160} value={f.name} onChange={set('name')} placeholder="Sahyadri Cloud Pvt. Ltd." /></label>
+        <div className="form-grid">
+          <label className="atlas-field"><span className="atlas-label">What they do</span><input className="atlas-input" required maxLength={120} list="partner-kinds" value={f.domain} onChange={set('domain')} placeholder="Cloud hosting" /><datalist id="partner-kinds">{KINDS.map((k) => <option key={k} value={k} />)}</datalist></label>
+          <label className="atlas-field"><span className="atlas-label">Website</span><input className="atlas-input" type="url" value={f.website} onChange={set('website')} placeholder="https://example.in" /></label>
         </div>
-
-        <div>
-          <label htmlFor={`${baseId}-domain`} className="atlas-label">
-            <Tag size={11} style={{ display: 'inline', marginRight: 4, verticalAlign: '-1px' }} />
-            Domain <span style={{ color: 'var(--status-danger)' }}>*</span>
-          </label>
-          <select id={`${baseId}-domain`} className="atlas-select" value={domain} onChange={(e) => setDomain(e.target.value)} required>
-            {DOMAIN_OPTIONS.map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
+        <label className="atlas-field"><span className="atlas-label">What you do together</span><textarea className="atlas-input" rows={2} maxLength={1000} value={f.scope} onChange={set('scope')} placeholder="Hosting in Mumbai and Hyderabad" /></label>
+        <div className="form-grid">
+          {!partner && <label className="atlas-field"><span className="atlas-label">Stage</span><select className="atlas-select" value={f.stage} onChange={set('stage')}>{PARTNER_STAGES.filter((s) => s.id !== 'Ended').map((s) => <option key={s.id} value={s.id}>{s.id}</option>)}</select></label>}
+          <label className="atlas-field"><span className="atlas-label">Who looks after them</span><select className="atlas-select" value={f.ownerId} onChange={set('ownerId')}>{!owners.some((p) => p.id === f.ownerId) && <option value={f.ownerId}>{partner?.ownerName || user?.name || 'You'}</option>}{owners.map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === user?.id ? ' (you)' : ''}</option>)}</select></label>
+          <label className="atlas-field"><span className="atlas-label">Priority</span><select className="atlas-select" value={f.priority} onChange={set('priority')}><option value="">Not set</option>{['High', 'Medium', 'Low'].map((p) => <option key={p}>{p}</option>)}</select></label>
         </div>
-
-        <div>
-          <label htmlFor={`${baseId}-site`} className="atlas-label">
-            <Globe size={11} style={{ display: 'inline', marginRight: 4, verticalAlign: '-1px' }} />
-            Website
-          </label>
-          <input
-            id={`${baseId}-site`}
-            type="url"
-            className="atlas-input"
-            value={website}
-            onChange={(e) => setWebsite(e.target.value)}
-            placeholder="https://partner-website.com"
-          />
+        <div className="form-grid">
+          <label className="atlas-field"><span className="atlas-label">Next step</span><input className="atlas-input" maxLength={300} value={f.next} onChange={set('next')} placeholder="Send the revised price" /></label>
+          <label className="atlas-field"><span className="atlas-label">By when</span><input className="atlas-input" type="date" disabled={!f.next.trim()} value={f.nextDate} onChange={set('nextDate')} /></label>
         </div>
-
-        <div>
-          <label htmlFor={`${baseId}-stage`} className="atlas-label">
-            Status / Stage <span style={{ color: 'var(--status-danger)' }}>*</span>
-          </label>
-          <select id={`${baseId}-stage`} className="atlas-select" value={stage} onChange={(e) => setStage(e.target.value)} required>
-            {STAGE_OPTIONS.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
+        <div className="form-grid">
+          <label className="atlas-field"><span className="atlas-label">Project</span><select className="atlas-select" value={f.projectId} onChange={set('projectId')}><option value="">None</option>{f.projectId && !projects.some((p) => p.id === f.projectId) && <option value={f.projectId}>A project you cannot open</option>}{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+          <label className="atlas-field"><span className="atlas-label">People at the company</span><input className="atlas-input" type="number" min={0} step={1} value={f.size} onChange={set('size')} placeholder="50" /></label>
         </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <div>
-            <label htmlFor={`${baseId}-prio`} className="atlas-label">
-              Priority
-            </label>
-            <select id={`${baseId}-prio`} className="atlas-select" value={priority} onChange={(e) => setPriority(e.target.value)}>
-              <option value="">— None —</option>
-              {PRIORITY_OPTIONS.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor={`${baseId}-pros`} className="atlas-label">
-              <Users size={11} style={{ display: 'inline', marginRight: 4, verticalAlign: '-1px' }} />
-              Professionals
-            </label>
-            <input
-              id={`${baseId}-pros`}
-              type="number"
-              min={0}
-              className="atlas-input"
-              value={profCount}
-              onChange={(e) => setProfCount(e.target.value)}
-              placeholder="e.g. 50"
-            />
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, paddingTop: 6 }}>
-          <button type="button" className="btn btn-outline btn-sm" onClick={handleClose} disabled={submitting}>
-            Cancel
-          </button>
-          <button type="submit" className="btn btn-primary btn-sm" disabled={submitting}>
-            {submitting && <Loader2 size={14} className="animate-spin" />}
-            <span>{submitting ? 'Creating…' : 'Create Partner'}</span>
-          </button>
+        <div className="form-actions">
+          <button type="button" className="btn btn-outline" onClick={onClose} disabled={busy}>Cancel</button>
+          <button type="submit" className="btn btn-primary" disabled={busy || !f.name.trim()}>{busy && <Loader2 size={14} className="animate-spin" />}{partner ? 'Save' : 'Add partner'}</button>
         </div>
       </form>
     </AtlasDialog>

@@ -8,7 +8,7 @@ export const ADMIN_ROLES: UserRole[] = ['super_admin', 'ceo', 'admin', 'manager'
  */
 export const ROUTE_ROLES = {
   insights: ['super_admin', 'ceo', 'admin', 'manager'],
-  partnerships: ['super_admin', 'ceo', 'admin', 'manager', 'guest'],
+  partnerships: ['super_admin', 'ceo', 'admin', 'manager'],
   admin: ['super_admin', 'admin'],
 } as const satisfies Record<string, readonly UserRole[]>;
 export type GatedRoute = keyof typeof ROUTE_ROLES;
@@ -77,14 +77,6 @@ export const accessControlService = {
   },
 
   /**
-   * Check if user can access the dedicated Intern Workspace (Interns, and Admins/Leads for mentoring)
-   */
-  canAccessInternWorkspace(user?: ProfileRow | null): boolean {
-    if (!user) return false;
-    return this.isIntern(user) || this.isAdminOrLead(user.role);
-  },
-
-  /**
    * Only Super Admins, Admins, Managers, and Team Leads can create new projects.
    * Standard employees and guests cannot create projects.
    */
@@ -106,17 +98,34 @@ export const accessControlService = {
    * Scheduling meetings requires admin/lead OR being assigned to at least 1 project.
    */
   canCreateMeeting(user?: ProfileRow | null, assignedProjectCount: number = 0): boolean {
-    if (!user) return false;
+    if (!user || user.role === 'guest') return false;
     if (this.isAdminOrLead(user.role)) return true;
     return assignedProjectCount > 0;
   },
 
+  /** HR, managers and the CEO add courses. */
+  canAddCourses(user?: ProfileRow | null): boolean {
+    return Boolean(user) && (this.isHR(user) || user!.role === 'manager' || user!.role === 'ceo');
+  },
+
+  /** HR changes every course. A manager or the CEO changes the ones they made (085). */
+  canEditCourse(user: ProfileRow | null | undefined, course: { created_by?: string | null }): boolean {
+    return Boolean(user) && (this.isHR(user) || (this.canAddCourses(user) && course.created_by === user!.id));
+  },
+
   /**
-   * Creating knowledge base docs / SOPs requires admin/lead OR being assigned to at least 1 project.
+   * Giving a course to people: HR, the CEO and admins to anyone, managers and team leads to their own people.
+   */
+  canAssignCourses(user?: ProfileRow | null): boolean {
+    return Boolean(user) && (this.isHR(user) || this.isAdminOrLead(user!.role));
+  },
+
+  /**
+   * Knowledge documents, in any category: leads, HR (they write the policies), and anyone on a project. Never guests.
    */
   canCreateDoc(user?: ProfileRow | null, assignedProjectCount: number = 0): boolean {
-    if (!user) return false;
-    if (this.isAdminOrLead(user.role)) return true;
+    if (!user || user.role === 'guest') return false;
+    if (this.isAdminOrLead(user.role) || this.isHR(user)) return true;
     return assignedProjectCount > 0;
   },
 

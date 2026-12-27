@@ -94,8 +94,8 @@ export class ExtensionError extends Error {
   }
 }
 
-async function invoke<T>(body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase.functions.invoke('extensions', { body });
+export async function invokeFunction<T>(name: string, body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke(name, { body });
   if (error) {
     let code = 'REQUEST_FAILED';
     let message = error.message;
@@ -113,6 +113,8 @@ async function invoke<T>(body: Record<string, unknown>): Promise<T> {
   }
   return data as T;
 }
+
+const invoke = <T,>(body: Record<string, unknown>) => invokeFunction<T>('extensions', body);
 
 export const extensionsService = {
   async getStatus(): Promise<Record<ExtensionId, ExtensionStatusRow | undefined>> {

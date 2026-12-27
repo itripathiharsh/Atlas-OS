@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { supabase, isSupabaseConfigured, isLocalMock } from '../lib/supabase';
-import { emitEchoEntitlementChange } from './echoService';
+import { echoService, emitEchoEntitlementChange } from './echoService';
+import { mockAddonCatalog, mockSetAddonEnabled, mockUpdateAddonConfig } from '../lib/mockAddons';
 
 export type AddonAvailability = 'available' | 'beta' | 'coming_soon' | 'deprecated';
 export type AddonSubscriptionStatus = 'manual_dev' | 'active' | 'trialing' | 'past_due' | 'cancelled' | 'expired';
@@ -66,14 +67,16 @@ export const ADDON_ROUTE_MAP: Array<{ prefix: string; pluginId: string; name: st
 
 export const addonsService = {
   async getCatalog(): Promise<AddonCatalogItem[]> {
-    if (!isSupabaseConfigured || isLocalMock) return [];
+    if (!isSupabaseConfigured) return [];
+    if (isLocalMock) return mockAddonCatalog(await echoService.isEnabled());
     const { data, error } = await supabase.rpc('get_org_addons_catalog');
     if (error) throw error;
     return (Array.isArray(data) ? data : []) as AddonCatalogItem[];
   },
 
   async isEnabled(pluginId: string): Promise<boolean> {
-    if (!isSupabaseConfigured || isLocalMock) return false;
+    if (!isSupabaseConfigured) return false;
+    if (isLocalMock) return (await this.getCatalog()).some((a) => a.id === pluginId && a.runtime_access);
     const { data, error } = await supabase.rpc('is_addon_enabled', { p_plugin_id: pluginId });
     if (error) return false;
     return Boolean(data);
@@ -81,6 +84,11 @@ export const addonsService = {
 
   async setEnabled(pluginId: string, enabled: boolean): Promise<{ plugin_id: string; enabled: boolean; runtime_access: boolean }> {
     if (!isSupabaseConfigured) throw new Error('Supabase not configured');
+    if (isLocalMock) {
+      mockSetAddonEnabled(pluginId, enabled);
+      emitAddonsChange();
+      return { plugin_id: pluginId, enabled, runtime_access: enabled };
+    }
     const { data, error } = await supabase.rpc('set_addon_enabled', {
       p_plugin_id: pluginId,
       p_enabled: enabled,
@@ -92,6 +100,11 @@ export const addonsService = {
 
   async updateConfig(pluginId: string, config: Record<string, any>): Promise<Record<string, any>> {
     if (!isSupabaseConfigured) throw new Error('Supabase not configured');
+    if (isLocalMock) {
+      const saved = mockUpdateAddonConfig(pluginId, config);
+      emitAddonsChange();
+      return saved as Record<string, any>;
+    }
     const { data, error } = await supabase.rpc('update_addon_config', {
       p_plugin_id: pluginId,
       p_config: config,

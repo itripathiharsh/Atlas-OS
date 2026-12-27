@@ -11,16 +11,56 @@ export interface LmsCourse {
   status: 'draft' | 'published' | 'archived';
   passing_score: number;
   is_mandatory_onboarding: boolean;
+  created_by: string | null;
   enrolled_count: number;
   lessons: Array<{ id: string; title: string; content_type: string; content_url: string | null; content_body: string | null; duration_mins: number; position: number }>;
   assessments: Array<{ id: string; title: string; passing_score: number; max_attempts: number }>;
   my_enrollment: { progress_pct: number; status: string; assignment_type: string; due_date: string | null } | null;
 }
 
+export interface LmsCertificate {
+  id: string;
+  user_id: string;
+  course_id: string;
+  certificate_code: string;
+  course_title: string;
+  issued_at: string;
+  expires_at: string | null;
+  recipient_name: string | null;
+  company_name: string | null;
+}
+
+/** What is printed on a certificate. */
+export const certificateDetails = (c: LmsCertificate) => ({
+  recipient: c.recipient_name || 'Employee',
+  company: c.company_name || 'Your Company',
+  course: c.course_title,
+  code: c.certificate_code,
+  issuedAt: c.issued_at,
+  expiresAt: c.expires_at,
+});
+
+/** Someone this course can be given to, and how far they are with it. */
+export interface CoursePerson {
+  id: string;
+  name: string;
+  title: string | null;
+  avatar?: string;
+  department: string | null;
+  status: 'enrolled' | 'in_progress' | 'completed' | null;
+  progress: number;
+  /** Given by someone, or part of joining. False when they opened it themselves. */
+  required: boolean;
+  dueDate: string | null;
+}
+
+export interface CourseAssigned { course_title: string; given: number; date_changed: number; already_finished: number; already_had: number }
+
 export interface LmsDashboard {
   courses: LmsCourse[];
   paths: Array<{ id: string; title: string; description: string | null; audience: string; is_mandatory: boolean; course_ids: string[] }>;
-  my_certificates: Array<{ id: string; certificate_code: string; course_title: string; issued_at: string; expires_at: string | null; accreditation_note: string }>;
+  /** Your own; HR also gets everyone else's. */
+  my_certificates: LmsCertificate[];
   recommendations: Array<{ course_id: string; course_title: string; competency_code: string; competency_name: string; reason: string }>;
   performance_okrs_enabled: boolean;
   stats: { total_courses: number; published_courses: number; my_enrolled: number; my_completed: number; total_certificates: number };
@@ -97,6 +137,14 @@ export const lmsService = {
     return data as any;
   },
 
+  /** Lessons this person has already marked done. */
+  async getDoneLessons(userId: string): Promise<Set<string>> {
+    ensureDb();
+    const { data, error } = await supabase.from('lms_lesson_progress').select('lesson_id').eq('user_id', userId);
+    if (error) throw error;
+    return new Set((data || []).map((r: any) => r.lesson_id));
+  },
+
   async getQuizQuestions(assessmentId: string): Promise<Array<{ id: string; question_type: string; prompt: string; options: string[]; points: number }>> {
     ensureDb();
     const { data, error } = await supabase.rpc('get_lms_quiz_questions', { p_assessment_id: assessmentId });
@@ -116,6 +164,38 @@ export const lmsService = {
     const { data, error } = await supabase.rpc('sync_lms_certificate_to_documents', { p_certificate_id: certificateId });
     if (error) throw error;
     return data as any;
+  },
+
+  /** The people the signed-in person may give this course to. The database decides (081). */
+  async getPeopleForCourse(courseId: string): Promise<CoursePerson[]> {
+    ensureDb();
+    const { data, error } = await supabase.rpc('people_for_course', { p_course: courseId });
+    if (error) throw error;
+    return (data || []).map((p: any) => ({
+      id: p.id, name: p.name, title: p.title, avatar: p.avatar_url || undefined, department: p.department,
+      status: p.status, progress: Number(p.progress_pct || 0), required: Boolean(p.assignment_type && p.assignment_type !== 'optional'), dueDate: p.due_date,
+    }));
+  },
+
+  async assignCourse(courseId: string, userIds: string[], dueDate: string | null): Promise<CourseAssigned> {
+    ensureDb();
+    const { data, error } = await supabase.rpc('assign_lms_course', { p_course_id: courseId, p_user_ids: userIds, p_due_date: dueDate, p_reason: null });
+    if (error) throw error;
+    return data as CourseAssigned;
+  },
+
+  async unassignCourse(courseId: string, userId: string): Promise<void> {
+    ensureDb();
+    const { error } = await supabase.rpc('unassign_lms_course', { p_course_id: courseId, p_user_id: userId });
+    if (error) throw error;
+  },
+
+  /** Who already has which course, for the people this person looks after. */
+  async getCourseHolders(): Promise<Array<{ course_id: string; user_id: string; status: string }>> {
+    ensureDb();
+    const { data, error } = await supabase.from('lms_enrollments').select('course_id, user_id, status, assignment_type').neq('assignment_type', 'optional');
+    if (error) throw error;
+    return (data || []) as any[];
   },
 
   async assignCourseForGap(input: { userId: string; courseId: string; dueDate?: string | null; reason?: string }): Promise<{ enrollment_id: string; course_title: string }> {

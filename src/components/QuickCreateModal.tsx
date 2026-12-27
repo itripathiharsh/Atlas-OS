@@ -10,7 +10,8 @@ import {
   Lock,
   AlertCircle,
 } from 'lucide-react';
-import { tasksService } from '../services/tasksService';
+import { TaskPerson, tasksService } from '../services/tasksService';
+import { TaskPeopleHint, TaskPersonSelect } from './TaskPersonSelect';
 import { projectsService } from '../services/projectsService';
 import { meetingsService } from '../services/meetingsService';
 import { googleIntegrationService } from '../services/googleIntegrationService';
@@ -20,10 +21,13 @@ import { Project } from '../data/atlasData';
 import { useAuth } from '../context/AuthContext';
 import { accessControlService } from '../services/accessControlService';
 import { AtlasDialog } from './AtlasDialog';
+import { getLocalDateString, meetingTimeText } from '../lib/dateUtils';
 
 interface QuickCreateModalProps {
   isOpen: boolean;
   initialType?: 'task' | 'project' | 'meeting' | 'doc' | 'announcement';
+  /** The Knowledge category that was open, so a new document starts there. */
+  initialDocCategory?: string;
   onClose: () => void;
   navigate: (path: string) => void;
 }
@@ -31,23 +35,31 @@ interface QuickCreateModalProps {
 export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
   isOpen,
   initialType = 'task',
+  initialDocCategory = '',
   onClose,
   navigate,
 }) => {
   const { user } = useAuth();
   const baseId = useId();
-  const [createType, setCreateType] = useState<'task' | 'project' | 'meeting' | 'doc' | 'announcement'>(initialType);
+  const [chosenType, setCreateType] = useState<'task' | 'project' | 'meeting' | 'doc' | 'announcement'>(initialType);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<'low' | 'medium' | 'high' | 'urgent'>('medium');
-  const [category, setCategory] = useState('Engineering & Architecture');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
-  const [time, setTime] = useState('10:00 AM IST');
+  const [category, setCategory] = useState('engineering');
+  const [date, setDate] = useState(() => getLocalDateString());
+  const [time, setTime] = useState('10:00');
   const [dueDate, setDueDate] = useState('');
   const [meetingLink, setMeetingLink] = useState('');
   const [withGoogle, setWithGoogle] = useState(false);
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
+  /** Meetings and documents belong to a project only when someone says so. */
+  const [linkedProjectId, setLinkedProjectId] = useState('');
+  const [docCategory, setDocCategory] = useState(initialDocCategory);
+  const [docCategories, setDocCategories] = useState<string[]>([]);
+  /** Who does the new task. It starts as you. */
+  const [taskOwner, setTaskOwner] = useState('');
+  const [taskPeople, setTaskPeople] = useState<{ projectId: string; list: TaskPerson[]; failed: boolean } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [loadingProjects, setLoadingProjects] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -83,20 +95,48 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
   }, [isOpen, initialType, user?.id, user?.role]);
 
   const hasAssignedProjects = projects.length > 0;
-  const isCreationBlocked = !isAdminOrLead && !hasAssignedProjects;
-
   const availableTypes = [
     { id: 'task', label: 'Task', icon: CheckSquare, allowed: isAdminOrLead || hasAssignedProjects },
     { id: 'project', label: 'Project', icon: FolderKanban, allowed: canCreateProjects },
     { id: 'meeting', label: 'Meeting', icon: Video, allowed: isAdminOrLead || hasAssignedProjects },
-    { id: 'doc', label: 'Doc / SOP', icon: BookOpen, allowed: isAdminOrLead || hasAssignedProjects },
+    { id: 'doc', label: 'Doc / SOP', icon: BookOpen, allowed: accessControlService.canCreateDoc(user, projects.length) },
     { id: 'announcement', label: 'Broadcast', icon: Radio, allowed: canCreateAnnouncements },
   ].filter((t) => t.allowed);
+  const isCreationBlocked = availableTypes.length === 0;
+  // HR without a project cannot add a task, so they start on the first thing they can add.
+  const createType = availableTypes.some((t) => t.id === chosenType) ? chosenType : ((availableTypes[0]?.id || chosenType) as typeof chosenType);
+
+  useEffect(() => {
+    if (!isOpen || createType !== 'doc') return;
+    let open = true;
+    knowledgeService.getCategories()
+      .then((list) => { if (open) setDocCategories(list.map((c) => c.name)); })
+      .catch(() => { if (open) setLoadError('The categories could not be loaded. Please close this and try again.'); });
+    return () => { open = false; };
+  }, [isOpen, createType]);
+
+  useEffect(() => {
+    if (!isOpen || createType !== 'task' || !selectedProjectId) return;
+    let open = true;
+    const got = (list: TaskPerson[], failed: boolean) => {
+      if (!open) return;
+      setTaskPeople({ projectId: selectedProjectId, list, failed });
+      setTaskOwner((now) => (now && list.some((p) => p.id === now) ? now : user?.id || ''));
+    };
+    tasksService.getPeopleForTask(selectedProjectId).then((list) => got(list, false)).catch(() => got([], true));
+    return () => { open = false; };
+  }, [isOpen, createType, selectedProjectId, user?.id]);
+  // You can always take a task yourself, even when the list has not loaded.
+  const listed = taskPeople?.projectId === selectedProjectId ? taskPeople.list : [];
+  const ownerChoices: TaskPerson[] = !user || listed.some((p) => p.id === user.id) ? listed
+    : [{ id: user.id, name: user.name, email: '', isGuest: false, onProject: true, canAdd: false }, ...listed];
 
   const resetAndClose = (dest?: string) => {
     setTitle('');
     setDescription('');
     setDueDate('');
+    setTaskOwner('');
+    setLinkedProjectId('');
     setMeetingLink('');
     setWithGoogle(false);
     setSubmitting(false);
@@ -115,25 +155,27 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
     try {
       if (createType === 'task') {
         const proj = projects.find((p) => p.id === selectedProjectId);
-        await tasksService.createTask({
+        const made = await tasksService.createTask({
           title: itemTitle,
           description: description.trim(),
           projectId: selectedProjectId || projects[0]?.id || undefined,
-          projectName: proj?.name || 'General',
+          projectName: proj?.name || '',
+          assigneeId: taskOwner || undefined,
           priority,
-          dueDate: dueDate || new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+          dueDate: dueDate || undefined,
           status: 'todo',
         });
         window.dispatchEvent(new CustomEvent('atlas:refresh-data'));
-        resetAndClose('/my-work');
+        // A task for someone else is not in your own list, so open it.
+        resetAndClose(taskOwner === user?.id ? '/my-work' : `/task/${made.id}`);
         return;
       }
       if (createType === 'project') {
         await projectsService.createProject({
           name: itemTitle,
           category,
-          description: description.trim() || 'Strategic organizational initiative.',
-          deadline: dueDate || new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
+          description: description.trim(),
+          deadline: dueDate || undefined,
         });
         window.dispatchEvent(new CustomEvent('atlas:refresh-data'));
         resetAndClose('/projects');
@@ -143,10 +185,11 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
         const created = await meetingsService.createMeeting({
           title: itemTitle,
           date,
-          time,
+          time: meetingTimeText(time),
           meetingLink: meetingLink.trim() || undefined,
-          summary: description.trim() || undefined,
-          projectId: selectedProjectId || undefined,
+          // What is planned is the agenda. Notes are written after the meeting.
+          agenda: description.split('\n').map((l) => l.trim()).filter(Boolean),
+          projectId: linkedProjectId || undefined,
         });
         window.dispatchEvent(new CustomEvent('atlas:refresh-data'));
         if (withGoogle) {
@@ -160,14 +203,14 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
             return;
           }
         }
-        resetAndClose('/meetings');
+        resetAndClose(`/meeting/${created.id}`);
         return;
       }
       if (createType === 'announcement') {
         const res = await announcementsService.publishAnnouncement({
           title: itemTitle,
-          content: description.trim() || `Executive communication regarding ${itemTitle}.`,
-          category: category || 'Company Update',
+          content: description.trim(),
+          category: 'Company Update',
           priority: priority === 'urgent' ? 'urgent' : priority === 'high' ? 'high' : 'normal',
         });
         if (res.error) throw new Error(res.error);
@@ -178,12 +221,13 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
       if (createType === 'doc') {
         const res = await knowledgeService.createDoc({
           title: itemTitle,
+          category: docCategory,
           content: description.trim() ? `# ${itemTitle}\n\n${description}` : undefined,
-          projectId: selectedProjectId || undefined,
+          projectId: linkedProjectId || undefined,
         });
         if (res.error) throw new Error(res.error);
         window.dispatchEvent(new CustomEvent('atlas:refresh-data'));
-        resetAndClose('/knowledge');
+        resetAndClose(`/document/${res.data.id}`);
         return;
       }
     } catch (err: any) {
@@ -205,8 +249,8 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
     <AtlasDialog
       isOpen={isOpen}
       onClose={handleClose}
-      title="Quick Create Action"
-      subtitle="Create tasks, initiatives, sessions, SOPs, or org broadcasts"
+      title="Add something new"
+      subtitle="Pick what you want to add, then fill in the details."
       maxWidth={560}
     >
       {isCreationBlocked ? (
@@ -307,7 +351,7 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
                     ? 'Weekly Architecture Review & Sync'
                     : createType === 'announcement'
                     ? 'Mandatory Security Update'
-                    : 'SOP-105 Disaster Recovery Runbook'
+                    : 'Work from home policy'
                 }`}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
@@ -315,12 +359,32 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
               />
             </div>
 
+            {createType === 'doc' && (
+              <div>
+                <label htmlFor={`${baseId}-doc-cat`} className="atlas-label">Category <span style={{ color: 'var(--status-danger)' }}>*</span></label>
+                <select id={`${baseId}-doc-cat`} className="atlas-select" required value={docCategory} onChange={(e) => setDocCategory(e.target.value)}>
+                  <option value="" disabled>Choose where it belongs</option>
+                  {docCategories.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+            )}
+
+            {(createType === 'meeting' || createType === 'doc') && projects.length > 0 && (
+              <div>
+                <label htmlFor={`${baseId}-link-proj`} className="atlas-label">Project (optional)</label>
+                <select id={`${baseId}-link-proj`} className="atlas-select" value={linkedProjectId} onChange={(e) => setLinkedProjectId(e.target.value)}>
+                  <option value="">Not for a project</option>
+                  {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </div>
+            )}
+
             {createType === 'task' && (
               <>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
                   <div>
                     <label htmlFor={`${baseId}-task-proj`} className="atlas-label">
-                      Assigned Project <span style={{ color: 'var(--status-danger)' }}>*</span>
+                      Project <span style={{ color: 'var(--status-danger)' }}>*</span>
                     </label>
                     {loadingProjects ? (
                       <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Loading projects…</div>
@@ -332,7 +396,7 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
                         onChange={(e) => setSelectedProjectId(e.target.value)}
                       >
                         {projects.length === 0 ? (
-                          <option value="">General Project</option>
+                          <option value="">No projects yet</option>
                         ) : (
                           projects.map((p) => (
                             <option key={p.id} value={p.id}>
@@ -362,7 +426,7 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
                 </div>
                 <div>
                   <label htmlFor={`${baseId}-task-due`} className="atlas-label">
-                    Expected End Date (Optional)
+                    Due date (optional)
                   </label>
                   <input
                     id={`${baseId}-task-due`}
@@ -371,6 +435,11 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
                     value={dueDate}
                     onChange={(e) => setDueDate(e.target.value)}
                   />
+                </div>
+                <div>
+                  <label htmlFor={`${baseId}-task-owner`} className="atlas-label">Who will do it?</label>
+                  <TaskPersonSelect id={`${baseId}-task-owner`} none="Decide later" value={taskOwner} onChange={setTaskOwner} people={ownerChoices} />
+                  {selectedProjectId && <TaskPeopleHint projectId={selectedProjectId} people={listed} failed={taskPeople?.failed} navigate={(to) => resetAndClose(to)} />}
                 </div>
                 <div>
                   <label htmlFor={`${baseId}-task-desc`} className="atlas-label">
@@ -409,7 +478,7 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
                   </div>
                   <div>
                     <label htmlFor={`${baseId}-proj-due`} className="atlas-label">
-                      Target Deadline
+                      Due date (optional)
                     </label>
                     <input
                       id={`${baseId}-proj-due`}
@@ -422,7 +491,7 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
                 </div>
                 <div>
                   <label htmlFor={`${baseId}-proj-desc`} className="atlas-label">
-                    Strategic Scope
+                    What is it about?
                   </label>
                   <textarea
                     id={`${baseId}-proj-desc`}
@@ -471,22 +540,21 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
                   </div>
                   <div>
                     <label htmlFor={`${baseId}-meet-time`} className="atlas-label">
-                      Time <span style={{ color: 'var(--status-danger)' }}>*</span>
+                      Time (IST) <span style={{ color: 'var(--status-danger)' }}>*</span>
                     </label>
                     <input
                       id={`${baseId}-meet-time`}
-                      type="text"
+                      type="time"
                       required
                       className="atlas-input"
                       value={time}
                       onChange={(e) => setTime(e.target.value)}
-                      placeholder="10:00 AM UTC"
                     />
                   </div>
                 </div>
                 <div>
                   <label htmlFor={`${baseId}-meet-desc`} className="atlas-label">
-                    Agenda &amp; Notes
+                    Agenda, one point on each line
                   </label>
                   <textarea
                     id={`${baseId}-meet-desc`}
@@ -503,13 +571,14 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
             {(createType === 'doc' || createType === 'announcement') && (
               <div>
                 <label htmlFor={`${baseId}-doc-body`} className="atlas-label">
-                  {createType === 'doc' ? 'Content Outline / Specification' : 'Broadcast Message Body'}
+                  {createType === 'doc' ? 'What it says' : 'Message'}
                 </label>
                 <textarea
                   id={`${baseId}-doc-body`}
-                  rows={4}
+                  required={createType === 'announcement'}
+                  rows={createType === 'doc' ? 8 : 4}
                   className="atlas-textarea"
-                  placeholder={createType === 'doc' ? 'Document body and guidelines…' : 'Broadcast message for the organization…'}
+                  placeholder={createType === 'doc' ? 'Write it here. You can add headings and lists later with Edit.' : 'Broadcast message for the organization…'}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                 />
@@ -522,7 +591,7 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
               </button>
               <button type="submit" className="btn btn-primary btn-sm" disabled={submitting}>
                 {submitting ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
-                <span>{submitting ? 'Creating…' : `Create ${createType}`}</span>
+                <span>{submitting ? 'Creating…' : createType === 'doc' ? 'Add document' : `Create ${createType}`}</span>
               </button>
             </div>
           </form>

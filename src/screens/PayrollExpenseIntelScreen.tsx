@@ -18,11 +18,13 @@ import {
   Settings2,
   ShieldAlert,
   ShieldCheck,
+  Table2,
   TrendingUp,
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
+import { getLocalDateString } from '../lib/dateUtils';
 import {
   anomalyService,
   costAnalyticsService,
@@ -38,14 +40,10 @@ import {
   type PayrollExpenseIntelV2Dashboard,
   type PayrollPeriodComparison,
 } from '../services/payrollIntelService';
-import {
-  AnomalySeverityBars,
-  AnomalyTrendChart,
-  HorizontalBarChart,
-  PayrollExpenseTrendChart,
-  ReimbursementAgeingChart,
-  SalaryComponentStackedBar,
-} from '../components/intel/IntelCharts';
+import { buildIntel, budgetActuals, type IntelSeries } from '../lib/intelSeries';
+import { monthLong } from '../components/charts/chartMath';
+import { BudgetCard, ComparisonCharts, CostCharts, ExpenseCharts, ForecastCard, OverviewPanel, PayrollCharts, type PanelProps } from '../components/intel/IntelPanels';
+import { StatTile } from '../components/charts/Charts';
 
 interface PayrollExpenseIntelScreenProps {
   navigate: (path: string) => void;
@@ -61,8 +59,12 @@ type TabKey =
   | 'reports'
   | 'settings';
 
+const CHART_TABS: TabKey[] = ['overview', 'payroll', 'expenses', 'cost', 'forecasts'];
+
 const inr = (n: number | null | undefined) =>
   `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+
+const signedInr = (n: number) => `${n > 0 ? '+' : ''}${inr(n)}`;
 
 const SEV_BADGE: Record<string, string> = {
   critical: 'badge-danger',
@@ -86,6 +88,7 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
   const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
   const [dash, setDash] = useState<PayrollExpenseIntelV2Dashboard | null>(null);
+  const [series, setSeries] = useState<IntelSeries | null>(null);
   const [depts, setDepts] = useState<Array<{ id: string; name: string }>>([]);
   const [branches, setBranches] = useState<Array<{ id: string; name: string }>>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -95,6 +98,10 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
   const [months, setMonths] = useState(6);
   const [deptFilter, setDeptFilter] = useState('');
   const [branchFilter, setBranchFilter] = useState('');
+
+  /** The month someone clicked on a chart, and whether every chart shows as a table. */
+  const [month, setMonth] = useState<string | null>(null);
+  const [asTable, setAsTable] = useState(false);
 
   // Period comparison
   const [periodA, setPeriodA] = useState('');
@@ -117,7 +124,7 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
   const [reviewSaving, setReviewSaving] = useState(false);
 
   // Budget form
-  const [bPeriod, setBPeriod] = useState(new Date().toISOString().slice(0, 7));
+  const [bPeriod, setBPeriod] = useState(getLocalDateString().slice(0, 7));
   const [bDept, setBDept] = useState('');
   const [bBranch, setBBranch] = useState('');
   const [bPay, setBPay] = useState(500000);
@@ -126,8 +133,7 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
   // Forecast snapshot
   const [fcPeriod, setFcPeriod] = useState(() => {
     const d = new Date();
-    d.setMonth(d.getMonth() + 1);
-    return d.toISOString().slice(0, 7);
+    return getLocalDateString(new Date(d.getFullYear(), d.getMonth() + 1, 1)).slice(0, 7);
   });
   const [fcSaving, setFcSaving] = useState(false);
 
@@ -136,22 +142,24 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
   const [rulesSaving, setRulesSaving] = useState(false);
 
   const isFullAccess = dash?.access_scope === 'organisation';
-  const canEditRules = user?.role === 'hr' || user?.role === 'admin' || user?.role === 'super_admin';
+  const canEditRules = user?.is_finance || user?.role === 'hr' || user?.role === 'admin' || user?.role === 'super_admin';
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [dRes, depRes, brRes] = await Promise.all([
+      const [dRes, sRes, depRes, brRes] = await Promise.all([
         payrollIntelService.getDashboardV2({
           months,
           departmentId: deptFilter || null,
           branchId: branchFilter || null,
         }),
+        payrollIntelService.getSeries(),
         supabase.from('departments').select('id, name').order('name'),
         supabase.from('branches').select('id, name').order('name'),
       ]);
       setDash(dRes);
+      setSeries(sRes);
       setRulesDraft(dRes.rules);
       setDepts(depRes.data || []);
       setBranches(brRes.data || []);
@@ -196,20 +204,17 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
     }
   };
 
-  const handleCompare = async () => {
-    if (!periodA || !periodB) return;
+  // Compares as soon as two different months are picked.
+  useEffect(() => {
+    if (tab !== 'payroll' || !periodA || !periodB || periodA === periodB) return;
+    let live = true;
     setComparing(true);
-    setError(null);
-    try {
-      const res = await payrollAnalysisService.comparePeriods(periodA, periodB);
-      if (res.error) setError(res.error);
-      setComparison(res);
-    } catch (e: any) {
-      setError(e?.message || 'Could not compare payroll periods.');
-    } finally {
-      setComparing(false);
-    }
-  };
+    payrollAnalysisService.comparePeriods(periodA, periodB)
+      .then((res) => { if (!live) return; if (res.error) setError(res.error); setComparison(res); })
+      .catch((e: any) => { if (live) setError(e?.message || 'Could not compare these months.'); })
+      .finally(() => { if (live) setComparing(false); });
+    return () => { live = false; };
+  }, [tab, periodA, periodB]);
 
   const openAnomalyDetail = async (a: IntelAnomaly) => {
     setSelectedAnomaly(a);
@@ -303,9 +308,14 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
     }
   };
 
-  const monthlySeries = useMemo(() => (dash ? costAnalyticsService.buildMonthlySeries(dash) : []), [dash]);
-  const combinedCost = useMemo(() => (dash ? costAnalyticsService.computeCombinedSpend(dash) : null), [dash]);
-  const compSummary = useMemo(() => (dash ? payrollAnalysisService.summarizeComponents(dash.components) : null), [dash]);
+  const today = getLocalDateString();
+  const intel = useMemo(() => (series ? buildIntel(series, { months, departmentId: deptFilter, branchId: branchFilter, today }) : null), [series, months, deptFilter, branchFilter, today]);
+  const wholeCompany = useMemo(() => (series ? buildIntel(series, { months, departmentId: '', branchId: '', today }) : null), [series, months, today]);
+  const budgets = useMemo(() => (series && dash ? budgetActuals(series, dash.budgets) : []), [series, dash]);
+  const panel: PanelProps | null = dash && intel ? {
+    intel, dash, full: Boolean(isFullAccess), asTable, month, setMonth,
+    onDepartment: isFullAccess && !deptFilter ? (name) => { const d = depts.find((x) => x.name === name); if (d) setDeptFilter(d.id); } : undefined,
+  } : null;
   const ageingBuckets = useMemo(
     () => (dash ? expenseAnalysisService.orderedAgeingBuckets(dash.reimbursement_ageing) : []),
     [dash]
@@ -314,7 +324,6 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
     () => (dash ? expenseAnalysisService.summarizeReimbursements(dash.reimbursement_details, dash.rules.reimbursement_overdue_days) : null),
     [dash]
   );
-  const latestDelta = useMemo(() => (dash ? payrollAnalysisService.latestRunDelta(dash.runs) : null), [dash]);
   const forecastComparisons = useMemo(() => (dash ? forecastingService.compareActualVsForecast(dash) : []), [dash]);
   const sufficientForecast = useMemo(() => (dash ? forecastingService.isDataSufficient(dash) : false), [dash]);
 
@@ -374,17 +383,17 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
           <div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <span className="badge badge-yellow"><ShieldAlert size={11} /> Payroll &amp; Expense Intelligence</span>
-              <span className="badge">Read-only layer · Never alters Core payroll</span>
+              <span className="badge badge-yellow"><ShieldAlert size={11} /> {isFullAccess ? 'Pay and expenses' : 'Team spending'}</span>
+              <span className="badge">Only reads, never changes payroll</span>
               {dash && (
                 <span className={`badge ${isFullAccess ? 'badge-outline' : 'badge-yellow'}`}>
                   {isFullAccess ? 'Organisation scope' : 'Department scope · Salaries hidden'}
                 </span>
               )}
             </div>
-            <h1 className="hero-title">Payroll &amp; Expense <em>Intel</em></h1>
+            <h1 className="hero-title">{isFullAccess ? <>Where the <em>money goes</em></> : <>What your team <em>spends</em></>}</h1>
             <p className="hero-subtitle">
-              Deterministic validation, duplicate &amp; policy checks, reimbursement ageing, expenditure trends, and explainable forecasts over Atlas Core records.
+              {isFullAccess ? 'Payroll and expense totals, duplicate or unusual claims, money still owed to people, and a forecast from past months.' : 'Expense claims from your department: totals, unusual claims and money still owed to people. Salaries are not shown.'}
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -417,28 +426,29 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
           ))}
         </div>
 
-        {/* Global Filters */}
-        <div className="atlas-card" style={{ padding: '8px 12px', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)', fontWeight: 600 }}>Filters:</span>
-          <select className="atlas-input" style={{ width: 'auto', fontSize: '0.78rem' }} value={months} onChange={(e) => setMonths(Number(e.target.value))}>
-            <option value={3}>Last 3 cycles</option>
-            <option value={6}>Last 6 cycles</option>
-            <option value={12}>Last 12 cycles</option>
+        <div className="chart-filters">
+          <select className="atlas-input" aria-label="How far back" value={months} onChange={(e) => { setMonths(Number(e.target.value)); setMonth(null); }}>
+            <option value={3}>Last 3 months</option>
+            <option value={6}>Last 6 months</option>
+            <option value={12}>Last 12 months</option>
+            <option value={24}>Last 2 years</option>
           </select>
           {isFullAccess && (
-            <select className="atlas-input" style={{ width: 'auto', fontSize: '0.78rem' }} value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
+            <select className="atlas-input" aria-label="Department" value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
               <option value="">All departments</option>
               {depts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
           )}
-          <select className="atlas-input" style={{ width: 'auto', fontSize: '0.78rem' }} value={branchFilter} onChange={(e) => setBranchFilter(e.target.value)}>
+          <select className="atlas-input" aria-label="Branch" value={branchFilter} onChange={(e) => setBranchFilter(e.target.value)}>
             <option value="">All branches</option>
             {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
-          {dash && !dash.atlas_flow_enabled && isFullAccess && (
-            <span style={{ marginLeft: 'auto', fontSize: '0.71rem', color: 'var(--text-muted)' }}>
-              Workflow engine: Atlas Core built-in approvals (Atlas Flow removed in 041)
-            </span>
+          {month && CHART_TABS.includes(tab) && <button type="button" className="chip" onClick={() => setMonth(null)}>Only {monthLong(month)} <X size={12} aria-label="Show every month" /></button>}
+          {CHART_TABS.includes(tab) && (
+            <div className="seg" role="group" aria-label="Show everything as">
+              <button type="button" aria-pressed={!asTable} onClick={() => setAsTable(false)}><BarChart3 size={13} /> Charts</button>
+              <button type="button" aria-pressed={asTable} onClick={() => setAsTable(true)}><Table2 size={13} /> Tables</button>
+            </div>
           )}
         </div>
 
@@ -450,183 +460,58 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
           </div>
         )}
 
-        {loading ? (
-          <div className="skeleton" style={{ height: 280, borderRadius: 'var(--radius-xl)' }} />
-        ) : !dash ? null : tab === 'overview' ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))', gap: 10 }}>
-              {isFullAccess && [
-                ['Latest Payroll', latestDelta ? inr(latestDelta.latest.gross_total) : dash.runs[0] ? inr(dash.runs[0].gross_total) : '₹0', latestDelta ? `${latestDelta.pct >= 0 ? '+' : ''}${latestDelta.pct.toFixed(1)}% vs ${latestDelta.previous.period}` : dash.runs[0]?.period || 'No runs yet'],
-                ['Payroll Headcount', dash.runs[0]?.employees_count ?? 0, 'Latest Core cycle'],
-              ].map(([lbl, val, sub]) => (
-                <div key={String(lbl)} className="atlas-card" style={{ padding: '12px 14px' }}>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{lbl}</div>
-                  <div className="tabular-nums" style={{ fontSize: '1.15rem', fontWeight: 700, marginTop: 3 }}>{val}</div>
-                  <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', marginTop: 2 }}>{sub}</div>
-                </div>
-              ))}
-              {[
-                ['Expense Claims', dash.expenses.total_claims, `${inr(dash.expenses.submitted_amount)} submitted`],
-                ['Approved Expenses', inr(dash.expenses.approved_amount), `${dash.expenses.rejected_count} rejected`],
-                ['Pending Liability', inr(dash.expenses.approved_unpaid_amount), `${dash.expenses.overdue_reimbursements} overdue`],
-                ['Confirmed Paid', inr(dash.expenses.paid_amount), 'UTR / paid_at verified'],
-                ['Open Anomalies', dash.anomalies.filter((a) => a.status === 'open').length, `${sevCounts.critical} critical · ${sevCounts.high} high`],
-                ['Resolved Flags', dash.anomalies.filter((a) => ['valid', 'false_positive', 'closed'].includes(a.status)).length, 'Audit logged'],
-              ].map(([lbl, val, sub]) => (
-                <div key={String(lbl)} className="atlas-card" style={{ padding: '12px 14px' }}>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{lbl}</div>
-                  <div className="tabular-nums" style={{ fontSize: '1.15rem', fontWeight: 700, marginTop: 3 }}>{val}</div>
-                  <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', marginTop: 2 }}>{sub}</div>
-                </div>
-              ))}
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12 }}>
-              <div className="atlas-card card-body">
-                <div style={{ fontWeight: 700, fontSize: '0.9rem', marginBottom: 8 }}>Monthly Payroll vs Expense Trend</div>
-                <PayrollExpenseTrendChart data={monthlySeries} showPayroll={Boolean(isFullAccess)} />
-              </div>
-              <div className="atlas-card card-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>Alerts Summary (Active Unresolved)</div>
-                <AnomalySeverityBars counts={sevCounts} />
-                <div style={{ fontWeight: 650, fontSize: '0.8rem', marginTop: 4 }}>Monthly Anomaly Trend</div>
-                <AnomalyTrendChart data={dash.anomaly_trend} />
-              </div>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
-              <div className="atlas-card card-body">
-                <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>Department Payroll Spend</div>
-                <HorizontalBarChart
-                  items={dash.by_department.map((d) => ({ label: d.department, value: d.payroll_gross, meta: `(${d.employees})` }))}
-                  emptyText="No payroll records for current scope."
-                />
-              </div>
-              <div className="atlas-card card-body">
-                <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>Expense Categories</div>
-                <HorizontalBarChart
-                  color="#2DD4BF"
-                  items={dash.expenses.by_category.map((c) => ({ label: c.category, value: c.total, meta: `(${c.count})` }))}
-                  emptyText="No expense claims found."
-                />
-              </div>
-              {isFullAccess && compSummary && (
-                <div className="atlas-card card-body">
-                  <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>Salary Component Distribution</div>
-                  <SalaryComponentStackedBar items={compSummary.earnings} />
-                </div>
-              )}
-            </div>
+        {!dash || !panel || !series ? (
+          loading ? <div className="skeleton" style={{ height: 420, borderRadius: 'var(--radius-xl)' }} /> : null
+        ) : tab === 'overview' ? (
+          <div className={loading ? 'chart-stack busy' : 'chart-stack'}>
+            <OverviewPanel {...panel} counts={sevCounts} openAlerts={() => setTab('anomalies')} onScan={isFullAccess ? () => void handleScan() : undefined} scanning={scanning} />
           </div>
         ) : tab === 'payroll' && isFullAccess ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div className="atlas-card card-body">
-              <div style={{ fontWeight: 700, fontSize: '0.9rem', marginBottom: 8 }}>Period-to-Period Payroll Comparison</div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                <label className="atlas-field">
-                  <span className="atlas-label">Baseline Period (A)</span>
-                  <select className="atlas-input" value={periodA} onChange={(e) => setPeriodA(e.target.value)}>
-                    <option value="">Select period</option>
-                    {dash.runs.map((r) => <option key={r.id} value={r.period}>{r.period}</option>)}
-                  </select>
-                </label>
-                <label className="atlas-field">
-                  <span className="atlas-label">Comparison Period (B)</span>
-                  <select className="atlas-input" value={periodB} onChange={(e) => setPeriodB(e.target.value)}>
-                    <option value="">Select period</option>
-                    {dash.runs.map((r) => <option key={r.id} value={r.period}>{r.period}</option>)}
-                  </select>
-                </label>
-                <button type="button" className="btn btn-primary btn-sm" disabled={comparing || !periodA || !periodB} onClick={() => void handleCompare()}>
-                  {comparing ? <Loader2 size={13} className="animate-spin" /> : <GitCompare size={13} />} Compare Periods
-                </button>
-                {comparison?.period_a && (
-                  <button type="button" className="btn btn-outline btn-sm" onClick={() => reportErrorGuard(() => intelReportsService.exportMomComparison(comparison))}>
-                    <Download size={13} /> Export Comparison CSV
-                  </button>
+            <PayrollCharts {...panel} />
+            {dash.runs.length > 1 && (
+              <div className="atlas-card chart-card">
+                <div className="chart-titles"><h2>Compare two payrolls</h2><p>For the whole company. Pick any two months.</p></div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                  {([['From', periodA, setPeriodA], ['To', periodB, setPeriodB]] as const).map(([l, v, set]) => (
+                    <label key={l} className="atlas-field"><span className="atlas-label">{l}</span>
+                      <select className="atlas-input" value={v} onChange={(e) => set(e.target.value)}>{dash.runs.map((r) => <option key={r.id} value={r.period}>{r.period}</option>)}</select>
+                    </label>
+                  ))}
+                  {comparison?.period_a && periodA !== periodB && (
+                    <button type="button" className="btn btn-outline" onClick={() => reportErrorGuard(() => intelReportsService.exportMomComparison(comparison))}><Download size={13} /> Download as CSV</button>
+                  )}
+                  {comparing && <Loader2 size={15} className="animate-spin" aria-label="Comparing" />}
+                </div>
+                {periodA === periodB && <p className="chart-empty">Pick two different months to compare.</p>}
+                {periodA !== periodB && comparison?.deltas && comparison.period_a && comparison.period_b && (
+                  <div className="kpi-grid" style={{ marginBottom: 0 }}>
+                    {[
+                      ['Salaries before deductions', signedInr(comparison.deltas.gross_diff), `${comparison.deltas.gross_pct > 0 ? '+' : ''}${comparison.deltas.gross_pct}%`],
+                      ['Take-home', signedInr(comparison.deltas.net_diff), `${inr(comparison.period_a.net)} to ${inr(comparison.period_b.net)}`],
+                      ['Income tax', signedInr(comparison.deltas.tax_diff), `${inr(comparison.period_a.tax)} to ${inr(comparison.period_b.tax)}`],
+                      ['People paid', `${comparison.deltas.headcount_diff > 0 ? '+' : ''}${comparison.deltas.headcount_diff}`, `${comparison.period_a.headcount} to ${comparison.period_b.headcount}`],
+                    ].map(([l, v, note]) => <StatTile key={l} label={l} value={v} note={note} />)}
+                  </div>
                 )}
               </div>
-
-              {comparison?.deltas && comparison.period_a && comparison.period_b && (
-                <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
-                    {[
-                      ['Gross Delta', `${comparison.deltas.gross_diff >= 0 ? '+' : ''}${inr(comparison.deltas.gross_diff)}`, `${comparison.deltas.gross_pct}%`],
-                      ['Net Delta', `${comparison.deltas.net_diff >= 0 ? '+' : ''}${inr(comparison.deltas.net_diff)}`, `${comparison.period_a.period} → ${comparison.period_b.period}`],
-                      ['Tax Delta', `${comparison.deltas.tax_diff >= 0 ? '+' : ''}${inr(comparison.deltas.tax_diff)}`, 'TDS / statutory'],
-                      ['Headcount Delta', `${comparison.deltas.headcount_diff >= 0 ? '+' : ''}${comparison.deltas.headcount_diff}`, `${comparison.period_a.headcount} → ${comparison.period_b.headcount}`],
-                    ].map(([l, v, s]) => (
-                      <div key={String(l)} className="atlas-card" style={{ padding: '10px 12px' }}>
-                        <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{l}</div>
-                        <div className="tabular-nums" style={{ fontSize: '1.05rem', fontWeight: 700 }}>{v}</div>
-                        <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)' }}>{s}</div>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div style={{ fontWeight: 650, fontSize: '0.82rem' }}>Department Deltas</div>
-                  <div style={{ overflowX: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.79rem' }}>
-                      <thead>
-                        <tr style={{ textAlign: 'left', color: 'var(--text-muted)', borderBottom: '1px solid var(--border-subtle)' }}>
-                          <th style={{ padding: 6 }}>Department</th><th style={{ textAlign: 'right' }}>{comparison.period_a.period}</th><th style={{ textAlign: 'right' }}>{comparison.period_b.period}</th><th style={{ textAlign: 'right' }}>Variance</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {(comparison.department_deltas || []).map((dd) => (
-                          <tr key={dd.department} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-                            <td style={{ padding: 6 }}>{dd.department}</td>
-                            <td className="tabular-nums" style={{ textAlign: 'right' }}>{inr(dd.gross_a)}</td>
-                            <td className="tabular-nums" style={{ textAlign: 'right' }}>{inr(dd.gross_b)}</td>
-                            <td className="tabular-nums" style={{ textAlign: 'right', fontWeight: 650 }}>{dd.gross_diff >= 0 ? '+' : ''}{inr(dd.gross_diff)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  <div style={{ fontWeight: 650, fontSize: '0.82rem' }}>Employee-Level Movements &amp; Deltas (Restricted HR/CEO/Admin)</div>
-                  <div style={{ overflowX: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.78rem' }}>
-                      <thead>
-                        <tr style={{ textAlign: 'left', color: 'var(--text-muted)', borderBottom: '1px solid var(--border-subtle)' }}>
-                          <th style={{ padding: 6 }}>Employee</th><th>Department</th><th>Movement</th><th style={{ textAlign: 'right' }}>Gross A</th><th style={{ textAlign: 'right' }}>Gross B</th><th style={{ textAlign: 'right' }}>Gross Δ</th><th style={{ textAlign: 'right' }}>OT Δ</th><th style={{ textAlign: 'right' }}>LOP Δ</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {(comparison.employee_deltas || []).map((ed, i) => (
-                          <tr key={`${ed.employee_name}-${i}`} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-                            <td style={{ padding: 6, fontWeight: 600 }}>{ed.employee_name}</td>
-                            <td>{ed.department}</td>
-                            <td><span className={`badge ${ed.movement === 'continuing' ? 'badge-outline' : 'badge-yellow'}`}>{ed.movement}</span></td>
-                            <td className="tabular-nums" style={{ textAlign: 'right' }}>{inr(ed.gross_a)}</td>
-                            <td className="tabular-nums" style={{ textAlign: 'right' }}>{inr(ed.gross_b)}</td>
-                            <td className="tabular-nums" style={{ textAlign: 'right', fontWeight: 650 }}>{ed.gross_diff >= 0 ? '+' : ''}{inr(ed.gross_diff)}</td>
-                            <td className="tabular-nums" style={{ textAlign: 'right' }}>{inr(ed.ot_diff)}</td>
-                            <td className="tabular-nums" style={{ textAlign: 'right' }}>{inr(ed.lop_diff)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-            </div>
+            )}
+            {periodA !== periodB && comparison?.deltas && <ComparisonCharts comparison={comparison} asTable={asTable} />}
 
             <div className="atlas-card card-body">
-              <div style={{ fontWeight: 700, fontSize: '0.9rem', marginBottom: 8 }}>Atlas Core Payroll Runs &amp; Components</div>
+              <div style={{ fontWeight: 700, fontSize: '0.9rem', marginBottom: 8 }}>Every payroll in figures, whole company</div>
               <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.79rem' }}>
                   <thead>
                     <tr style={{ textAlign: 'left', color: 'var(--text-muted)', borderBottom: '1px solid var(--border-subtle)' }}>
-                      <th style={{ padding: 6 }}>Period</th><th>Status</th><th style={{ textAlign: 'right' }}>HC</th><th style={{ textAlign: 'right' }}>Gross</th><th style={{ textAlign: 'right' }}>Tax</th><th style={{ textAlign: 'right' }}>LOP</th><th style={{ textAlign: 'right' }}>OT</th><th style={{ textAlign: 'right' }}>Reimb.</th><th style={{ textAlign: 'right' }}>Emp. Contrib</th><th style={{ textAlign: 'right' }}>Net</th>
+                      <th style={{ padding: 6 }}>Period</th><th>Status</th><th style={{ textAlign: 'right' }}>People</th><th style={{ textAlign: 'right' }}>Gross, with claims</th><th style={{ textAlign: 'right' }}>Tax</th><th style={{ textAlign: 'right' }}>Unpaid leave</th><th style={{ textAlign: 'right' }}>Overtime</th><th style={{ textAlign: 'right' }}>Claims paid</th><th style={{ textAlign: 'right' }}>Company PF, ESI</th><th style={{ textAlign: 'right' }}>Take-home</th>
                     </tr>
                   </thead>
                   <tbody>
                     {dash.runs.map((r) => (
                       <tr key={r.id} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
                         <td style={{ padding: 6, fontWeight: 600 }}>{r.period}</td>
-                        <td><span className="badge badge-outline">{r.status}</span></td>
+                        <td><span className={`badge ${r.status === 'disbursed' ? 'badge-success' : 'badge-yellow'}`}>{r.status === 'disbursed' ? 'Paid' : 'Not paid yet'}</span></td>
                         <td className="tabular-nums" style={{ textAlign: 'right' }}>{r.employees_count}</td>
                         <td className="tabular-nums" style={{ textAlign: 'right' }}>{inr(r.gross_total)}</td>
                         <td className="tabular-nums" style={{ textAlign: 'right' }}>{inr(r.tax_total)}</td>
@@ -640,52 +525,15 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
                   </tbody>
                 </table>
               </div>
-              {compSummary && (
-                <div style={{ marginTop: 12, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
-                  <div className="atlas-card" style={{ padding: 12 }}>
-                    <div style={{ fontWeight: 650, fontSize: '0.8rem', marginBottom: 6 }}>Deductions Breakdown</div>
-                    {Object.entries(compSummary.deductions).map(([k, v]) => (
-                      <div key={k} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', padding: '2px 0' }}>
-                        <span>{k.toUpperCase()}</span><strong className="tabular-nums">{inr(v)}</strong>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="atlas-card" style={{ padding: 12 }}>
-                    <div style={{ fontWeight: 650, fontSize: '0.8rem', marginBottom: 6 }}>Employer Statutory Contributions</div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', padding: '2px 0' }}>
-                      <span>Employer EPF</span><strong className="tabular-nums">{inr(compSummary.epfEmployer)}</strong>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', padding: '2px 0' }}>
-                      <span>Employer ESI</span><strong className="tabular-nums">{inr(compSummary.esiEmployer)}</strong>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', paddingTop: 6, marginTop: 6, borderTop: '1px solid var(--border-subtle)' }}>
-                      <span>Total Employer Contrib</span><strong className="tabular-nums">{inr(compSummary.employerContributions)}</strong>
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
           </div>
         ) : tab === 'expenses' ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div className="atlas-card card-body">
-              <div style={{ fontWeight: 700, fontSize: '0.9rem', marginBottom: 10 }}>Reimbursement Ageing (Approved &amp; Unpaid Liabilities)</div>
-              <ReimbursementAgeingChart buckets={ageingBuckets} />
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 12 }}>
+            <ExpenseCharts {...panel} ageing={ageingBuckets} />
               <div className="atlas-card card-body">
-                <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>Department Expense Spend</div>
-                <HorizontalBarChart
-                  color="#2DD4BF"
-                  items={dash.expense_by_department.map((d) => ({ label: d.department, value: d.total_amount, meta: `(${d.claims})` }))}
-                  emptyText="No expense records for this scope."
-                />
-              </div>
-              <div className="atlas-card card-body">
-                <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>Active Core Expense Policies</div>
+                <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>Limits for each kind of claim</div>
                 {dash.policy_rules.length === 0 ? (
-                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>No Core expense categories configured yet.</div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>No claim categories set up yet.</div>
                 ) : (
                   <div style={{ overflowX: 'auto' }}>
                     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.76rem' }}>
@@ -708,12 +556,11 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
                   </div>
                 )}
               </div>
-            </div>
 
             <div className="atlas-card card-body">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
                 <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
-                  Reimbursement &amp; Receipt Tracker ({dash.reimbursement_details.length})
+                  Every claim ({dash.reimbursement_details.length})
                 </div>
                 {reimbSummary && (
                   <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
@@ -725,7 +572,7 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.77rem' }}>
                   <thead>
                     <tr style={{ textAlign: 'left', color: 'var(--text-muted)', borderBottom: '1px solid var(--border-subtle)' }}>
-                      <th style={{ padding: '6px 10px' }}>Claim</th><th style={{ padding: '6px 10px' }}>Category</th><th style={{ padding: '6px 10px' }}>Department</th>{isFullAccess && <th style={{ padding: '6px 10px' }}>Employee</th>}<th style={{ padding: '6px 10px', textAlign: 'right' }}>Amount</th><th style={{ padding: '6px 10px' }}>Status</th><th style={{ padding: '6px 10px' }}>Payment Truth</th><th style={{ padding: '6px 10px' }}>Age</th><th style={{ padding: '6px 10px' }}>Receipt</th>
+                      <th style={{ padding: '6px 10px' }}>Claim</th><th style={{ padding: '6px 10px' }}>Category</th><th style={{ padding: '6px 10px' }}>Department</th>{isFullAccess && <th style={{ padding: '6px 10px' }}>Employee</th>}<th style={{ padding: '6px 10px', textAlign: 'right' }}>Amount</th><th style={{ padding: '6px 10px' }}>Status</th><th style={{ padding: '6px 10px' }}>Payment</th><th style={{ padding: '6px 10px' }}>Age</th><th style={{ padding: '6px 10px' }}>Receipt</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -897,44 +744,9 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
               )}
             </div>
           </div>
-        ) : tab === 'cost' && combinedCost ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {combinedCost.hasPotentialOverlap && (
-              <div className="list-row" role="note">
-                <span className="tone-icon teal"><AlertTriangle size={14} /></span>
-                <span className="list-row-main" style={{ fontSize: '0.79rem', whiteSpace: 'normal' }}>
-                  <strong>Anti-double-count protection active:</strong> Core payroll runs include {inr(combinedCost.reimbursementsInPayroll)} in reimbursed expenses. Combined employee cost subtracts payroll reimbursements from approved expense claims to avoid double-counting.
-                </span>
-              </div>
-            )}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
-              {[
-                ...(isFullAccess ? [
-                  ['Payroll Gross Total', inr(combinedCost.payrollGrossTotal)],
-                  ['Employer Contributions', inr(combinedCost.employerContribTotal)],
-                  ['Reimb. Inside Payroll', inr(combinedCost.reimbursementsInPayroll)],
-                ] : []),
-                ['Approved Expenses', inr(combinedCost.expenseApproved)],
-                ['Net Combined Cost', inr(combinedCost.netCombinedSpend)],
-                ['Cost per Employee', inr(combinedCost.costPerEmployee)],
-              ].map(([l, v]) => (
-                <div key={String(l)} className="atlas-card" style={{ padding: '12px 14px' }}>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{l}</div>
-                  <div className="tabular-nums" style={{ fontSize: '1.15rem', fontWeight: 700, marginTop: 3 }}>{v}</div>
-                </div>
-              ))}
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
-              <div className="atlas-card card-body">
-                <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>Department Cost Breakdown</div>
-                <HorizontalBarChart items={dash.by_department.map((d) => ({ label: d.department, value: d.payroll_gross + d.employer_contrib, meta: `(${d.employees} emp)` }))} />
-              </div>
-              <div className="atlas-card card-body">
-                <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>Branch Payroll Spend</div>
-                <HorizontalBarChart color="#60A5FA" items={dash.by_branch.map((b) => ({ label: b.branch, value: b.payroll_gross }))} />
-              </div>
-            </div>
+        ) : tab === 'cost' ? (
+          <div className={loading ? 'chart-stack busy' : 'chart-stack'}>
+            <CostCharts {...panel} />
 
             {canEditRules && (
               <form
@@ -966,20 +778,11 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
               </form>
             )}
 
-            <div className="atlas-card card-body">
-              <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>Budget vs Actual Targets</div>
-              {dash.budgets.length === 0 ? (
-                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>No monthly budgets configured yet.</div>
-              ) : dash.budgets.map((b) => (
-                <div key={b.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border-subtle)', fontSize: '0.8rem', flexWrap: 'wrap', gap: 6 }}>
-                  <span><strong>{b.period}</strong> · {b.department || 'All departments'} · {b.branch || 'All branches'}</span>
-                  <span className="tabular-nums">Payroll: {inr(b.payroll_budget)} · Expense: {inr(b.expense_budget)}</span>
-                </div>
-              ))}
-            </div>
+            <BudgetCard rows={budgets} full={Boolean(isFullAccess)} asTable={asTable} />
           </div>
         ) : tab === 'forecasts' && isFullAccess ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="chart-stack">
+            {wholeCompany && <ForecastCard intel={wholeCompany} dash={dash} asTable={asTable} />}
             <div className="atlas-card card-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <strong style={{ fontSize: '0.94rem' }}>Explainable Expenditure Forecast</strong>
@@ -1057,7 +860,7 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
               { title: 'Salary Component Analysis', desc: 'Basic, HRA, allowances, bonus, arrears, overtime, statutory & other deductions.', disabled: !isFullAccess, action: () => intelReportsService.exportSalaryComponents(dash) },
               { title: 'Deductions & Overtime Report', desc: 'Cycle-by-cycle tax, LOP, overtime, reimbursements & employer contributions.', disabled: !isFullAccess, action: () => intelReportsService.exportDeductionsAndOvertime(dash) },
               { title: 'Anomalies & Alerts Export', desc: 'Complete anomaly queue with statuses, assignees, reasons & review comments.', disabled: false, action: () => intelReportsService.exportAnomalies(dash) },
-              { title: 'Reimbursement Ageing Export', desc: 'Claim status, payment truth (UTR / paid_at), receipt metadata & ageing days.', disabled: false, action: () => intelReportsService.exportReimbursements(dash) },
+              { title: 'Reimbursement Ageing Export', desc: 'Claim status, payment reference, receipt metadata & ageing days.', disabled: false, action: () => intelReportsService.exportReimbursements(dash) },
             ].map((rp) => (
               <div key={rp.title} className="atlas-card card-body" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>{rp.title}</div>

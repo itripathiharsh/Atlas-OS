@@ -5,6 +5,7 @@ import {
   BarChart3,
   Check,
   FileCode2,
+  KeyRound,
   Loader2,
   MessageSquareHeart,
   RefreshCw,
@@ -21,18 +22,22 @@ import {
   EchoAnalytics,
   EchoOrgSettings,
   EchoPromptVersion,
+  EchoKeyStatus,
   echoService,
 } from '../../services/echoService';
+import { EchoKeyPanel } from './EchoKeyPanel';
 
 interface EchoAdminConsoleProps {
   open: boolean;
+  startWith?: TabKey;
   onClose: () => void;
 }
 
-type TabKey = 'analytics' | 'settings' | 'prompts' | 'feedback';
+type TabKey = 'key' | 'analytics' | 'settings' | 'prompts' | 'feedback';
 
-export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClose }) => {
-  const [tab, setTab] = useState<TabKey>('analytics');
+export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClose, startWith = 'analytics' }) => {
+  const [tab, setTab] = useState<TabKey>(startWith);
+  const [keyStatus, setKeyStatus] = useState<EchoKeyStatus | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +59,7 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
         echoService.getOrgSettings(),
         echoService.getPromptVersions(),
       ]);
+      setKeyStatus(await echoService.keyAction('key_status').catch(() => null));
       setAnalytics(an);
       setSettings(st);
       setPrompts(pv);
@@ -67,6 +73,7 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
   useEffect(() => {
     if (open) void loadAll();
   }, [open, loadAll]);
+  useEffect(() => { if (open) setTab(startWith); }, [open, startWith]);
 
   const handleSaveSettings = async () => {
     if (!settings) return;
@@ -76,7 +83,7 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
     try {
       const saved = await echoService.saveOrgSettings(settings);
       setSettings(saved);
-      setNotice('Echo settings, limits, models & access rules saved.');
+      setNotice('Saved.');
     } catch (e: any) {
       setError(e?.message || 'Could not save settings.');
     } finally {
@@ -126,26 +133,32 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
   const fbPos = analytics?.feedback.positive || 0;
   const fbNeg = analytics?.feedback.negative || 0;
   const fbTotal = fbPos + fbNeg;
-  const dailyPct = settings && tot ? Math.min(100, Math.round((tot.today_tokens / Math.max(1, settings.daily_token_limit)) * 100)) : 0;
+  // On the key that comes with Atlas, the lower of the two limits is the real one.
+  const cap = keyStatus && !keyStatus.own ? keyStatus.maximum : null;
+  const dailyLimit = settings ? Math.min(settings.daily_token_limit, cap?.daily_tokens ?? Infinity) : 0;
+  const monthlyLimit = settings ? Math.min(settings.monthly_request_limit, cap?.monthly_chats ?? Infinity) : 0;
+  const todayTokens = keyStatus?.used.today_tokens ?? tot?.today_tokens ?? 0;
+  const dailyPct = tot ? Math.min(100, Math.round((todayTokens / Math.max(1, dailyLimit)) * 100)) : 0;
 
   return (
     <AtlasDialog
       isOpen={open}
       onClose={onClose}
-      title="Atlas Echo Console"
-      subtitle="Analytics, model routing, limits, capabilities, versioned prompts & QA feedback"
+      title="Configure Echo"
+      subtitle="The API key, what Echo uses, and what it may do"
       titleId="atlas-echo-console-title"
       maxWidth={860}
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '1.1rem 1.35rem 1.35rem' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         {/* Tab bar */}
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--border-subtle)', paddingBottom: 10 }}>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <div className="ek-bar">
+          <div className="ek-tabs">
             {([
-              ['analytics', 'Analytics & Costs', BarChart3],
-              ['settings', 'Models & Access', Settings2],
-              ['prompts', 'Prompts', FileCode2],
-              ['feedback', 'Feedback & Errors', MessageSquareHeart],
+              ['key', 'API key', KeyRound],
+              ['analytics', 'Usage and cost', BarChart3],
+              ['settings', 'Models and limits', Settings2],
+              ['prompts', 'Instructions', FileCode2],
+              ['feedback', 'Ratings and errors', MessageSquareHeart],
             ] as Array<[TabKey, string, React.FC<{ size?: number }>]>).map(([key, label, Icon]) => (
               <button
                 key={key}
@@ -157,8 +170,8 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
               </button>
             ))}
           </div>
-          <button type="button" className="btn btn-outline btn-sm" disabled={loading} onClick={() => void loadAll()}>
-            <RefreshCw size={12} className={loading ? 'animate-spin' : undefined} /> Refresh
+          <button type="button" className="btn btn-outline btn-sm" disabled={loading} aria-label="Refresh" onClick={() => void loadAll()}>
+            <RefreshCw size={12} className={loading ? 'animate-spin' : undefined} /> <span>Refresh</span>
           </button>
         </div>
 
@@ -169,22 +182,22 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
           </div>
         )}
 
-        {loading && !analytics ? (
+        {tab === 'key' ? <EchoKeyPanel status={keyStatus} onStatus={setKeyStatus} /> : loading && !analytics ? (
           <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.84rem' }}>
-            <Loader2 size={16} className="animate-spin" style={{ marginRight: 6, verticalAlign: 'middle' }} /> Loading Echo telemetry…
+            <Loader2 size={16} className="animate-spin" style={{ marginRight: 6, verticalAlign: 'middle' }} /> Loading…
           </div>
         ) : (
           <>
             {tab === 'analytics' && analytics && tot && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 10 }}>
                   {[
-                    ['Chats (30d)', tot.chats],
-                    ['Total Tokens', Number(tot.total_tokens).toLocaleString('en-IN')],
-                    ['Est. Cost', `$${Number(tot.total_cost_usd).toFixed(4)}`],
-                    ['Avg Latency', `${tot.avg_latency_ms} ms`],
+                    ['Chats in 30 days', tot.chats],
+                    ['Tokens in 30 days', Number(tot.total_tokens).toLocaleString('en-IN')],
+                    ['Estimated cost', `$${Number(tot.total_cost_usd).toFixed(4)}`],
+                    ['Average time to answer', `${(tot.avg_latency_ms / 1000).toFixed(1)} s`],
                     ['Errors', tot.errors],
-                    ['Satisfaction', fbTotal ? `${Math.round((fbPos / fbTotal) * 100)}% (${fbPos}/${fbTotal})` : 'No ratings'],
+                    ['Found helpful', fbTotal ? `${Math.round((fbPos / fbTotal) * 100)}% (${fbPos}/${fbTotal})` : 'No ratings'],
                   ].map(([lbl, val]) => (
                     <div key={String(lbl)} style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border-subtle)', background: 'var(--surface-subtle)' }}>
                       <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{lbl}</div>
@@ -196,14 +209,14 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
                 {settings && (
                   <div style={{ padding: 12, borderRadius: 10, border: '1px solid var(--border-subtle)', background: 'var(--surface-subtle)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', marginBottom: 6 }}>
-                      <span>Today’s token budget</span>
-                      <span className="tabular-nums">{Number(tot.today_tokens).toLocaleString('en-IN')} / {settings.daily_token_limit.toLocaleString('en-IN')} ({dailyPct}%)</span>
+                      <span>Tokens used today</span>
+                      <span className="tabular-nums">{Number(todayTokens).toLocaleString('en-IN')} / {dailyLimit.toLocaleString('en-IN')} ({dailyPct}%)</span>
                     </div>
                     <div style={{ height: 7, borderRadius: 99, background: 'var(--border-subtle)', overflow: 'hidden' }}>
                       <div style={{ width: `${dailyPct}%`, height: '100%', background: dailyPct >= 90 ? '#ef4444' : 'var(--kesar-500)', transition: 'width 0.3s' }} />
                     </div>
                     <div style={{ fontSize: '0.71rem', color: 'var(--text-muted)', marginTop: 6 }}>
-                      Month requests: {tot.month_chats} / {settings.monthly_request_limit} · Active users: {tot.unique_users} · Tool calls: {tot.tool_calls} · Confirmed actions: {tot.actions_confirmed}
+                      Chats this month: {keyStatus?.used.month_chats ?? tot.month_chats} / {monthlyLimit.toLocaleString('en-IN')} · People using it: {tot.unique_users} · Look-ups: {tot.tool_calls} · Confirmed actions: {tot.actions_confirmed}
                     </div>
                   </div>
                 )}
@@ -211,10 +224,10 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
                   <div style={{ border: '1px solid var(--border-subtle)', borderRadius: 10, padding: 10 }}>
                     <div style={{ fontSize: '0.76rem', fontWeight: 650, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <Activity size={13} color="var(--kesar-500)" /> Top Tools Called (30d)
+                      <Activity size={13} color="var(--kesar-500)" /> What Echo looked up in 30 days
                     </div>
                     {analytics.top_tools.length === 0 ? (
-                      <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>No tool calls recorded yet.</div>
+                      <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Nothing yet.</div>
                     ) : (
                       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.75rem' }}>
                         <tbody>
@@ -230,7 +243,7 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
                   </div>
 
                   <div style={{ border: '1px solid var(--border-subtle)', borderRadius: 10, padding: 10 }}>
-                    <div style={{ fontSize: '0.76rem', fontWeight: 650, marginBottom: 8 }}>Daily Usage</div>
+                    <div style={{ fontSize: '0.76rem', fontWeight: 650, marginBottom: 8 }}>Day by day</div>
                     {analytics.daily.length === 0 ? (
                       <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>No chats recorded yet.</div>
                     ) : (
@@ -240,7 +253,7 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
                             <th style={{ padding: '3px 2px' }}>Date</th>
                             <th style={{ padding: '3px 2px', textAlign: 'right' }}>Chats</th>
                             <th style={{ padding: '3px 2px', textAlign: 'right' }}>Tokens</th>
-                            <th style={{ padding: '3px 2px', textAlign: 'right' }}>Err</th>
+                            <th style={{ padding: '3px 2px', textAlign: 'right' }}>Errors</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -264,42 +277,46 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
                   <label className="atlas-field">
-                    <span className="atlas-label">Primary model</span>
+                    <span className="atlas-label">First model</span>
                     <select className="atlas-input" value={settings.primary_model} onChange={(e) => setSettings({ ...settings, primary_model: e.target.value })}>
                       {ECHO_MODEL_OPTIONS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
                     </select>
                   </label>
                   <label className="atlas-field">
-                    <span className="atlas-label">Fallback model (on 429 / capacity)</span>
+                    <span className="atlas-label">Second model (when the first is busy)</span>
                     <select className="atlas-input" value={settings.fallback_model} onChange={(e) => setSettings({ ...settings, fallback_model: e.target.value })}>
                       {ECHO_MODEL_OPTIONS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
                     </select>
                   </label>
                   <label className="atlas-field">
-                    <span className="atlas-label">Daily token limit</span>
+                    <span className="atlas-label">Most tokens in a day</span>
                     <input type="number" min={1000} step={1000} className="atlas-input" value={settings.daily_token_limit} onChange={(e) => setSettings({ ...settings, daily_token_limit: Number(e.target.value) })} />
                   </label>
                   <label className="atlas-field">
-                    <span className="atlas-label">Monthly chat limit</span>
+                    <span className="atlas-label">Most chats in a month</span>
                     <input type="number" min={10} step={10} className="atlas-input" value={settings.monthly_request_limit} onChange={(e) => setSettings({ ...settings, monthly_request_limit: Number(e.target.value) })} />
                   </label>
                   <label className="atlas-field">
-                    <span className="atlas-label">Est. input cost ($ / 1K tokens)</span>
+                    <span className="atlas-label">Cost of 1,000 tokens read ($)</span>
                     <input type="number" step="0.00001" min={0} className="atlas-input" value={settings.cost_per_1k_input_usd} onChange={(e) => setSettings({ ...settings, cost_per_1k_input_usd: Number(e.target.value) })} />
                   </label>
                   <label className="atlas-field">
-                    <span className="atlas-label">Est. output cost ($ / 1K tokens)</span>
+                    <span className="atlas-label">Cost of 1,000 tokens written ($)</span>
                     <input type="number" step="0.00001" min={0} className="atlas-input" value={settings.cost_per_1k_output_usd} onChange={(e) => setSettings({ ...settings, cost_per_1k_output_usd: Number(e.target.value) })} />
                   </label>
                 </div>
 
+                {cap && (settings.daily_token_limit > cap.daily_tokens || settings.monthly_request_limit > cap.monthly_chats) && (
+                  <p className="ek-note">You are using the key that comes with Atlas. It allows {cap.daily_tokens.toLocaleString('en-IN')} tokens a day and {cap.monthly_chats.toLocaleString('en-IN')} chats a month, so Echo stops there even if your own limit is higher. With your own API key, only your own limits count.</p>
+                )}
+
                 <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', cursor: 'pointer' }}>
                   <input type="checkbox" checked={settings.notify_on_action} onChange={(e) => setSettings({ ...settings, notify_on_action: e.target.checked })} />
-                  <span>Send in-app Atlas notifications when Echo completes confirmed actions or report exports</span>
+                  <span>Send a notification when Echo finishes something a person confirmed</span>
                 </label>
 
                 <div>
-                  <div style={{ fontSize: '0.76rem', fontWeight: 650, marginBottom: 8 }}>Enabled Capabilities</div>
+                  <div style={{ fontSize: '0.76rem', fontWeight: 650, marginBottom: 8 }}>What Echo may do</div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
                     {ECHO_CAPABILITY_LIST.map((cap) => {
                       const on = settings.enabled_capabilities?.[cap.key] !== false;
@@ -324,7 +341,7 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
                 </div>
 
                 <div>
-                  <div style={{ fontSize: '0.76rem', fontWeight: 650, marginBottom: 8 }}>Role Access Control</div>
+                  <div style={{ fontSize: '0.76rem', fontWeight: 650, marginBottom: 8 }}>Who may use Echo</div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                     {ECHO_ROLE_LIST.map((r) => {
                       const locked = r === 'super_admin';
@@ -349,7 +366,7 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
 
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                   <button type="button" className="btn btn-primary btn-sm" disabled={saving} onClick={() => void handleSaveSettings()}>
-                    {saving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />} Save configuration
+                    {saving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />} Save
                   </button>
                 </div>
               </div>

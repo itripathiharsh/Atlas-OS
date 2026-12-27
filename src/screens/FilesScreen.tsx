@@ -118,7 +118,7 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({ fileId, navigate }) =>
     if (res.error) {
       setError(res.error);
     } else if (res.url) {
-      if (!openSafeExternalUrl(res.url)) {
+      if (!openSafeExternalUrl(res.downloadUrl)) {
         setError('Blocked unsafe file URL protocol.');
       }
     }
@@ -263,9 +263,9 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({ fileId, navigate }) =>
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, flexWrap: 'wrap', gap: 16 }}>
         <div>
-          <h1 style={{ fontSize: 24, marginBottom: 4 }}>File Hub & Enterprise Assets</h1>
+          <h1 style={{ fontSize: 24, marginBottom: 4 }}>Files</h1>
           <p style={{ fontSize: 13.5, color: 'var(--atlas-text-secondary)' }}>
-            Structured document repositories, architecture diagrams, spreadsheets, and meeting attachments.
+            Documents, designs and sheets from your projects and meetings.
             {filesList.length > 0 && ` — ${filesList.length} files, ${totalSizeMB} MB`}
           </p>
         </div>
@@ -434,7 +434,7 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({ fileId, navigate }) =>
       </div>
 
       <div style={{ marginTop: 16, fontSize: 11, color: 'var(--atlas-text-muted)', textAlign: 'center' }}>
-        Vault <code>atlas-files</code> · Signed URLs · Confidential RLS Enforcement · Storage & Database Synchronized
+        A confidential file opens only for the person who added it, the people on its project or meeting, and admins.
       </div>
     </div>
   );

@@ -43,9 +43,11 @@ export const AddonUnavailableScreen: React.FC<AddonUnavailableScreenProps> = ({ 
           : `An organisation administrator must activate ${name} from the Add-ons page before it can be accessed.`}
       </p>
       <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
-        <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate('/add-ons')}>
-          <Blocks size={13} /> Go to Add-ons
-        </button>
+        {isAdmin && (
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate('/add-ons')}>
+            <Blocks size={13} /> Go to Add-ons
+          </button>
+        )}
         <button type="button" className="btn btn-outline btn-sm" onClick={() => navigate('/my-work')}>
           Back to My Work
         </button>

@@ -256,10 +256,10 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, flexWrap: 'wrap', gap: 16 }}>
         <div>
           <h1 style={{ fontSize: 24, marginBottom: 4, color: 'var(--atlas-navy)', fontWeight: 700 }}>
-            Communication & Context Hub
+            News and discussions
           </h1>
           <p style={{ fontSize: 13.5, color: 'var(--atlas-text-secondary)' }}>
-            Executive broadcasts, team announcements, and persistent discussion channels.
+            Company announcements, and channels where teams talk.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
@@ -311,7 +311,7 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
               <Radio size={32} style={{ margin: '0 auto 12px', color: 'var(--atlas-text-muted)' }} />
               <h3 style={{ fontSize: 16, color: 'var(--atlas-navy)', marginBottom: 4 }}>No Announcements Posted</h3>
               <p style={{ fontSize: 13, color: 'var(--atlas-text-muted)' }}>
-                Executive broadcasts, all-hands memos, and company milestones will appear here.
+                Company news shows up here.
               </p>
             </div>
           ) : (
@@ -319,7 +319,7 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
               <div key={ann.id} className="atlas-card" style={{ padding: 24 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span className="badge badge-yellow">{ann.priority}</span>
+                    {!['normal', 'low'].includes(String(ann.priority).toLowerCase()) && <span className="badge badge-danger" style={{ textTransform: 'capitalize' }}>{ann.priority}</span>}
                     <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--atlas-navy)' }}>{ann.category}</span>
                   </div>
                   <span style={{ fontSize: 12, color: 'var(--atlas-text-secondary)' }}>{ann.date}</span>
@@ -492,7 +492,7 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
                               {msg.authorName}
                             </span>
                             <span style={{ fontSize: 11, color: 'var(--atlas-text-muted)' }}>
-                              {new Date(msg.createdAt).toLocaleDateString([], {
+                              {new Date(msg.createdAt).toLocaleDateString('en-IN', {
                                 month: 'short',
                                 day: 'numeric',
                                 hour: '2-digit',

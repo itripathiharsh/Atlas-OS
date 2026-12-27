@@ -15,11 +15,15 @@ import {
   ChevronRight,
   Wallet
 } from 'lucide-react';
-import { leaveService, holidaysService, computeWorkingDays, leaveRangesOverlap, SubmitLeaveResult } from '../services/calendarLeaveService';
+import { leaveService, holidaysService, computeWorkingDays, leaveRangesOverlap } from '../services/calendarLeaveService';
 import { hrms2026Service, LeaveBalanceItem } from '../services/hrms2026Service';
 import { useAuth } from '../context/AuthContext';
 import { AtlasDialog } from '../components/AtlasDialog';
 import { LeaveOpsPanel } from '../components/leave/LeaveOpsPanel';
+import { useLeaveDays } from '../lib/useLeaveDays';
+import { formatDay, getLocalDateString } from '../lib/dateUtils';
+import { daysText, leaveLeft, leaveName, LEAVE_NAMES, LEAVE_TYPES, YEARLY_LEAVE } from '../lib/leaveTypes';
+import { isDayOff, useWorkWeek, type WorkWeek } from '../lib/workWeek';
 import { LeaveRequestRow, LeaveStatus, LeaveType, HolidayRow } from '../types/database';
 
 interface LeaveScreenProps {
@@ -28,12 +32,8 @@ interface LeaveScreenProps {
 
 type MyLeaveRow = LeaveRequestRow & { reviewerName?: string | null };
 
-const LEAVE_TYPE_LABELS: Record<LeaveType, string> = {
-  annual: 'Earned Leave (EL)',
-  sick: 'Sick Leave (SL)',
-  casual: 'Casual Leave (CL)',
-  unpaid: 'Loss of Pay (LOP)'
-};
+const STATUS_WORD: Record<LeaveStatus, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Declined', cancelled: 'Cancelled' };
+const datesText = (r: { start_date: string; end_date: string }) => (r.start_date === r.end_date ? formatDay(r.start_date) : `${formatDay(r.start_date)} to ${formatDay(r.end_date)}`);
 
 const STATUS_BADGE: Record<LeaveStatus, string> = {
   pending: 'badge-yellow',
@@ -42,21 +42,14 @@ const STATUS_BADGE: Record<LeaveStatus, string> = {
   cancelled: 'badge-outline'
 };
 
-function getLocalDateStr(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
 function isOnLeaveToday(r: LeaveRequestRow, todayStr: string): boolean {
   return r.status === 'approved' && r.start_date <= todayStr && r.end_date >= todayStr;
 }
 
 /**
  * Visual classification for the monthly leave calendar.
- * Precedence: weekend → org holiday → approved leave → pending leave → working.
- * Weekend rule matches computeWorkingDays (Sat+Sun non-working) so the colors
+ * Precedence: day off → org holiday → approved leave → pending leave → working.
+ * Days off match computeWorkingDays (the company's working week) so the colors
  * and the "working days" counter can never disagree.
  */
 type CalendarDayKind = 'weekend' | 'holiday' | 'approved' | 'pending' | 'work';
@@ -64,10 +57,10 @@ type CalendarDayKind = 'weekend' | 'holiday' | 'approved' | 'pending' | 'work';
 function classifyCalendarDay(
   iso: string,
   holidays: HolidayRow[],
-  requests: MyLeaveRow[]
+  requests: MyLeaveRow[],
+  week: WorkWeek[]
 ): CalendarDayKind {
-  const dow = new Date(iso + 'T00:00:00').getDay();
-  if (dow === 0 || dow === 6) {
+  if (isDayOff(iso, week)) {
     if (holidays.some(h => h.holiday_date === iso)) return 'holiday';
     return 'weekend';
   }
@@ -79,6 +72,7 @@ function classifyCalendarDay(
 
 export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
   const { user } = useAuth();
+  const { week } = useWorkWeek();
   const [requests, setRequests] = useState<MyLeaveRow[]>([]);
   const [balances, setBalances] = useState<LeaveBalanceItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -107,7 +101,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const todayStr = getLocalDateStr(new Date());
+  const todayStr = getLocalDateString();
 
   const loadRequests = useCallback(async () => {
     setLoading(true);
@@ -146,10 +140,15 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
   const approvedUpcoming = requests
     .filter((r) => r.status === 'approved' && r.start_date > todayStr)
     .sort((a, b) => a.start_date.localeCompare(b.start_date));
+  const holidayToday = holidays.find((h) => h.holiday_date === todayStr)?.name;
+  const dayOffToday = isDayOff(todayStr, week);
+  // Leave agreed one by one (maternity and so on) only shows once it is used or given.
+  const shownBalances = LEAVE_TYPES.map((t) => balances.find((b) => b.leave_type === t))
+    .filter((b): b is LeaveBalanceItem => Boolean(b) && (YEARLY_LEAVE.includes(b!.leave_type) || Number(b!.total_days) > 0 || Number(b!.used_days) > 0));
   const onLeaveToday = requests.find((r) => isOnLeaveToday(r, todayStr)) || null;
 
   // Working days preview inside the form
-  const workingDays = fStart && fEnd ? computeWorkingDays(fStart, fEnd) : 0;
+  const workingDays = useLeaveDays(user?.id, fStart, fEnd, week);
   const calendarDays =
     fStart && fEnd && new Date(fEnd) >= new Date(fStart)
       ? Math.round((new Date(fEnd).getTime() - new Date(fStart).getTime()) / 86400000) + 1
@@ -181,7 +180,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
     return cells;
   })();
 
-  const isoOf = (d: Date) => getLocalDateStr(d);
+  const isoOf = (d: Date) => getLocalDateString(d);
 
   const DAY_STYLES: Record<CalendarDayKind, React.CSSProperties> = {
     work: { background: 'var(--atlas-white)', color: 'var(--atlas-navy)', borderColor: 'var(--atlas-grey)' },
@@ -205,11 +204,17 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
 
   const legend: { kind: CalendarDayKind; label: string }[] = [
     { kind: 'work', label: 'Working day' },
-    { kind: 'weekend', label: 'Weekend · off' },
-    { kind: 'holiday', label: 'Org holiday' },
-    { kind: 'pending', label: 'Leave pending' },
+    { kind: 'weekend', label: 'Day off' },
+    { kind: 'holiday', label: 'Holiday' },
+    { kind: 'pending', label: 'Leave waiting' },
     { kind: 'approved', label: 'Leave approved' }
   ];
+
+  /** Days still free for one kind of leave, or null when it has no fixed number of days. */
+  const limitOf = (type: LeaveType): number | null => {
+    const b = balances.find((x) => x.leave_type === type);
+    return type !== 'unpaid' && b && Number(b.total_days) > 0 ? leaveLeft(b) : null;
+  };
 
   const resetForm = () => {
     setFType('annual');
@@ -223,12 +228,15 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
     if (!fStart) return 'Start date is required.';
     if (!fEnd) return 'End date is required.';
     if (isNaN(new Date(fStart).getTime()) || isNaN(new Date(fEnd).getTime())) return 'Invalid date provided.';
-    if (new Date(fEnd) < new Date(fStart)) return 'End date cannot precede start date.';
+    if (new Date(fEnd) < new Date(fStart)) return 'The last day is before the first day.';
     if (!fReason.trim()) return 'A reason is required.';
     if (calendarDays === 0) return 'Selected date range is not valid.';
     if (conflicting) {
-      return `You already have an ${conflicting.status} request (${conflicting.start_date} → ${conflicting.end_date}) overlapping these dates.`;
+      return `You already have ${conflicting.status === 'approved' ? 'approved leave' : 'a request waiting'} for ${datesText(conflicting)}.`;
     }
+    if (workingDays === 0) return 'These days are already days off or holidays, so no leave is needed.';
+    const left = limitOf(fType);
+    if (left !== null && workingDays > left) return `You have ${daysText(left)} of ${leaveName(fType).toLowerCase()} left and this needs ${daysText(workingDays)}. Ask for fewer days, or use unpaid leave for the rest.`;
     return null;
   };
 
@@ -242,7 +250,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const result: SubmitLeaveResult = await leaveService.submitLeave({
+      await leaveService.submitLeave({
         leaveType: fType,
         reason: fReason.trim(),
         startDate: fStart,
@@ -251,11 +259,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
       setApplyOpen(false);
       resetForm();
       setSubmitNotice(
-        result.notifyPartialFailure
-          ? 'Request submitted. Some reviewer notifications could not be delivered.'
-          : result.notifiedReviewers > 0
-            ? `Request submitted — ${result.notifiedReviewers} reviewer${result.notifiedReviewers === 1 ? '' : 's'} notified.`
-            : 'Request submitted. Pending manager review.'
+        'Your request is sent. You will get a notification when it is answered.'
       );
       setTimeout(() => setSubmitNotice(null), 6000);
       await loadRequests();
@@ -286,19 +290,18 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
           <div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
-              <span className="badge badge-yellow">TIME OFF &amp; QUOTAS</span>
-              <span className="badge badge-indigo">ACCRUAL TRACKED</span>
+              <span className="badge badge-yellow">Leave</span>
             </div>
             <h1 className="hero-title">Time <em>off</em></h1>
             <p className="hero-subtitle">
-              Earned, sick and casual leave balances, holidays and requests — at a glance.
+              The leave you have left, your requests and the holidays.
             </p>
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
             {navigate && (
               <button type="button" className="btn btn-outline btn-sm" onClick={() => navigate('/attendance')} style={{ background: 'rgba(255,255,255,0.08)', color: '#FFFFFF', borderColor: 'rgba(255,255,255,0.22)' }}>
                 <Clock size={14} />
-                <span>Attendance Tracker</span>
+                <span>Attendance</span>
               </button>
             )}
             <button type="button" className="btn btn-primary btn-sm" onClick={() => { setApplyOpen(true); setSubmitError(null); }}>
@@ -327,20 +330,18 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
         </div>
       )}
 
-      {/* Live Annual / Sick / Casual / Unpaid Accrual Quotas (2026 HRMS) */}
-      {balances.length > 0 && (
+      {shownBalances.length > 0 && (
         <div className="kpi-grid">
-          {balances.map((b) => {
-            const remaining = Math.max(0, b.total_days - b.used_days - b.pending_days);
-            const pct = b.total_days > 0 ? Math.min(100, Math.round(((b.used_days + b.pending_days) / b.total_days) * 100)) : 0;
+          {shownBalances.map((b) => {
+            const pct = Number(b.total_days) > 0 ? Math.min(100, Math.round(((Number(b.used_days) + Number(b.pending_days)) / Number(b.total_days)) * 100)) : 0;
             return (
               <div key={b.id} className="kpi-card">
                 <div className="kpi-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span>{LEAVE_TYPE_LABELS[b.leave_type]} Quota</span>
+                  <span>{leaveName(b.leave_type)}</span>
                   <Wallet size={13} color="var(--accent-indigo)" />
                 </div>
                 <div className="kpi-value tabular-nums" style={{ color: 'var(--atlas-navy)' }}>
-                  {b.total_days > 0 ? `${remaining}d left` : `${b.used_days}d used`}
+                  {b.total_days > 0 ? `${daysText(leaveLeft(b))} left` : `${daysText(b.used_days)} taken`}
                 </div>
                 {b.total_days > 0 && (
                   <div className="progress-bar-container" style={{ marginTop: 2 }}>
@@ -349,8 +350,8 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
                 )}
                 <div className="kpi-meta tabular-nums">
                   {b.total_days > 0
-                    ? `${b.used_days} used · ${b.pending_days} pending · ${b.total_days} total`
-                    : 'No fixed ceiling (approval required)'}
+                    ? `${Number(b.used_days)} taken · ${Number(b.pending_days)} waiting · ${Number(b.total_days)} this year`
+                    : b.leave_type === 'unpaid' ? 'Taken from your salary' : 'Agreed with HR'}
                 </div>
               </div>
             );
@@ -362,40 +363,40 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
       <div className="kpi-grid" style={{ marginBottom: 24 }}>
         <div className="kpi-card">
           <div className="kpi-label" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+            <span>Waiting for an answer</span>
             <Clock size={12} color="var(--atlas-warning-strong)" />
-            <span>Pending Requests</span>
           </div>
           <div className="kpi-value tabular-nums" style={{ color: pendingCount > 0 ? 'var(--atlas-warning-strong)' : 'var(--atlas-text-secondary)' }}>
             {loading ? '…' : pendingCount}
           </div>
-          <div className="kpi-meta">awaiting manager review</div>
+          <div className="kpi-meta">with your approver</div>
         </div>
 
         <div className="kpi-card">
           <div className="kpi-label" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+            <span>Approved, coming up</span>
             <CalendarDays size={12} color="var(--atlas-success-strong)" />
-            <span>Approved Upcoming</span>
           </div>
           <div className="kpi-value tabular-nums" style={{ color: approvedUpcoming.length > 0 ? 'var(--atlas-success-strong)' : 'var(--atlas-text-secondary)' }}>
             {loading ? '…' : approvedUpcoming.length}
           </div>
           <div className="kpi-meta">
             {approvedUpcoming.length > 0
-              ? `next: ${approvedUpcoming[0].start_date}`
-              : 'no scheduled time away'}
+              ? `Next: ${formatDay(approvedUpcoming[0].start_date)}`
+              : 'No time away planned'}
           </div>
         </div>
 
         <div className="kpi-card" style={{ borderColor: onLeaveToday ? 'color-mix(in oklab, var(--status-info) 40%, transparent)' : undefined }}>
           <div className="kpi-label" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+            <span>Today</span>
             <Sun size={12} color="var(--atlas-info-strong)" />
-            <span>On Leave Today</span>
           </div>
           <div className="kpi-value" style={{ fontSize: 19, color: onLeaveToday ? 'var(--atlas-info-strong)' : 'var(--atlas-text-secondary)' }}>
-            {loading ? '…' : onLeaveToday ? 'You are on approved leave' : 'No'}
+            {loading ? '…' : onLeaveToday ? 'You are on leave' : holidayToday ? 'Holiday' : dayOffToday ? 'Day off' : 'Working day'}
           </div>
           <div className="kpi-meta">
-            {onLeaveToday ? `until ${onLeaveToday.end_date}` : 'you are expected at work'}
+            {onLeaveToday ? onLeaveToday.end_date === todayStr ? 'Back on your next working day' : `Until ${formatDay(onLeaveToday.end_date)}` : holidayToday || (dayOffToday ? 'No leave needed' : 'You are not on leave')}
           </div>
         </div>
       </div>
@@ -405,7 +406,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
         <div className="card-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <CalendarDays size={17} color="var(--atlas-navy)" />
-            <h3 style={{ fontSize: 15 }}>Monthly View</h3>
+            <h3 style={{ fontSize: 15 }}>Month</h3>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <button
@@ -453,7 +454,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
             {calendarCells.map((d, i) => {
               if (!d) return <div key={`pad-${i}`} />;
               const iso = isoOf(d);
-              const kind = classifyCalendarDay(iso, holidays, requests);
+              const kind = classifyCalendarDay(iso, holidays, requests, week);
               const isToday = iso === todayIso;
               const isSelected = iso === selectedDayIso;
               const hasLeave = requests.some((r) => iso >= r.start_date && iso <= r.end_date);
@@ -468,7 +469,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
                       : kind === 'pending'
                         ? 'Leave pending approval — click for details'
                         : kind === 'holiday'
-                          ? holidays.find(h => h.holiday_date === iso)?.name || 'Organization holiday'
+                          ? holidays.find(h => h.holiday_date === iso)?.name || 'Holiday'
                           : kind === 'weekend'
                             ? 'Weekly off'
                             : hasLeave
@@ -521,20 +522,20 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
                 </button>
               </div>
               {requestsOnDay.map((r) => {
-                const wd = computeWorkingDays(r.start_date, r.end_date);
+                const wd = Number(r.working_days_count ?? computeWorkingDays(r.start_date, r.end_date, week));
                 return (
                   <div key={r.id} style={{ padding: '10px 12px', borderRadius: 6, background: 'var(--atlas-white)', border: '1px solid var(--atlas-grey)', marginBottom: requestsOnDay.length > 1 ? 8 : 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
-                      <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-navy)' }}>{LEAVE_TYPE_LABELS[r.leave_type]}</span>
-                      <span className={`badge ${STATUS_BADGE[r.status]}`} style={{ textTransform: 'capitalize' }}>{r.status}</span>
+                      <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-navy)' }}>{leaveName(r.leave_type)}</span>
+                      <span className={`badge ${STATUS_BADGE[r.status]}`} >{STATUS_WORD[r.status]}</span>
                       <span style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)' }}>
-                        {r.start_date} → {r.end_date} · {wd} working day{wd === 1 ? '' : 's'}
+                        {datesText(r)} · {wd} working day{wd === 1 ? '' : 's'}
                       </span>
                     </div>
                     <div style={{ fontSize: 12.5, color: 'var(--atlas-text-body)' }}>{r.reason}</div>
                     {r.review_comment && (
                       <div style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)', fontStyle: 'italic', marginTop: 4 }}>
-                        Reviewer note: “{r.review_comment}”
+                        Note: “{r.review_comment}”
                       </div>
                     )}
                   </div>
@@ -561,7 +562,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
               );
             })}
             <span style={{ fontSize: 11.5, color: 'var(--atlas-text-muted)', marginLeft: 'auto' }}>
-              Click a highlighted date to see its leave details. Apply via “Apply for Leave”.
+              Click a day with leave to see the request.
             </span>
           </div>
         </div>
@@ -608,13 +609,13 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {requests.map((r) => {
-                const wd = computeWorkingDays(r.start_date, r.end_date);
+                const wd = Number(r.working_days_count ?? computeWorkingDays(r.start_date, r.end_date, week));
                 return (
                   <div key={r.id} style={{ padding: '12px 14px', borderRadius: 8, border: '1px solid var(--atlas-grey)', background: 'var(--atlas-bg)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
                       <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--atlas-navy)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        <span>{LEAVE_TYPE_LABELS[r.leave_type]}</span>
-                        <span className={`badge ${STATUS_BADGE[r.status]}`} style={{ textTransform: 'capitalize' }}>{r.status}</span>
+                        <span>{leaveName(r.leave_type)}</span>
+                        <span className={`badge ${STATUS_BADGE[r.status]}`} >{STATUS_WORD[r.status]}</span>
                       </div>
                       {r.status === 'pending' && (
                         <button
@@ -629,21 +630,21 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
                       )}
                     </div>
                     <div style={{ fontSize: 12.5, color: 'var(--atlas-text-secondary)', marginBottom: 4 }}>
-                      📅 {r.start_date} → {r.end_date} · {r.total_days} calendar day{r.total_days === 1 ? '' : 's'} ({wd} working day{wd === 1 ? '' : 's'})
+                      {datesText(r)} · {wd} working day{wd === 1 ? '' : 's'}
                     </div>
                     <div style={{ fontSize: 12.5, color: 'var(--atlas-text-body)', marginBottom: 4 }}>{r.reason}</div>
                     <div style={{ fontSize: 11.5, color: 'var(--atlas-text-muted)', display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                      <span>Submitted {new Date(r.created_at).toLocaleDateString()}</span>
+                      <span>Submitted {new Date(r.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
                       {r.reviewed_at && (
                         <span>
-                          · Decision {new Date(r.reviewed_at).toLocaleDateString()}
+                          · Decision {new Date(r.reviewed_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
                           {r.reviewerName ? ` by ${r.reviewerName}` : ''}
                         </span>
                       )}
                     </div>
                     {r.review_comment && (
                       <div style={{ marginTop: 6, fontSize: 12, color: 'var(--atlas-text-secondary)', fontStyle: 'italic', background: 'var(--atlas-white)', border: '1px solid var(--atlas-grey)', borderRadius: 6, padding: '6px 10px' }}>
-                        Reviewer note: “{r.review_comment}”
+                        Note: “{r.review_comment}”
                       </div>
                     )}
                   </div>
@@ -659,7 +660,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
         isOpen={applyOpen}
         onClose={() => { if (!submitting) { setApplyOpen(false); resetForm(); } }}
         title="Apply for Leave"
-        subtitle="Weekends are automatically excluded from the working-day balance deduction."
+        subtitle="Your days off are not taken from your leave balance."
         maxWidth={520}
       >
         {submitError && (
@@ -678,10 +679,15 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
               value={fType}
               onChange={(e) => setFType(e.target.value as LeaveType)}
             >
-              {(Object.keys(LEAVE_TYPE_LABELS) as LeaveType[]).map((v) => (
-                <option key={v} value={v}>{LEAVE_TYPE_LABELS[v]}</option>
+              {LEAVE_TYPES.map((v) => (
+                <option key={v} value={v}>{LEAVE_NAMES[v]}{limitOf(v) !== null ? ` (${daysText(limitOf(v)!)} left)` : ''}</option>
               ))}
             </select>
+            {limitOf(fType) === null && (
+              <span className="card-sub" style={{ display: 'block', marginTop: 5 }}>
+                {fType === 'unpaid' ? 'These days are taken from your salary.' : 'There is no fixed number of days. HR agrees them with you.'}
+              </span>
+            )}
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: 12 }}>
@@ -714,11 +720,11 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
             calendarDays > 0 ? (
               <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--atlas-navy)', background: 'var(--accent-gold-soft)', border: '1px solid color-mix(in oklab, var(--accent-gold-bright) 35%, transparent)', borderRadius: 8, padding: '8px 12px' }}>
                 {workingDays} working day{workingDays === 1 ? '' : 's'} requested
-                <span style={{ fontWeight: 500, color: 'var(--atlas-text-secondary)' }}> · {calendarDays} calendar day{calendarDays === 1 ? '' : 's'} (weekends excluded from working count)</span>
+                <span style={{ fontWeight: 500, color: 'var(--atlas-text-secondary)' }}> · {calendarDays} calendar day{calendarDays === 1 ? '' : 's'} (days off and holidays are not counted)</span>
               </div>
             ) : (
               <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--atlas-danger-strong)', display: 'flex', gap: 6, alignItems: 'center' }}>
-                <AlertCircle size={13} /> End date cannot precede start date.
+                <AlertCircle size={13} /> The last day is before the first day.
               </div>
             )
           )}
@@ -726,7 +732,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
           {conflicting && (
             <div style={{ fontSize: 12.5, color: 'var(--atlas-danger-strong)', display: 'flex', gap: 6, alignItems: 'center' }}>
               <AlertCircle size={13} />
-              <span>Conflicts with your {conflicting.status} request ({conflicting.start_date} → {conflicting.end_date}).</span>
+              <span>You already have {conflicting.status === 'approved' ? 'approved leave' : 'a request waiting'} for {datesText(conflicting)}.</span>
             </div>
           )}
 
@@ -753,7 +759,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
           </div>
         </form>
       </AtlasDialog>
-      <LeaveOpsPanel />
+      <LeaveOpsPanel onChanged={loadRequests} />
       </div>
     </div>
   );

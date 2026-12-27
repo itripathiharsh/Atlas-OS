@@ -1,0 +1,49 @@
+Copyright (c) 2026 Harsh Vardhan Tripathi. All rights reserved.
+
+This licence covers Atlas.
+
+1. Ownership
+   Atlas belongs to Harsh Vardhan Tripathi (also working as "HVT"). This covers
+   the source code, design, text, database structure, documentation, names and
+   logos made for it, except the third-party parts named in section 6.
+
+2. No use without a signed agreement
+   No one may use Atlas until they, or their organisation, and Harsh
+   Vardhan Tripathi have both signed a written agreement. Use is then allowed
+   only as that agreement says. Being shown Atlas, given a login, sent a
+   copy, or able to view this repository is not permission and gives no
+   ownership and no licence. Any right passes only in a document signed by
+   Harsh Vardhan Tripathi that says which rights are given.
+
+3. No sharing without proper documents
+   Without that signed document you may not copy, change, publish, share, sell,
+   rent, sublicense or host Atlas, or build another product from it, except
+   where the law allows it without permission. If this repository is public on
+   GitHub, GitHub's Terms of Service let its users view and fork it there.
+   Nothing more is granted.
+
+4. If you break these terms
+   Legal action will be taken. You will be sued for an order to stop and for
+   damages. Where the law treats it as an offence, a criminal complaint will be
+   made as well. In India, the Copyright Act, 1957 provides for court orders and
+   damages (section 55), and for prison and a fine for knowing infringement
+   (section 63) and for knowingly using an infringing copy of a computer
+   program (section 63B).
+
+5. Notices
+   Do not remove or change this file or any copyright notice.
+
+6. Third-party parts
+   Open-source packages, fonts, and other people's names and logos belong to
+   their owners and stay under their own licences. This file does not change
+   those licences.
+
+7. Your data
+   This file claims no ownership of data that a customer or user puts into
+   Atlas.
+
+8. No warranty
+   Atlas is provided as it is, without warranty of any kind, as far as the law
+   allows.
+
+To ask for access or permission: https://harshdev.pages.dev/

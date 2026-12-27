@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
-  BadgeIndianRupee,
+  Banknote,
   Briefcase,
   CalendarDays,
   Check,
@@ -21,7 +21,6 @@ import {
 import { AtlasLogo } from '../components/AtlasLogo';
 import { AtlasLockup } from '../components/AtlasLockup';
 import { ByHVT, HVT_SITE } from '../components/ByHVT';
-import { financialYear } from '../lib/indiaLocale';
 import '../styles/landing.css';
 
 interface Props {
@@ -29,13 +28,11 @@ interface Props {
   signedIn?: boolean;
 }
 
-const IST = 'Asia/Kolkata';
-
 /* ------------------------------------------------------------------ helpers */
 
 /** Counts up once when scrolled into view. */
 const Count: React.FC<{ to: number; prefix?: string; suffix?: string; decimals?: number; locale?: string }> = ({
-  to, prefix = '', suffix = '', decimals = 0, locale = 'en-IN',
+  to, prefix = '', suffix = '', decimals = 0, locale = 'en-GB',
 }) => {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -77,57 +74,57 @@ const SplitWords: React.FC<{ text: string; delay?: number; className?: string }>
 /* ------------------------------------------------------------------ data */
 
 const MARQUEE = [
-  'Attendance & shifts', 'Leave with state holidays', 'Payroll · PF · PT · TDS', 'Payslips in lakhs & crores',
-  'OKRs & appraisals', 'Hiring pipeline', 'Assets', 'Projects & tasks', 'Meetings with Google Meet',
+  'Attendance & shifts', 'Leave & holidays', 'Payroll', 'Payslips',
+  'OKRs & appraisals', 'Assets', 'Projects & tasks', 'Meetings with Google Meet',
   'Announcements', 'Knowledge base', 'Ask Atlas AI', 'Audit log', 'Role-based access',
 ];
 
 type RoleKey = 'employee' | 'manager' | 'hr' | 'ceo';
 const ROLES: { key: RoleKey; label: string; who: string; line: string; items: { t: string; s: string; tone: string }[]; stat: [string, string] }[] = [
   {
-    key: 'employee', label: 'Employee', who: 'Ananya · Pune',
-    line: 'Clock in, apply leave, see payslips and goals — without asking HR.',
+    key: 'employee', label: 'Employee', who: 'Ananya · Singapore',
+    line: 'Clock in, apply for leave, see payslips and goals, without asking HR.',
     items: [
-      { t: 'Clocked in 09:12 IST', s: 'Office · Baner', tone: 'green' },
-      { t: 'Diwali + 2 days leave', s: 'Sent to Priya for approval', tone: 'amber' },
-      { t: 'November payslip ready', s: '₹86,420 credited', tone: 'saffron' },
+      { t: 'Clocked in 09:12', s: 'From the office', tone: 'green' },
+      { t: '3 days of leave', s: 'Sent to Daniel for approval', tone: 'amber' },
+      { t: 'November payslip ready', s: 'Open it or download it', tone: 'saffron' },
     ],
     stat: ['14.5', 'days leave left'],
   },
   {
-    key: 'manager', label: 'Manager', who: 'Priya · Bengaluru',
+    key: 'manager', label: 'Manager', who: 'Daniel · London',
     line: 'Approve in one tap, see who is in today, and keep the sprint honest.',
     items: [
       { t: '3 leave requests', s: 'No clash with the release week', tone: 'amber' },
-      { t: '7 of 8 in today', s: 'Rohan on WFH', tone: 'green' },
+      { t: '7 of 8 in today', s: 'Lucas is working from home', tone: 'green' },
       { t: 'Appraisal cycle · 62%', s: '5 reviews due Friday', tone: 'violet' },
     ],
-    stat: ['4 min', 'avg. approval time'],
+    stat: ['7 / 8', 'of the team in today'],
   },
   {
-    key: 'hr', label: 'HR', who: 'Meera · Chennai',
+    key: 'hr', label: 'HR', who: 'Sofia · Lisbon',
     line: 'Run payroll, holidays, onboarding and policies from one calm desk.',
     items: [
-      { t: 'December payroll v3', s: 'PF, PT and TDS computed', tone: 'saffron' },
+      { t: 'December payroll', s: 'Ready for approval', tone: 'saffron' },
       { t: '2 joiners on Monday', s: 'Laptops assigned', tone: 'green' },
-      { t: 'Holiday list 2027', s: 'Tamil Nadu + national', tone: 'violet' },
+      { t: 'Holiday list 2027', s: 'Published to everyone', tone: 'violet' },
     ],
-    stat: ['₹48.6 L', 'payroll this month'],
+    stat: ['2', 'people joining on Monday'],
   },
   {
-    key: 'ceo', label: 'CEO', who: 'Vikram · Mumbai',
+    key: 'ceo', label: 'CEO', who: 'Maya · New York',
     line: 'The whole company on one screen: people, projects and risks.',
     items: [
       { t: 'Headcount 142', s: '+6 this quarter', tone: 'green' },
-      { t: 'DPDP readiness at risk', s: '2 blockers · due 31 Jan', tone: 'red' },
+      { t: 'Security audit at risk', s: '2 blockers · due 31 Jan', tone: 'red' },
       { t: 'Attrition 3.1%', s: 'Down from 4.4%', tone: 'violet' },
     ],
     stat: ['2 / 3', 'projects on track'],
   },
 ];
 
-const AI_Q = 'Who is on leave next week in the Bengaluru team?';
-const AI_A = ['Two people: Rohan (Mon–Tue, earned leave) and Kavya (Fri, Karnataka Rajyotsava swap).', 'No clash with the 18 Dec release.'];
+const AI_Q = 'Who is on leave next week in the design team?';
+const AI_A = ['Two people: Lucas (Monday and Tuesday) and Ananya (Friday).', 'No clash with the 18 Dec release.'];
 
 /* ------------------------------------------------------------------ screen */
 
@@ -138,14 +135,13 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
   const [role, setRole] = useState<RoleKey>('employee');
   const [roleLocked, setRoleLocked] = useState(false);
   const [typed, setTyped] = useState(0);
-  const [indian, setIndian] = useState(true);
   const aiRef = useRef<HTMLDivElement>(null);
 
   const go = (path: string) => () => {
     window.scrollTo({ top: 0 });
     navigate(path);
   };
-  const primary = signedIn ? go('/my-work') : go('/signup');
+  const primary = signedIn ? go('/my-work') : go('/contact');
 
   // Reveal on scroll
   useEffect(() => {
@@ -206,12 +202,6 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
     return () => { io.disconnect(); window.clearInterval(timer); };
   }, []);
 
-  // Rupee format toggle
-  useEffect(() => {
-    const t = window.setInterval(() => setIndian((v) => !v), 2600);
-    return () => window.clearInterval(t);
-  }, []);
-
   const onHeroMove = (e: React.MouseEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     e.currentTarget.style.setProperty('--mx', ((e.clientX - r.left) / r.width - 0.5).toFixed(3));
@@ -226,7 +216,7 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
   };
 
   const active = ROLES.find((r) => r.key === role)!;
-  const today = new Intl.DateTimeFormat('en-IN', { timeZone: IST, weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+  const today = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
   const year = new Date().getFullYear();
 
   return (
@@ -241,7 +231,7 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
           </button>
           <nav className="lp-links" aria-label="Sections">
             <a href="#product">Product</a>
-            <a href="#india">Built for India</a>
+            <a href="#your-rules">Your rules</a>
             <a href="#roles">For every role</a>
             <a href="#add-ons">Add-ons</a>
             <a href="#security">Security</a>
@@ -249,7 +239,7 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
           <div className="lp-nav-cta">
             {!signedIn && <button type="button" className="lp-btn ghost sm" onClick={go('/login')}>Sign in</button>}
             <button type="button" className="lp-btn primary sm" onClick={primary}>
-              {signedIn ? 'Open workspace' : 'Get started'} <ArrowRight size={14} />
+              {signedIn ? 'Open workspace' : 'Request access'} <ArrowRight size={14} />
             </button>
           </div>
         </div>
@@ -273,25 +263,23 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
             <SplitWords text="The people OS" delay={0.1} />
             <br />
             <SplitWords text="built for how" delay={0.28} />{' '}
-            <span className="lp-word"><em style={{ animationDelay: '0.46s' }}>India</em></span>{' '}
-            <SplitWords text="works." delay={0.52} />
+            <span className="lp-word"><em style={{ animationDelay: '0.46s' }}>you</em></span>{' '}
+            <SplitWords text="work." delay={0.52} />
           </h1>
           <p className="lp-lead">
-            Attendance, leave, payroll with PF, PT and TDS, appraisals, hiring and projects — in one calm, fast workspace your whole team will actually open.
+            Attendance, leave, payroll, appraisals and projects in one calm, fast workspace your whole team will actually open.
           </p>
           <div className="lp-cta-row">
             <button type="button" className="lp-btn primary lg" onClick={primary}>
-              {signedIn ? 'Open your workspace' : 'Start with Atlas'} <ArrowRight size={16} />
+              {signedIn ? 'Open your workspace' : 'Request access'} <ArrowRight size={16} />
             </button>
             {!signedIn && (
-              <button type="button" className="lp-btn glass lg" onClick={go('/login')}>
-                <Sparkles size={15} /> Explore the demo
-              </button>
+              <button type="button" className="lp-btn glass lg" onClick={go('/login')}>Sign in</button>
             )}
           </div>
           <div className="lp-hero-meta">
-            <span><Check size={13} /> IST &amp; en-IN everywhere</span>
-            <span><Check size={13} /> FY April–March</span>
+            <span><Check size={13} /> Your working week</span>
+            <span><Check size={13} /> Your holidays</span>
             <span><Check size={13} /> Role-based access</span>
           </div>
         </div>
@@ -303,18 +291,18 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
             <div className="lp-app-body">
               <aside className="lp-app-side">
                 <div className="lp-app-brand" />
-                {['Command Centre', 'My Work', 'Directory', 'Attendance', 'Leave', 'Payroll', 'Performance', 'Hiring'].map((t, i) => (
+                {['Command Centre', 'My Work', 'Directory', 'Attendance', 'Leave', 'Payroll', 'Performance', 'Projects'].map((t, i) => (
                   <div key={t} className={`lp-side-item${i === 0 ? ' on' : ''}`}><span />{t}</div>
                 ))}
               </aside>
               <div className="lp-app-main">
                 <div className="lp-app-head">
-                  <div><small>{today}</small><b>Good morning, Vikram</b></div>
+                  <div><small>{today}</small><b>Good morning, Maya</b></div>
                   <span className="lp-chip-live"><span className="dot" />Live</span>
                 </div>
                 <div className="lp-kpis">
                   <div><small>In office today</small><b>118 <em>/ 142</em></b><div className="lp-spark s1" /></div>
-                  <div><small>Payroll · Dec</small><b>₹48.6 L</b><div className="lp-spark s2" /></div>
+                  <div><small>Payroll · Dec</small><b>Ready</b><div className="lp-spark s2" /></div>
                   <div><small>Open roles</small><b>9</b><div className="lp-spark s3" /></div>
                 </div>
                 <div className="lp-app-split">
@@ -329,9 +317,9 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
                   <div className="lp-list">
                     <b>Needs you</b>
                     {[
-                      ['PN', 'Priya · 3 leave approvals', '#2F6FEB'],
-                      ['MI', 'Meera · Payroll v3 ready', '#0E8C83'],
-                      ['RK', 'Rohan · Offer letter sign-off', '#D4457A'],
+                      ['DC', 'Daniel · 3 leave approvals', '#2F6FEB'],
+                      ['SR', 'Sofia · Payroll ready', '#0E8C83'],
+                      ['LM', 'Lucas · Offer letter sign-off', '#D4457A'],
                     ].map(([i, t, c]) => (
                       <div key={i} className="lp-list-row"><span style={{ background: c }}>{i}</span>{t}</div>
                     ))}
@@ -343,15 +331,15 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
 
           <div className="lp-float f1">
             <span className="ic green"><Clock3 size={15} /></span>
-            <div><b>Meera clocked in</b><small>Chennai · 09:04 IST</small></div>
+            <div><b>Sofia clocked in</b><small>Lisbon · 09:04</small></div>
           </div>
           <div className="lp-float f2">
-            <span className="ic saffron"><BadgeIndianRupee size={15} /></span>
-            <div><b>₹1,42,860 credited</b><small>Payslip · PF + PT + TDS</small></div>
+            <span className="ic saffron"><Banknote size={15} /></span>
+            <div><b>Payslip ready</b><small>December</small></div>
           </div>
           <div className="lp-float f3">
             <span className="ic violet"><Check size={15} /></span>
-            <div><b>Leave approved</b><small>Priya, in 4 min</small></div>
+            <div><b>Leave approved</b><small>By Daniel, in 4 min</small></div>
           </div>
         </div>
       </section>
@@ -377,7 +365,7 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
           <article className="lp-card lp-spot b-att" data-reveal style={{ ['--d' as string]: '0s' } as React.CSSProperties}>
             <div className="lp-card-ic"><Fingerprint size={18} /></div>
             <h3>Attendance that just works</h3>
-            <p>Clock in from office or home and see who's in, all on IST.</p>
+            <p>Clock in from the office or home and see who's in.</p>
             <div className="viz-ring">
               <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" /><circle cx="60" cy="60" r="50" className="v" /></svg>
               <div><b><Count to={94} suffix="%" /></b><small>present today</small></div>
@@ -385,12 +373,12 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
           </article>
 
           <article className="lp-card lp-spot b-pay" data-reveal style={{ ['--d' as string]: '0.08s' } as React.CSSProperties}>
-            <div className="lp-card-ic"><BadgeIndianRupee size={18} /></div>
-            <h3>Payroll, the Indian way</h3>
-            <p>PF, professional tax and TDS worked out for every payslip, in lakhs and crores.</p>
+            <div className="lp-card-ic"><Banknote size={18} /></div>
+            <h3>Payroll people can read</h3>
+            <p>Pay, tax and deductions on one clear payslip. We check your country's pay rules with you first.</p>
             <div className="viz-slip">
-              <div className="slip-top"><small>Net pay · December</small><b><Count to={142860} prefix="₹" /></b></div>
-              {[['Basic + HRA', 68, 'var(--lp-saffron)'], ['Special allowance', 22, '#FFB27A'], ['PF (employee)', 6, '#2CC4B8'], ['TDS', 4, '#9B87F5']].map(([l, w, c]) => (
+              <div className="slip-top"><small>December payslip</small><b><Count to={78} suffix="%" /> <small>take-home pay</small></b></div>
+              {[['Basic pay', 68, 'var(--lp-saffron)'], ['Allowances', 32, '#FFB27A'], ['Tax', 16, '#9B87F5'], ['Pension', 6, '#2CC4B8']].map(([l, w, c]) => (
                 <div key={l as string} className="slip-row">
                   <span>{l}</span>
                   <i><u style={{ ['--w' as string]: `${w}%`, background: c as string } as React.CSSProperties} /></i>
@@ -401,8 +389,8 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
 
           <article className="lp-card lp-spot b-leave" data-reveal style={{ ['--d' as string]: '0.16s' } as React.CSSProperties}>
             <div className="lp-card-ic"><CalendarDays size={18} /></div>
-            <h3>Leave with your state's holidays</h3>
-            <p>Gazetted and restricted holidays, clash checks and approvals in a tap.</p>
+            <h3>Leave that knows your holidays</h3>
+            <p>Your own holiday list, clash checks and approvals in a tap.</p>
             <div className="viz-cal">
               {Array.from({ length: 28 }, (_, i) => {
                 const cls = [24].includes(i) ? 'hol' : [15, 16, 17].includes(i) ? 'lv' : i % 7 === 6 ? 'off' : '';
@@ -417,7 +405,7 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
             <h3>OKRs & appraisals</h3>
             <p>Goals that roll up, review cycles that close on time.</p>
             <div className="viz-okr">
-              {[['Ship payroll v3', 82], ['Hire 6 engineers', 50], ['DPDP readiness', 34]].map(([t, v]) => (
+              {[['Ship payroll v3', 82], ['Hire 6 engineers', 50], ['Security audit', 34]].map(([t, v]) => (
                 <div key={t as string}><span>{t}</span><i><u style={{ ['--w' as string]: `${v}%` } as React.CSSProperties} /></i><b>{v}%</b></div>
               ))}
             </div>
@@ -425,8 +413,8 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
 
           <article className="lp-card lp-spot b-hire" data-reveal style={{ ['--d' as string]: '0.12s' } as React.CSSProperties}>
             <div className="lp-card-ic"><Briefcase size={18} /></div>
-            <h3>Hiring & onboarding</h3>
-            <p>From applied to day one, laptop and all.</p>
+            <h3>Hiring, with Hirewise</h3>
+            <p>An add-on that takes people from applied to accepted, then hands them to onboarding.</p>
             <div className="viz-pipe">
               {[['Applied', 48], ['Screen', 21], ['Interview', 9], ['Offer', 3]].map(([s, n], i) => (
                 <div key={s as string} style={{ ['--i' as string]: i } as React.CSSProperties}><b>{n}</b><small>{s}</small></div>
@@ -439,7 +427,7 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
             <h3>Projects, tasks & meetings</h3>
             <p>Work lives next to the people doing it — with health that's computed, not guessed.</p>
             <div className="viz-tasks">
-              {[['Payroll v3 release', 'done'], ['Appraisal forms', 'doing'], ['DPDP data map', 'risk']].map(([t, s]) => (
+              {[['Payroll v3 release', 'done'], ['Appraisal forms', 'doing'], ['Privacy review', 'risk']].map(([t, s]) => (
                 <div key={t} className={`task ${s}`}><span />{t}<em>{s === 'done' ? 'Done' : s === 'doing' ? 'In progress' : 'At risk'}</em></div>
               ))}
             </div>
@@ -447,53 +435,50 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
         </div>
       </section>
 
-      {/* INDIA */}
-      <section className="lp-india" id="india">
-        <div className="lp-india-bg" aria-hidden />
+      {/* YOUR RULES */}
+      <section className="lp-fit" id="your-rules">
+        <div className="lp-fit-bg" aria-hidden />
         <div className="lp-section">
           <div className="lp-head light" data-reveal>
-            <span className="lp-eyebrow">Built for India</span>
-            <h2>Not translated. <em>Designed</em> here.</h2>
-            <p>Most HR tools bolt India on at the end. Atlas starts from how Indian teams are actually paid, rostered and given leave.</p>
+            <span className="lp-eyebrow">Your rules</span>
+            <h2>Every company works <em>differently</em>.</h2>
+            <p>So you decide how Atlas works: your days, your holidays, your approvals and who sees what.</p>
           </div>
 
-          <div className="lp-india-grid">
+          <div className="lp-fit-grid">
             <div className="lp-icard" data-reveal style={{ ['--d' as string]: '0s' } as React.CSSProperties}>
-              <small>Numbers the way you read them</small>
-              <div className="rupee">
-                <span className={indian ? 'on' : ''}>₹12,45,000</span>
-                <span className={indian ? '' : 'on'}>₹1,245,000</span>
-              </div>
-              <div className="rupee-tag">
-                <span className={indian ? 'on' : ''}>Lakh · Crore</span>
-                <span className={indian ? '' : 'on'}>Million</span>
+              <h3>Your working week</h3>
+              <p>Pick the days you work, even every other Saturday.</p>
+              <div className="week">
+                {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
+                  <span key={i} className={i < 5 ? 'on' : i === 5 ? 'half' : ''} style={{ animationDelay: `${i * 0.07}s` }}>{d}</span>
+                ))}
               </div>
             </div>
             <div className="lp-icard" data-reveal style={{ ['--d' as string]: '0.08s' } as React.CSSProperties}>
-              <small>Statutory, already done</small>
-              <div className="stat-chips">
-                {['PF', 'PT', 'TDS', 'HRA', 'Old & new regime'].map((c, i) => (
-                  <span key={c} style={{ animationDelay: `${i * 0.12}s` }}>{c}</span>
-                ))}
-              </div>
+              <h3>Your holidays</h3>
+              <p>Add the days your country and your team take off.</p>
+              <ul className="hols">
+                <li><span>01 Jan</span>New Year’s Day</li>
+                <li><span>01 May</span>Labour Day</li>
+                <li><span>18 Aug</span>Company day</li>
+              </ul>
             </div>
             <div className="lp-icard" data-reveal style={{ ['--d' as string]: '0.16s' } as React.CSSProperties}>
-              <small>Financial year</small>
-              <div className="fy">
-                {['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar'].map((m, i) => (
-                  <span key={m} style={{ animationDelay: `${i * 0.05}s` }}>{m}</span>
-                ))}
-              </div>
-              <b className="fy-label">{financialYear()}</b>
+              <h3>Your approvals</h3>
+              <p>Choose who says yes, and in what order.</p>
+              <ol className="steps">
+                {['Team lead', 'Manager', 'HR'].map((t, i) => <li key={t} style={{ animationDelay: `${i * 0.14}s` }}><span>{i + 1}</span>{t}</li>)}
+              </ol>
             </div>
             <div className="lp-icard" data-reveal style={{ ['--d' as string]: '0.24s' } as React.CSSProperties}>
-              <small>Holidays by state</small>
-              <ul className="hols">
-                <li><span>14 Jan</span>Pongal <em>Tamil Nadu</em></li>
-                <li><span>26 Jan</span>Republic Day <em>National</em></li>
-                <li><span>14 Mar</span>Holi <em>Most states</em></li>
-                <li><span>01 May</span>Maharashtra Day <em>Maharashtra</em></li>
-              </ul>
+              <h3>Your roles</h3>
+              <p>Everyone sees what their job needs, and nothing more.</p>
+              <div className="role-chips">
+                {['CEO', 'HR', 'Manager', 'Finance', 'Employee', 'Intern'].map((c, i) => (
+                  <span key={c} style={{ animationDelay: `${i * 0.09}s` }}>{c}</span>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -559,7 +544,7 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
               <span className="bot"><Sparkles size={14} /></span>
               <div>
                 {AI_A.map((l) => <p key={l}>{l}</p>)}
-                <div className="a-chips"><span>Rohan · EL</span><span>Kavya · RH swap</span></div>
+                <div className="a-chips"><span>Lucas · 2 days</span><span>Ananya · 1 day</span></div>
               </div>
             </div>
           </div>
@@ -574,6 +559,13 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
           <p>Separate products from the same studio, connected securely on the server — your keys never reach the browser.</p>
         </div>
         <div className="lp-addons" onMouseMove={onSpot}>
+          <div className="lp-addon lp-spot" data-reveal>
+            <span className="lp-addon-logo"><img src="/add-ons/hirewise-mark.png" alt="" width={44} height={44} /></span>
+            <div>
+              <h3>Hirewise <span>Hiring</span></h3>
+              <p>Open roles, candidates and offers, handed to onboarding when they say yes.</p>
+            </div>
+          </div>
           <a className="lp-addon lp-spot" href="https://leadwise-red.vercel.app/" target="_blank" rel="noreferrer" data-reveal>
             <span className="lp-addon-logo"><img src="/add-ons/leadwise-mark.png" alt="" width={34} height={34} /></span>
             <div>
@@ -625,10 +617,10 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
       <section className="lp-cta" data-reveal>
         <div className="lp-cta-glow" aria-hidden />
         <h2>Give your team a <em>calmer</em> Monday.</h2>
-        <p>Set up your workspace in minutes. Bring your people, holidays and salary structures — Atlas does the rest.</p>
+        <p>Tell us about your team. Once the agreement is signed, your workspace is ready for your people.</p>
         <div className="lp-cta-row center">
           <button type="button" className="lp-btn primary lg" onClick={primary}>
-            {signedIn ? 'Open your workspace' : 'Get started'} <ArrowRight size={16} />
+            {signedIn ? 'Open your workspace' : 'Request access'} <ArrowRight size={16} />
           </button>
           {!signedIn && <button type="button" className="lp-btn glass lg" onClick={go('/login')}>Sign in</button>}
         </div>
@@ -639,13 +631,13 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
         <div className="lp-footer-top">
           <div className="lp-footer-brand">
             <AtlasLockup height={60} />
-            <p>The people OS for Indian teams. Designed and built in Lucknow.</p>
+            <p>The people OS for teams everywhere.</p>
           </div>
           <div className="lp-footer-cols">
             <div>
               <b>Product</b>
               <a href="#product">Modules</a>
-              <a href="#india">Built for India</a>
+              <a href="#your-rules">Your rules</a>
               <a href="#roles">Roles</a>
               <a href="#security">Security</a>
             </div>
@@ -660,7 +652,7 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
               {signedIn ? <button type="button" onClick={go('/my-work')}>Open workspace</button> : (
                 <>
                   <button type="button" onClick={go('/login')}>Sign in</button>
-                  <button type="button" onClick={go('/signup')}>Create account</button>
+                  <button type="button" onClick={go('/contact')}>Request access</button>
                 </>
               )}
             </div>
@@ -674,8 +666,11 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
           </div>
         </div>
         <div className="lp-footer-bottom">
-          <span>© {year} Atlas · A product by HVT</span>
-          <span>Made in India · Times in IST</span>
+          <span>© {year} Harsh Vardhan Tripathi. All rights reserved.</span>
+          <span className="links">
+            <button type="button" onClick={go('/contact')}>Contact</button>
+            <button type="button" onClick={go('/terms')}>Terms of use</button>
+          </span>
         </div>
       </footer>
     </div>

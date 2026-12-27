@@ -1,6 +1,6 @@
-# Atlas — the people OS for Indian teams
+# Atlas: the people OS for teams everywhere
 
-Atlas is an HRMS and work OS in one place: attendance, leave, payroll (PF, PT, TDS), performance, hiring and assets, alongside projects, tasks, meetings, a calendar with gazetted holidays, a knowledge base and an executive command centre. Everything is IST-native and formatted for India (₹ with lakh/crore grouping, `en-IN` dates, EL/SL/CL/LOP leave).
+Atlas is an HRMS and work OS in one place: attendance, leave, payroll (PF, PT, TDS), performance and assets, alongside projects, tasks, meetings, a calendar with gazetted holidays, a knowledge base and an executive command centre. The demo company is Indian, and so are the built-in pay rules, times (IST) and number formats (₹, lakh and crore) for now.
 
 ---
 
@@ -66,7 +66,7 @@ Server secrets never go in `.env`. Set them as Supabase Edge Function secrets:
 | Secret | Used by |
 | :--- | :--- |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_TOKEN_ENCRYPTION_KEY`, `GOOGLE_REDIRECT_URI`, `APP_URL` | `google-integration` (see `GOOGLE_CLOUD_SETUP.md`) |
-| `EXTENSIONS_ENCRYPTION_KEY` | `extensions` — 32 random bytes, base64 (`openssl rand -base64 32`) |
+| `EXTENSIONS_ENCRYPTION_KEY` | `extensions`, `hirewise` — 32 random bytes, base64 (`openssl rand -base64 32`) |
 
 ---
 
@@ -78,6 +78,8 @@ Admins connect add-ons from **Add-ons** in the sidebar (`/add-ons`). Each is a s
 | :--- | :--- | :--- |
 | **Leadwise** (partnership CRM) | Pipeline by stage and upcoming follow-ups on **Partnerships**, linking into each Leadwise account | Workspace URL + a Leadwise API key (`sm_live_…`). The `extensions` function checks the key with Leadwise's `/api/v1/organisations`, then stores it AES-256-GCM encrypted in `extension_secrets`, which the browser cannot read. Atlas sees what the key's owner sees in Leadwise. |
 | **Recap** (Google Meet recording and summaries) | A Recap panel on meetings that have a Google Meet link | Workspace URL only; hands off to the Recap console. |
+
+**Hirewise** (hiring) is connected on its own page by an admin. HR, admins, the CEO and hiring managers open it from there. From then on jobs and candidates are changed in Hirewise only; Atlas keeps referrals, applications and a read-only summary, and passes hired people to Employee Onboarding. On one computer, run `node scripts/link-hirewise.mjs` once and restart both apps. Hosted: apply migrations `086_hirewise_connection.sql` and `087_ceo_opens_hirewise.sql`, set `HIREWISE_URL`, `HIREWISE_PROVISION_SECRET` (same value on Hirewise) and `HIREWISE_CRON_SECRET`, run `supabase functions deploy hirewise --no-verify-jwt`, and schedule a `POST` with the header `x-cron-secret` once a minute.
 
 Deploy: apply migration `031_extensions.sql`, set `EXTENSIONS_ENCRYPTION_KEY`, then `supabase functions deploy extensions`.
 
@@ -112,3 +114,9 @@ Row Level Security is on for every table, and screens are gated by role (`src/se
 | `manager` | Insights, Partnerships, approvals for their team |
 | `team_lead`, `employee`, `intern` | Their own work, leave, calendar and knowledge base |
 | `guest` | Partnerships they are a contact on |
+
+## Ownership
+
+Copyright © 2026 Harsh Vardhan Tripathi. All rights reserved.
+
+Atlas is not open source. Nobody may use, copy or share it without an agreement signed by Harsh Vardhan Tripathi. Seeing the code, getting a copy or getting a login is not permission. Anyone who breaks this will face legal action. See [LICENSE](LICENSE).

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { FileItem, KnowledgeDoc } from '../../src/data/atlasData';
+import { storageSafeName } from '../../src/services/filesService';
 
 describe('Files & Knowledge Base Hardening Suite (§₹0 First)', () => {
   describe('1. Confidential File Access & Permissions Matrix (§Feature 1)', () => {
@@ -147,5 +148,15 @@ describe('Files & Knowledge Base Hardening Suite (§₹0 First)', () => {
       expect(related.map(r => r.id)).not.toContain('d-1'); // not self
       expect(related.map(r => r.id)).not.toContain('d-3'); // different category and project
     });
+  });
+});
+
+describe('Names used in file storage', () => {
+  it('keeps plain names and the ending, and replaces everything storage refuses', () => {
+    expect(storageSafeName('Standup by HVT Logo.png')).toBe('Standup_by_HVT_Logo.png');
+    expect(storageSafeName('Offer (नया) #2.PDF')).toBe('Offer_2.PDF');
+    expect(storageSafeName('पगार.pdf')).toBe('file.pdf');
+    expect(storageSafeName('../../etc/passwd')).not.toMatch(/[/\\]|\.\./);
+    expect(storageSafeName('README')).toBe('README');
   });
 });

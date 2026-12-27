@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { NEEDS_KEY_TEXT, isNeedsKey } from '../../src/components/echo/EchoNeedsKey';
 
 const read = (rel: string) => fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
 
@@ -9,7 +10,9 @@ describe('Atlas Echo Add-on — Integration, Security & Entitlement Wiring', () 
     const fn = read('supabase/functions/atlas-echo/index.ts');
     expect(fn).toContain("supabase.rpc('is_echo_enabled')");
     expect(fn).toContain("Deno.env.get('GROQ_API_KEY')");
-    expect(fn).not.toContain('SUPABASE_SERVICE_ROLE_KEY');
+    // The service role may only fetch the key and count what was used. Company data is read as the caller.
+    expect(fn.match(/SUPABASE_SERVICE_ROLE_KEY/g)).toHaveLength(1);
+    expect(fn).not.toMatch(/keyRpc\(['"`]/);
     expect(fn).toContain('Forbidden: manager role required.');
     expect(fn).toContain('Forbidden: HR role required.');
     expect(fn).toContain('Forbidden: administrator role required.');
@@ -52,6 +55,20 @@ describe('Atlas Echo Add-on — Integration, Security & Entitlement Wiring', () 
     expect(svc).not.toContain('api.groq.com');
   });
 
+  it('without an AI key both servers say so, and the chat explains how to add one', () => {
+    for (const file of ['supabase/functions/atlas-echo/index.ts', 'scripts/local-supabase-server.mjs']) {
+      expect(read(file), file).toContain('event: needs_key');
+      expect(read(file), file).not.toContain('[MOCK AI]');
+    }
+    // An admin gets a button, not a command to type.
+    const robot = read('src/components/echo/EchoNeedsKey.tsx');
+    expect(robot).toContain('Add API key');
+    expect(robot).not.toMatch(/secrets set|env\.server/);
+    expect(isNeedsKey(NEEDS_KEY_TEXT)).toBe(true);
+    expect(isNeedsKey('### [MOCK AI] Atlas Echo')).toBe(true);
+    expect(isNeedsKey('You have 8 days of leave left.')).toBe(false);
+  });
+
   it('Echo renders XSS-safe Markdown, dynamic shimmer activity trace, and uses compact briefing synthesis', () => {
     const widget = read('src/components/echo/EchoWidget.tsx');
     const md = read('src/components/echo/EchoMarkdown.tsx');
@@ -89,10 +106,10 @@ describe('Atlas Echo Add-on — Integration, Security & Entitlement Wiring', () 
     expect(svc).toContain('report_export');
     expect(svc).toContain('emitActionNotification');
     expect(svc).toContain('logUsageEvent');
-    expect(consoleUi).toContain('Analytics & Costs');
-    expect(consoleUi).toContain('Models & Access');
-    expect(consoleUi).toContain('Prompts');
-    expect(consoleUi).toContain('Feedback & Errors');
+    expect(consoleUi).toContain('Usage and cost');
+    expect(consoleUi).toContain('Models and limits');
+    expect(consoleUi).toContain('Instructions');
+    expect(consoleUi).toContain('Ratings and errors');
     expect(ext).toContain('EchoAdminConsole');
     expect(ext).toContain('Configure Echo');
     expect(fn).toContain('search_echo_knowledge');

@@ -1,5 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { supabase, isSupabaseConfigured, isLocalMock } from '../lib/supabase';
+import { formatDay } from '../lib/dateUtils';
+import { leaveName } from '../lib/leaveTypes';
 import { leaveService } from './calendarLeaveService';
 import { expensesService } from './expensesService';
 import { tasksService } from './tasksService';
@@ -67,6 +69,31 @@ export interface EchoOrgSettings {
   cost_per_1k_input_usd: number;
   cost_per_1k_output_usd: number;
   updated_at?: string;
+}
+
+export interface EchoLimit { daily_tokens: number; monthly_chats: number }
+export interface EchoUse { today_tokens: number; month_chats: number }
+
+/** Whose AI key Echo uses. The key itself never comes back from the server. */
+export interface EchoKeyStatus {
+  own: { last4: string; added_at: string; added_by: string | null; refused_at: string | null } | null;
+  /** The key that comes with Atlas is there, and this company may use it. */
+  included: boolean;
+  /** The server has a key from the owner of Atlas at all. */
+  owner_key: boolean;
+  maximum: EchoLimit;
+  /** What the company used of the key it is on now. */
+  used: EchoUse;
+}
+
+/** One company, as the owner of Atlas sees it. */
+export interface EchoCompany {
+  id: string;
+  name: string;
+  echo_on: boolean;
+  own_key: boolean;
+  maximum: EchoLimit & { included: boolean };
+  used: EchoUse;
 }
 
 export interface EchoPromptVersion {
@@ -293,6 +320,36 @@ export const echoService = {
     if (error) throw error;
   },
 
+  // --- The API key ---
+  async keyAction(action: 'key_status' | 'key_save' | 'key_remove', apiKey?: string): Promise<EchoKeyStatus> {
+    if (isLocalMock) throw new Error('The API key needs the Atlas server. It is not part of this preview.');
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData.session?.access_token;
+    if (!token) throw new Error('Please sign in again.');
+    const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL || ''}/functions/v1/atlas-echo`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, apiKey }),
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok || !body) throw new Error(body?.error || 'The server did not answer. Please try again.');
+    return body as EchoKeyStatus;
+  },
+
+  /** Only answers for the owner of Atlas. Everyone else gets null. */
+  async getCompanies(): Promise<EchoCompany[] | null> {
+    const { data: owner } = await supabase.rpc('is_product_owner');
+    if (owner !== true) return null;
+    const { data, error } = await supabase.rpc('echo_companies');
+    if (error) throw new Error(error.message);
+    return (data ?? []) as EchoCompany[];
+  },
+
+  async setMaximum(companyId: string, max: EchoCompany['maximum']): Promise<void> {
+    const { error } = await supabase.rpc('echo_set_maximum', { p_org: companyId, p_included: max.included, p_daily_tokens: max.daily_tokens, p_monthly_chats: max.monthly_chats });
+    if (error) throw new Error(error.message);
+  },
+
   // --- Admin Console: Settings, Prompts & Analytics ---
   async getOrgSettings(): Promise<EchoOrgSettings> {
     const { data, error } = await supabase.from('echo_org_settings').select('*').limit(1).maybeSingle();
@@ -390,9 +447,11 @@ export const echoService = {
     onSources?: (sources: EchoSource[]) => void;
     onPendingAction?: (action: EchoPendingAction) => void;
     onDelta: (chunk: string) => void;
+    /** The server has no AI key, so there will be no answer. */
+    onNeedsKey?: () => void;
   }): Promise<void> {
     if (isLocalMock) {
-      throw new Error('Atlas Echo requires a deployed Supabase Edge Function ("atlas-echo") with server-side GROQ_API_KEY configured.');
+      throw new Error('Atlas Echo needs the Atlas server. It is not part of this preview.');
     }
     const baseUrl = import.meta.env.VITE_SUPABASE_URL || '';
     const { data: sessionData } = await supabase.auth.getSession();
@@ -437,6 +496,7 @@ export const echoService = {
         if (ev === 'status' && params.onStatus) params.onStatus(parsed as EchoStatusEvent);
         else if (ev === 'sources' && params.onSources) params.onSources(parsed);
         else if (ev === 'pending_action' && params.onPendingAction) params.onPendingAction(parsed);
+        else if (ev === 'needs_key') params.onNeedsKey?.();
         else if (ev === 'delta') params.onDelta(parsed.text || '');
         else if (ev === 'error') throw new Error(parsed.message || 'Streaming error');
       }
@@ -460,10 +520,10 @@ export const echoService = {
         await supabase.rpc('log_echo_action_audit', {
           p_action: 'leave_request_submitted',
           p_entity_type: 'leave_request',
-          p_entity_id: res.request?.id || '',
+          p_entity_id: res.id,
           p_details: p,
         });
-        await this.emitActionNotification('Echo submitted leave request', `${p.leave_type} · ${p.start_date} to ${p.end_date}`, '/leave');
+        await this.emitActionNotification('Echo submitted leave request', `${leaveName(p.leave_type)}, ${formatDay(p.start_date)}${p.end_date !== p.start_date ? ` to ${formatDay(p.end_date)}` : ''}`, '/leave');
       }
       return 'Leave request submitted for approval through Atlas Core.';
     }
@@ -540,9 +600,9 @@ export const echoService = {
         .from('hr_requests')
         .insert({
           requester_id: userId,
-          title: p.title,
+          subject: p.title,
           description: p.description || p.title,
-          priority: 'medium',
+          priority: 'normal',
           status: 'open',
         })
         .select('id')

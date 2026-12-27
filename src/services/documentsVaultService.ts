@@ -14,6 +14,8 @@ export interface CompanyDocument {
   category_id?: string | null;
   title: string;
   summary?: string | null;
+  /** The full text. A PDF or picture is in file_id instead. */
+  body?: string | null;
   file_id?: string | null;
   version: number;
   requires_ack: boolean;
@@ -48,11 +50,18 @@ export const documentsVaultService = {
     return (data || []) as CompanyDocument[];
   },
 
-  async createCompanyDocument(payload: { title: string; summary?: string; category_id?: string | null; file_id?: string | null; version?: number; requires_ack: boolean; effective_date: string }): Promise<CompanyDocument> {
+  async createCompanyDocument(payload: { title: string; summary?: string; body?: string | null; category_id?: string | null; file_id?: string | null; version?: number; requires_ack: boolean; effective_date: string }): Promise<CompanyDocument> {
     ensureDb();
     const { data, error } = await supabase.from('company_documents').insert({ ...payload, version: payload.version || 1, active: true }).select('*').single();
     if (error) throw error;
     return data as CompanyDocument;
+  },
+
+  async updateCompanyDocument(id: string, patch: Partial<Omit<CompanyDocument, 'id'>>): Promise<void> {
+    ensureDb();
+    const { data, error } = await supabase.from('company_documents').update(patch).eq('id', id).select('id');
+    if (error) throw error;
+    if (!data?.length) throw new Error('Only HR can change this document.');
   },
 
   async getAcknowledgements(): Promise<DocumentAcknowledgement[]> {

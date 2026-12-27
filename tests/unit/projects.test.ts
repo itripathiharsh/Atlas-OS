@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculateProjectHealth, calculateTeamWorkload, taskBasedProgress } from '../../src/lib/projectHealth';
+import { calculateProjectHealth, calculateTeamWorkload, healthForProjectTasks, taskBasedProgress } from '../../src/lib/projectHealth';
 import { Task } from '../../src/data/atlasData';
 
 describe('Project Management — Health & Execution Test Suite', () => {
@@ -40,7 +40,7 @@ describe('Project Management — Health & Execution Test Suite', () => {
       expect(result.badgeClass).toBe('badge-yellow');
       expect(result.score).toBeLessThan(80);
       expect(result.score).toBeGreaterThanOrEqual(50);
-      expect(result.reasons.some(r => r.includes('1 task(s) are past their due date'))).toBe(true);
+      expect(result.reasons.some(r => r.includes('1 task is past the due date'))).toBe(true);
     });
 
     it('evaluates at_risk status when 3+ overdue tasks exist', () => {
@@ -58,7 +58,7 @@ describe('Project Management — Health & Execution Test Suite', () => {
       expect(result.status).toBe('at_risk');
       expect(result.badgeClass).toBe('badge-danger');
       expect(result.score).toBeLessThanOrEqual(45);
-      expect(result.reasons.some(r => r.includes('3 overdue tasks require immediate remediation'))).toBe(true);
+      expect(result.reasons.some(r => r.includes('3 tasks are past their due date'))).toBe(true);
     });
 
     it('evaluates at_risk status when 2+ blockers exist', () => {
@@ -75,7 +75,7 @@ describe('Project Management — Health & Execution Test Suite', () => {
 
       expect(result.status).toBe('at_risk');
       expect(result.badgeClass).toBe('badge-danger');
-      expect(result.reasons.some(r => r.includes('2 active task dependency blockers'))).toBe(true);
+      expect(result.reasons.some(r => r.includes('2 tasks are blocked'))).toBe(true);
     });
 
     it('evaluates at_risk when target deadline has passed with open tasks', () => {
@@ -92,7 +92,7 @@ describe('Project Management — Health & Execution Test Suite', () => {
 
       expect(result.status).toBe('at_risk');
       expect(result.badgeClass).toBe('badge-danger');
-      expect(result.reasons.some(r => r.includes('Target deadline (2026-08-20) has passed'))).toBe(true);
+      expect(result.reasons.some(r => r.includes('The deadline (20 Aug 2026) has passed'))).toBe(true);
     });
   });
 
@@ -189,5 +189,19 @@ describe('taskBasedProgress — one progress number for every screen', () => {
     expect(taskBasedProgress([], 42)).toBe(42);
     expect(taskBasedProgress([], null)).toBe(0);
     expect(taskBasedProgress([], 140)).toBe(100);
+  });
+});
+
+describe('blocked tasks are counted one way everywhere', () => {
+  const task = (id: string, status: string) => ({ id, status, projectId: 'p', dueDate: '2099-01-01' }) as Task;
+  const blocked = (tasks: Task[], waiting?: Set<string>) => healthForProjectTasks({ id: 'p' }, tasks, { waiting }).metrics.blockersCount;
+
+  it('counts a task marked blocked, and one that waits for unfinished work, once each', () => {
+    const tasks = [task('a', 'blocked'), task('b', 'todo'), task('c', 'in_progress')];
+    expect(blocked(tasks)).toBe(1);
+    expect(blocked(tasks, new Set(['a', 'b']))).toBe(2);
+  });
+  it('never counts a finished task', () => {
+    expect(blocked([task('a', 'completed')], new Set(['a']))).toBe(0);
   });
 });

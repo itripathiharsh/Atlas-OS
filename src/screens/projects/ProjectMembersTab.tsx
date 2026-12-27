@@ -1,113 +1,105 @@
 import React, { useState } from 'react';
-import { Plus, Loader2 } from 'lucide-react';
+import { AlertTriangle, Crown, Plus, Search, UserMinus, Users } from 'lucide-react';
+import { Task } from '../../data/atlasData';
+import { getLocalDateString, isTaskOverdue } from '../../lib/dateUtils';
 import { projectsService } from '../../services/projectsService';
 import { UserAvatar } from '../../components/UserAvatar';
+import { ProjectEmpty, ProjectError, ProjectPanel } from './ProjectPanel';
 
 export interface ProjectMembersTabProps {
   projectId: string;
+  ownerId: string;
   members: { id: string; name: string; avatar: string; role: string }[];
+  /** null hides the task counts. */
+  projectTasks: Task[] | null;
   error: string | null;
   isLeadOrAdmin: boolean;
   onRefresh: () => void;
 }
 
-export const ProjectMembersTab: React.FC<ProjectMembersTabProps> = ({
-  projectId,
-  members,
-  error,
-  isLeadOrAdmin,
-  onRefresh
-}) => {
+const roleText = (role: string) => {
+  const text = role.replace(/_/g, ' ').trim();
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : 'Contributor';
+};
+
+export const ProjectMembersTab: React.FC<ProjectMembersTabProps> = ({ projectId, ownerId, members, projectTasks, error, isLeadOrAdmin, onRefresh }) => {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<{ id: string; name: string; avatar: string; email: string }[]>([]);
-  const [adding, setAdding] = useState(false);
-  const [addError, setAddError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
 
-  const handleSearch = (q: string) => {
+  const search = (q: string) => {
     setQuery(q);
-    if (q.length < 2) { setResults([]); return; }
-    projectsService.searchEmployees(q).then(setResults).catch(() => setResults([]));
+    if (q.trim().length < 2) { setResults([]); return; }
+    projectsService.searchEmployees(q.trim()).then(setResults).catch(() => setResults([]));
   };
-
-  const handleAdd = async (userId: string) => {
-    setAdding(true);
-    setAddError(null);
-    try {
-      await projectsService.addProjectMember(projectId, userId, 'contributor');
-      setQuery('');
-      setResults([]);
-      onRefresh();
-    } catch (e: any) {
-      setAddError(e?.message || 'Failed to add member');
-    } finally {
-      setAdding(false);
-    }
+  const run = async (work: () => Promise<unknown>, failed: string) => {
+    setBusy(true);
+    setProblem(null);
+    try { await work(); setQuery(''); setResults([]); onRefresh(); } catch (e: any) { setProblem(e?.message || failed); } finally { setBusy(false); }
   };
+  const isIn = new Set(members.map((m) => m.id));
+  const options = results.filter((r) => !isIn.has(r.id));
 
-  const handleRemove = async (userId: string) => {
-    if (!confirm('Remove this member from the project?')) return;
-    try {
-      await projectsService.removeProjectMember(projectId, userId);
-      onRefresh();
-    } catch (e: any) {
-      setAddError(e?.message || 'Failed to remove member');
-    }
-  };
+  const today = getLocalDateString();
+  const sorted = [...members].sort((a, b) => Number(b.id === ownerId) - Number(a.id === ownerId) || a.name.localeCompare(b.name));
 
-  return (
-    <div className="atlas-card" style={{ padding: 20 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-        <h3 style={{ fontSize: 15, color: 'var(--atlas-navy)' }}>Project Members — {members.length} {members.length === 1 ? 'member' : 'members'}</h3>
-      </div>
-
-      {error && (
-        <div style={{ padding: '10px 12px', background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', border: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)', borderRadius: 6, color: 'var(--atlas-danger-strong)', fontSize: 12.5, marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span>{error}</span>
-          <button className="btn btn-outline btn-sm" onClick={onRefresh} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'color-mix(in oklab, var(--status-danger) 30%, transparent)' }}>Retry</button>
-        </div>
-      )}
-
-      {isLeadOrAdmin && (
-        <div style={{ marginBottom: 16, padding: 12, borderRadius: 8, border: '1px solid var(--atlas-grey)', background: 'var(--atlas-bg)' }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--atlas-text-secondary)', marginBottom: 6, textTransform: 'uppercase' }}>Add member — search active employees</div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <input type="text" placeholder="Search by name…" value={query} onChange={(e) => handleSearch(e.target.value)} style={{ flex: 1, padding: '8px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13 }} />
-            {adding && <Loader2 size={16} className="animate-spin" style={{ alignSelf: 'center' }} />}
-          </div>
-          {addError && <div style={{ color: 'var(--atlas-danger-strong)', fontSize: 12, marginTop: 6 }}>{addError}</div>}
-          {results.length > 0 && (
-            <div style={{ marginTop: 8, border: '1px solid var(--atlas-grey)', borderRadius: 6, background: 'var(--atlas-white)', maxHeight: 180, overflowY: 'auto' }}>
-              {results.map((r) => (
-                <button type="button" key={r.id} onClick={() => handleAdd(r.id)} style={{ width: '100%', textAlign: 'left', background: 'transparent', border: 'none', borderBottom: '1px solid var(--border-subtle)', padding: '8px 10px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'var(--atlas-navy)' }}>
-                  <span style={{ fontSize: 13, fontWeight: 600 }}>{r.name} <span style={{ color: 'var(--atlas-text-muted)', fontWeight: 400 }}>{r.email}</span></span>
-                  <Plus size={14} />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {members.length === 0 ? (
-        <div style={{ padding: 24, textAlign: 'center', color: 'var(--atlas-text-muted)', fontSize: 13 }}>No members yet. {isLeadOrAdmin ? 'Add your first teammate above.' : 'Contact a lead to be added.'}</div>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {members.map((m) => (
-            <div key={m.id} style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid var(--atlas-grey)', background: 'var(--atlas-white)', display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <UserAvatar name={m.name} src={m.avatar} size={32} />
-                <div>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--atlas-navy)' }}>{m.name}</div>
-                  <div style={{ fontSize: 11, color: 'var(--atlas-text-secondary)' }}>{m.role}</div>
-                </div>
-              </div>
-              {isLeadOrAdmin && (
-                <button className="btn btn-outline btn-sm" onClick={() => handleRemove(m.id)} style={{ color: 'var(--atlas-danger-strong)', fontSize: 11 }}>Remove</button>
-              )}
-            </div>
+  const picker = (
+    <div className="pj-find">
+      <Search size={14} />
+      <input className="atlas-input" aria-label="Add someone to the project" autoComplete="off" placeholder="Type a name to add someone" value={query} disabled={busy} onChange={(e) => search(e.target.value)} />
+      {query.trim().length >= 2 && (
+        <div className="project-picker">
+          {options.length === 0 ? <p className="project-note" style={{ margin: 0, padding: '8px 10px' }}>{results.length ? 'Already on this project.' : 'No one found with that name.'}</p> : options.map((r) => (
+            <button key={r.id} type="button" disabled={busy} onClick={() => run(() => projectsService.addProjectMember(projectId, r.id, 'contributor'), 'They were not added. Please try again.')}>
+              <UserAvatar name={r.name} src={r.avatar} size={26} /><span><strong>{r.name}</strong><small>{r.email}</small></span><Plus size={14} style={{ marginLeft: 'auto' }} />
+            </button>
           ))}
         </div>
       )}
     </div>
+  );
+
+  return (
+    <ProjectPanel title="Members" hint={`${members.length} ${members.length === 1 ? 'person' : 'people'} on this project`} action={isLeadOrAdmin ? picker : undefined}>
+      <ProjectError message={error} onRetry={onRefresh} />
+      <ProjectError message={problem} />
+      {members.length === 0 ? (
+        !error && <ProjectEmpty icon={<Users size={18} />} title="No members yet">{isLeadOrAdmin ? 'Type a name above to add the first person.' : 'Ask the project lead to add you.'}</ProjectEmpty>
+      ) : (
+        <div className="project-people">
+          {sorted.map((m) => {
+            const mine = (projectTasks || []).filter((t) => t.assigneeId === m.id);
+            const done = mine.filter((t) => t.status === 'completed').length;
+            const late = mine.filter((t) => isTaskOverdue(t.dueDate, t.status, today)).length;
+            const lead = m.id === ownerId;
+            return (
+              <article key={m.id} className={`pj-member ${lead ? 'is-lead' : ''}`}>
+                <header>
+                  <UserAvatar name={m.name} src={m.avatar} size={42} />
+                  <div>
+                    <strong>{m.name}</strong>
+                    <span className={`badge ${lead ? 'badge-yellow' : 'badge-outline'}`}>{lead && <Crown size={11} />}{lead ? 'Project lead' : roleText(m.role)}</span>
+                  </div>
+                  {isLeadOrAdmin && !lead && (
+                    <button type="button" className="icon-btn" aria-label={`Remove ${m.name}`} title="Remove from project" disabled={busy} onClick={() => { if (window.confirm(`Remove ${m.name} from this project?`)) run(() => projectsService.removeProjectMember(projectId, m.id), 'They were not removed. Please try again.'); }}><UserMinus size={15} /></button>
+                  )}
+                </header>
+                {projectTasks && (
+                  <footer>
+                    {mine.length === 0 ? <span>No tasks here</span> : (
+                      <>
+                        <span className="project-card-row"><span className="tabular-nums">{done} of {mine.length} {mine.length === 1 ? 'task' : 'tasks'} done</span>{late > 0 && <span className="pj-tag late"><AlertTriangle size={12} /> {late} overdue</span>}</span>
+                        <span className="meter ok" style={{ display: 'block' }}><span style={{ width: `${Math.round((done / mine.length) * 100)}%` }} /></span>
+                      </>
+                    )}
+                  </footer>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </ProjectPanel>
   );
 };

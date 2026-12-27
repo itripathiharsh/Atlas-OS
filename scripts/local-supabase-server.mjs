@@ -11,11 +11,22 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
+import * as rest from './local-rest.mjs';
+import { seedDemo } from './demo-seed.mjs';
+import { fillDemoDocuments } from './demo-documents.mjs';
+import { fillDemoHiring } from './demo-hiring.mjs';
+import { fillDemoPartners } from './demo-partners.mjs';
+import { EchoKeyError, GROQ_URL, handleEchoKey, isKeyAction, keyRefused, pickKey, recordUse } from '../supabase/functions/_shared/echoKey.mjs';
+import { handleHirewise, HirewiseError, syncEveryCompany } from '../supabase/functions/_shared/hirewise.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
-const DATA_DIR = path.join(ROOT, '.local-pgdata');
-const STORAGE_DIR = path.join(ROOT, '.local-storage');
+// Demo mode (npm run demo): the fictional company from src/lib/mockSeedIndia.ts, where any password signs you in.
+// The server only listens on 127.0.0.1.
+const DEMO = process.env.ATLAS_DEMO === '1';
+const DEMO_DIR = process.env.ATLAS_DEMO_DIR || path.join(ROOT, '.local-demo');
+const DATA_DIR = DEMO ? path.join(DEMO_DIR, 'db') : path.join(ROOT, '.local-pgdata');
+const STORAGE_DIR = DEMO ? path.join(DEMO_DIR, 'files') : path.join(ROOT, '.local-storage');
 const MIGRATIONS_DIR = path.join(ROOT, 'supabase', 'migrations');
 
 // Load server-only env file (.env.server.local)
@@ -37,7 +48,9 @@ loadServerEnv();
 const PORT = Number(process.env.LOCAL_SERVER_PORT || 54321);
 const GROQ_API_KEY = process.env.GROQ_API_KEY || '';
 const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
-const ECHO_MODE = (process.env.ECHO_MODE || (GROQ_API_KEY ? 'live' : 'mock')).toLowerCase();
+const ECHO_MODE = (process.env.ECHO_MODE || 'live').toLowerCase();
+// ATLAS_GROQ_URL only exists to test the key page without Groq.
+const ECHO_ENV = { sharedKey: GROQ_API_KEY, encryptionKey: process.env.EXTENSIONS_ENCRYPTION_KEY || '', apiUrl: process.env.ATLAS_GROQ_URL || GROQ_URL };
 const MAILPIT_URL = (process.env.MAILPIT_URL || '').replace(/\/+$/, '');
 const MOCK_INTEGRATIONS_URL = (process.env.MOCK_INTEGRATIONS_URL || '').replace(/\/+$/, '');
 
@@ -115,14 +128,18 @@ async function withServiceTx(fn) {
   });
 }
 
+/** What someone may call without signing in. They run as the database's visitor role, as on the hosted API. */
+const VISITOR_RPCS = new Set(['request_access']);
+
 async function withUserTx(authCtx, fn) {
+  const role = authCtx ? 'authenticated' : 'anon';
   return withDbLock(async () => {
     await db.exec('BEGIN');
     try {
-      await db.query(`SELECT set_config('request.jwt.claim.sub', $1, true)`, [authCtx.sub]);
-      await db.query(`SELECT set_config('request.jwt.claim.role', 'authenticated', true)`);
-      await db.query(`SELECT set_config('request.jwt.claim.org_id', $1, true)`, [authCtx.org_id || '']);
-      await db.exec('SET LOCAL ROLE authenticated');
+      await db.query(`SELECT set_config('request.jwt.claim.sub', $1, true)`, [authCtx?.sub || '']);
+      await db.query(`SELECT set_config('request.jwt.claim.role', $1, true)`, [role]);
+      await db.query(`SELECT set_config('request.jwt.claim.org_id', $1, true)`, [authCtx?.org_id || '']);
+      await db.exec(`SET LOCAL ROLE ${role}`);
       const res = await fn();
       await db.exec('COMMIT');
       return res;
@@ -146,7 +163,8 @@ const USERS = [
 ];
 
 async function initDb() {
-  db = new PGlite(path.join(DATA_DIR, 'pgdata'));
+  // Dates stay dates and amounts stay numbers, as the hosted API returns them.
+  db = new PGlite({ dataDir: path.join(DATA_DIR, 'pgdata'), parsers: { 1082: (v) => v, 1700: (v) => Number(v) } });
   await db.waitReady;
 
   // Bootstrap Supabase-compatible schemas & roles
@@ -244,6 +262,7 @@ async function initDb() {
     DO $$ BEGIN
       IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname='public' AND tablename='org_extensions') THEN REVOKE INSERT, UPDATE, DELETE ON public.org_extensions FROM anon, authenticated; END IF;
       IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname='public' AND tablename='extension_secrets') THEN REVOKE ALL ON public.extension_secrets FROM anon, authenticated; END IF;
+      IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname='public' AND tablename='echo_company_keys') THEN REVOKE ALL ON public.echo_company_keys, public.echo_maximums FROM anon, authenticated; END IF;
       IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname='public' AND tablename='google_oauth_tokens') THEN REVOKE ALL ON public.google_oauth_tokens FROM anon, authenticated; END IF;
       IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname='public' AND tablename='workflow_instances') THEN REVOKE INSERT, UPDATE, DELETE ON public.workflow_instances FROM authenticated; END IF;
       IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname='public' AND tablename='workflow_step_actions') THEN REVOKE INSERT, UPDATE, DELETE ON public.workflow_step_actions FROM authenticated; END IF;
@@ -259,9 +278,13 @@ async function initDb() {
   const seeded = (await db.query(`SELECT count(*)::int AS c FROM auth.local_credentials`)).rows[0].c;
   if (seeded === 0) {
     console.log('[Atlas Local DB] Seeding organisations, RBAC users, HR data & policies...');
-    await seedDemoData();
+    if (DEMO) await withServiceTx(() => seedDemo(db, ROOT));
+    else await seedDemoData();
   }
-  await seedWorkspaceSamples();
+  // In the demo, the super admin also owns the product, so the contact page has someone to write to.
+  if (DEMO) await withServiceTx(() => db.query(`INSERT INTO public.product_owners (user_id) SELECT id FROM public.profiles WHERE email = 'admin@atlas.dev' ON CONFLICT DO NOTHING`));
+  if (DEMO) await withServiceTx(async () => { await fillDemoDocuments(db); await fillDemoHiring(db); await fillDemoPartners(db); });
+  if (!DEMO) await seedWorkspaceSamples();
   console.log(`[Atlas Local DB] Ready (migrations applied this boot: ${newlyApplied}, total tracked: ${files.length}).`);
 }
 
@@ -587,101 +610,11 @@ function getBearerAuth(req) {
   return verifyJwt(tok);
 }
 
-// Parse PostgREST filter clause
-function parseFilter(key, rawVal, params) {
-  const col = assertIdent(key);
-  let val = rawVal;
-  let negate = false;
-  if (val.startsWith('not.')) { negate = true; val = val.slice(4); }
-
-  const dot = val.indexOf('.');
-  if (dot === -1) return null;
-  const op = val.slice(0, dot);
-  const rhs = val.slice(dot + 1);
-
-  if (op === 'is') {
-    if (rhs === 'null') return `${col} IS ${negate ? 'NOT ' : ''}NULL`;
-    if (rhs === 'true' || rhs === 'false') return `${col} IS ${negate ? 'NOT ' : ''}${rhs.toUpperCase()}`;
-  }
-  if (op === 'in') {
-    const inner = rhs.replace(/^\(/, '').replace(/\)$/, '');
-    const items = inner ? inner.split(',').map((s) => s.replace(/^"|"$/g, '')) : [];
-    if (items.length === 0) return negate ? 'TRUE' : 'FALSE';
-    const placeholders = items.map((item) => { params.push(item); return `$${params.length}`; });
-    return `${col} ${negate ? 'NOT ' : ''}IN (${placeholders.join(',')})`;
-  }
-  const opMap = { eq: '=', neq: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=', like: 'LIKE', ilike: 'ILIKE' };
-  const sqlOp = opMap[op];
-  if (!sqlOp) return null;
-  params.push(op === 'like' || op === 'ilike' ? rhs.replace(/\*/g, '%') : rhs);
-  const expr = `${col} ${sqlOp} $${params.length}`;
-  return negate ? `NOT (${expr})` : expr;
-}
-
-// Parse top-level PostgREST select list keeping nested embeds intact
-function splitSelectTokens(sel) {
-  const out = [];
-  let cur = '';
-  let depth = 0;
-  for (const ch of sel) {
-    if (ch === '(') depth++;
-    if (ch === ')') depth--;
-    if (ch === ',' && depth === 0) {
-      if (cur.trim()) out.push(cur.trim());
-      cur = '';
-    } else cur += ch;
-  }
-  if (cur.trim()) out.push(cur.trim());
-  return out;
-}
-
-// Enrich embedded FK objects in JS under the SAME authenticated RLS transaction
-async function enrichEmbeds(rows, embedSpecs, authCtx) {
-  if (!rows.length || !embedSpecs.length) return rows;
-  const fkDefaults = {
-    departments: 'department_id',
-    teams: 'team_id',
-    profiles: 'profile_id',
-    projects: 'project_id',
-    knowledge_categories: 'category_id',
-  };
-  for (const spec of embedSpecs) {
-    // Pattern: alias:table!fk(cols) OR alias:table(cols) OR table(cols)
-    const m = spec.match(/^(?:([a-zA-Z0-9_]+):)?([a-zA-Z0-9_]+)(?:!([a-zA-Z0-9_]+))?\(([^)]+)\)$/);
-    if (!m) continue;
-    const [, alias, relTable, fkHint, colsRaw] = m;
-    const key = alias || relTable;
-    const fkCol = fkHint || fkDefaults[relTable] || null;
-    if (!SAFE_IDENT.test(relTable)) continue;
-
-    // One-to-one lookup via fkCol on base rows
-    if (fkCol && rows[0] && fkCol in rows[0]) {
-      const ids = [...new Set(rows.map((r) => r[fkCol]).filter(Boolean))];
-      if (ids.length === 0) {
-        for (const r of rows) r[key] = null;
-        continue;
-      }
-      const cols = colsRaw === '*' ? '*' : colsRaw.split(',').map((c) => assertIdent(c.trim())).join(', ');
-      const selectCols = cols === '*' ? '*' : `"id", ${cols}`;
-      const ph = ids.map((_, i) => `$${i + 1}`).join(',');
-      try {
-        const relRows = (await db.query(`SELECT ${selectCols} FROM public.${assertIdent(relTable)} WHERE id IN (${ph})`, ids)).rows;
-        const map = new Map(relRows.map((rr) => [rr.id, rr]));
-        for (const r of rows) r[key] = r[fkCol] ? (map.get(r[fkCol]) || null) : null;
-      } catch {
-        for (const r of rows) r[key] = null;
-      }
-    }
-  }
-  return rows;
-}
-
 // PostgREST handler (/rest/v1/*)
 async function handleRest(req, res, url) {
   const authCtx = getBearerAuth(req);
-  if (!authCtx) return sendJson(req, res, 401, { message: 'JWT required', code: 'PGRST301' });
-
   const subPath = url.pathname.replace(/^\/rest\/v1\//, '');
+  if (!authCtx && !(req.method === 'POST' && subPath.startsWith('rpc/') && VISITOR_RPCS.has(subPath.slice(4)))) return sendJson(req, res, 401, { message: 'JWT required', code: 'PGRST301' });
 
   // RPC endpoint
   if (subPath.startsWith('rpc/')) {
@@ -689,29 +622,7 @@ async function handleRest(req, res, url) {
     if (!SAFE_IDENT.test(fnName)) return sendJson(req, res, 400, { message: 'Invalid RPC name' });
     const body = (await readJsonBody(req)) || {};
     try {
-      const result = await withUserTx(authCtx, async () => {
-        // Resolve parameter names from pg_proc
-        const meta = (await db.query(
-          `SELECT pg_get_function_identity_arguments(p.oid) AS args, p.proretset, p.proargnames
-           FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-           WHERE n.nspname = 'public' AND p.proname = $1 LIMIT 1`,
-          [fnName]
-        )).rows[0];
-        if (!meta) throw Object.assign(new Error(`Function public.${fnName} not found`), { status: 404 });
-
-        const keys = Object.keys(body).filter((k) => SAFE_IDENT.test(k));
-        const params = [];
-        const namedArgs = keys.map((k) => {
-          const val = body[k];
-          params.push(typeof val === 'object' && val !== null && !Array.isArray(val) ? JSON.stringify(val) : val);
-          return `${k} := $${params.length}`;
-        });
-        const sql = meta.proretset
-          ? `SELECT * FROM public.${assertIdent(fnName)}(${namedArgs.join(', ')})`
-          : `SELECT public.${assertIdent(fnName)}(${namedArgs.join(', ')}) AS result`;
-        const q = await db.query(sql, params);
-        return meta.proretset ? q.rows : (q.rows[0]?.result ?? null);
-      });
+      const result = await withUserTx(authCtx, () => rest.rpc(db, fnName, body));
       return sendJson(req, res, 200, result);
     } catch (err) {
       return sendJson(req, res, err?.status || 400, { message: err?.message || String(err), code: err?.code || 'P0001' });
@@ -725,166 +636,32 @@ async function handleRest(req, res, url) {
   const accept = String(req.headers.accept || '');
   const wantsSingle = accept.includes('application/vnd.pgrst.object+json');
   const wantsCount = prefer.includes('count=exact');
-  const wantsRep = prefer.includes('return=representation');
 
   try {
-    const out = await withUserTx(authCtx, async () => {
+    const body = req.method === 'POST' || req.method === 'PATCH' ? await readJsonBody(req) : null;
+    // Asking for one row and getting none or many undoes the change, as the hosted API does.
+    const oneRow = (out) => {
+      if (!wantsSingle || !Array.isArray(out.data)) return out;
+      if (out.data.length !== 1) throw Object.assign(new rest.RestError(406, 'JSON object requested, multiple (or no) rows returned', 'PGRST116'), { detail: `The result contains ${out.data.length} rows` });
+      return { ...out, data: out.data[0] };
+    };
+    const out = await withUserTx(authCtx, async () => oneRow(await (async () => {
       if (req.method === 'GET' || req.method === 'HEAD') {
-        const rawSel = url.searchParams.get('select') || '*';
-        const tokens = splitSelectTokens(rawSel);
-        const plainCols = [];
-        const embeds = [];
-        for (const t of tokens) {
-          if (t.includes('(')) embeds.push(t);
-          else plainCols.push(t === '*' ? '*' : assertIdent(t));
-        }
-        if (plainCols.length === 0) plainCols.push('*');
-
-        const params = [];
-        const where = [];
-        for (const [k, v] of url.searchParams.entries()) {
-          if (['select', 'order', 'limit', 'offset', 'on_conflict'].includes(k)) continue;
-          if (k === 'or') {
-            const inner = v.replace(/^\(/, '').replace(/\)$/, '');
-            const clauses = inner.split(',').map((part) => {
-              const dot = part.indexOf('.');
-              if (dot === -1) return null;
-              return parseFilter(part.slice(0, dot), part.slice(dot + 1), params);
-            }).filter(Boolean);
-            if (clauses.length) where.push(`(${clauses.join(' OR ')})`);
-          } else if (SAFE_IDENT.test(k)) {
-            const f = parseFilter(k, v, params);
-            if (f) where.push(f);
-          }
-        }
-        const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-
-        let orderSql = '';
-        const orderParam = url.searchParams.get('order');
-        if (orderParam) {
-          const parts = orderParam.split(',').map((p) => {
-            const segs = p.split('.');
-            const col = assertIdent(segs[0]);
-            const dir = segs.includes('desc') ? 'DESC' : 'ASC';
-            return `${col} ${dir}`;
-          });
-          orderSql = `ORDER BY ${parts.join(', ')}`;
-        }
-        const limitVal = url.searchParams.get('limit') ? Math.min(1000, Number(url.searchParams.get('limit'))) : null;
-        const offsetVal = url.searchParams.get('offset') ? Number(url.searchParams.get('offset')) : 0;
-        const limitSql = limitVal !== null ? `LIMIT ${limitVal}` : '';
-        const offsetSql = offsetVal ? `OFFSET ${offsetVal}` : '';
-
-        const total = wantsCount
-          ? Number((await db.query(`SELECT count(*)::int AS c FROM public.${assertIdent(tableName)} ${whereSql}`, params)).rows[0].c)
-          : null;
-
-        if (req.method === 'HEAD') {
-          return { data: null, total, status: 200 };
-        }
-        const q = await db.query(
-          `SELECT ${plainCols.join(', ')} FROM public.${assertIdent(tableName)} ${whereSql} ${orderSql} ${limitSql} ${offsetSql}`,
-          params
-        );
-        const rows = embeds.length ? await enrichEmbeds(q.rows, embeds, authCtx) : q.rows;
-        if (wantsSingle) {
-          if (rows.length === 0) return { data: { message: 'JSON object requested, multiple (or no) rows returned', code: 'PGRST116' }, status: 406 };
-          return { data: rows[0], total, status: 200 };
-        }
+        const { rows, total } = await rest.read(db, tableName, url.searchParams, { count: wantsCount, head: req.method === 'HEAD' });
         return { data: rows, total, status: 200 };
       }
-
-      if (req.method === 'POST') {
-        const body = await readJsonBody(req);
-        const rowsIn = Array.isArray(body) ? body : [body];
-        if (!rowsIn.length || !rowsIn[0]) return { data: [], status: 201 };
-        const jsonCols = new Set(
-          (await db.query(
-            `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 AND data_type IN ('json', 'jsonb')`,
-            [tableName]
-          )).rows.map((r) => r.column_name)
-        );
-        const cols = Object.keys(rowsIn[0]).filter((k) => SAFE_IDENT.test(k));
-        const colList = cols.map(assertIdent).join(', ');
-        const params = [];
-        const valuesGroups = rowsIn.map((row) => {
-          const ph = cols.map((c) => {
-            const v = row[c];
-            params.push(v !== null && (jsonCols.has(c) || (typeof v === 'object' && !Array.isArray(v))) ? JSON.stringify(v) : v);
-            return `$${params.length}`;
-          });
-          return `(${ph.join(', ')})`;
-        });
-        const onConflict = url.searchParams.get('on_conflict');
-        let conflictSql = '';
-        if (prefer.includes('resolution=merge-duplicates') && onConflict) {
-          const cCols = onConflict.split(',').map((c) => assertIdent(c.trim())).join(', ');
-          const updates = cols.map((c) => `${assertIdent(c)} = EXCLUDED.${assertIdent(c)}`).join(', ');
-          conflictSql = `ON CONFLICT (${cCols}) DO UPDATE SET ${updates}`;
-        } else if (prefer.includes('resolution=ignore-duplicates')) {
-          conflictSql = 'ON CONFLICT DO NOTHING';
-        }
-        const sql = `INSERT INTO public.${assertIdent(tableName)} (${colList}) VALUES ${valuesGroups.join(', ')} ${conflictSql} RETURNING *`;
-        const q = await db.query(sql, params);
-        if (wantsSingle) return { data: q.rows[0] || null, status: 201 };
-        return { data: wantsRep ? q.rows : q.rows, status: 201 };
-      }
-
-      if (req.method === 'PATCH') {
-        const body = (await readJsonBody(req)) || {};
-        const jsonCols = new Set(
-          (await db.query(
-            `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 AND data_type IN ('json', 'jsonb')`,
-            [tableName]
-          )).rows.map((r) => r.column_name)
-        );
-        const cols = Object.keys(body).filter((k) => SAFE_IDENT.test(k));
-        if (!cols.length) return { data: [], status: 200 };
-        const params = [];
-        const sets = cols.map((c) => {
-          const v = body[c];
-          params.push(v !== null && (jsonCols.has(c) || (typeof v === 'object' && !Array.isArray(v))) ? JSON.stringify(v) : v);
-          return `${assertIdent(c)} = $${params.length}`;
-        });
-        const where = [];
-        for (const [k, v] of url.searchParams.entries()) {
-          if (['select', 'order', 'limit', 'offset'].includes(k)) continue;
-          if (SAFE_IDENT.test(k)) {
-            const f = parseFilter(k, v, params);
-            if (f) where.push(f);
-          }
-        }
-        const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-        const q = await db.query(`UPDATE public.${assertIdent(tableName)} SET ${sets.join(', ')} ${whereSql} RETURNING *`, params);
-        if (wantsSingle) {
-          if (q.rows.length === 0) return { data: { message: 'No rows updated', code: 'PGRST116' }, status: 406 };
-          return { data: q.rows[0], status: 200 };
-        }
-        return { data: q.rows, status: 200 };
-      }
-
-      if (req.method === 'DELETE') {
-        const params = [];
-        const where = [];
-        for (const [k, v] of url.searchParams.entries()) {
-          if (['select'].includes(k)) continue;
-          if (SAFE_IDENT.test(k)) {
-            const f = parseFilter(k, v, params);
-            if (f) where.push(f);
-          }
-        }
-        const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-        const q = await db.query(`DELETE FROM public.${assertIdent(tableName)} ${whereSql} RETURNING *`, params);
-        return { data: q.rows, status: 200 };
-      }
-
-      return { data: { error: 'Unsupported method' }, status: 405 };
-    });
+      if (req.method === 'POST') return { data: await rest.insert(db, tableName, url.searchParams, body, prefer), total: null, status: 201 };
+      if (req.method === 'PATCH') return { data: await rest.update(db, tableName, url.searchParams, body, prefer), total: null, status: 200 };
+      if (req.method === 'DELETE') return { data: await rest.remove(db, tableName, url.searchParams, prefer), total: null, status: 200 };
+      throw new rest.RestError(405, 'Unsupported method', 'PGRST105');
+    })()));
+    if (out.data === null && req.method !== 'HEAD') { setCors(req, res); res.writeHead(req.method === 'POST' ? 201 : 204); return res.end(); }
 
     const headers = out.total !== null ? { 'Content-Range': `0-${Math.max(0, (out.data?.length || 1) - 1)}/${out.total}` } : {};
     return sendJson(req, res, out.status, out.data, headers);
   } catch (err) {
-    return sendJson(req, res, 400, { message: err?.message || String(err), code: err?.code || '42000', details: err?.detail || null });
+    const status = err?.status || (err?.code === '42501' ? 403 : err?.code === '23505' ? 409 : 400);
+    return sendJson(req, res, status, { message: err?.message || String(err), code: err?.code || '42000', details: err?.detail || null });
   }
 }
 
@@ -897,7 +674,7 @@ async function handleAuth(req, res, url) {
     const password = String(body.password || '');
     const row = await withServiceTx(async () => {
       const cred = (await db.query(`SELECT user_id, email, password_hash FROM auth.local_credentials WHERE lower(email) = $1`, [email])).rows[0];
-      if (!cred || !verifyPassword(password, cred.password_hash)) return null;
+      if (!cred || !(DEMO || verifyPassword(password, cred.password_hash))) return null;
       const prof = (await db.query(`SELECT id, email, name, role, account_status, organisation_id FROM public.profiles WHERE id = $1::uuid`, [cred.user_id])).rows[0];
       return { cred, prof };
     });
@@ -954,58 +731,158 @@ async function handleAuth(req, res, url) {
   return sendJson(req, res, 404, { message: `Unhandled auth route: ${p}` });
 }
 
-// Local Storage handler (/storage/v1/*)
+// Local Storage handler (/storage/v1/*). Speaks the same routes as Supabase Storage:
+//   POST   /object/<bucket>/<path>        upload
+//   GET    /object/<bucket>/<path>        read, signed in
+//   POST   /object/sign/<bucket>/<path>   make a link that works for a while
+//   GET    /object/sign/<bucket>/<path>   open that link (no sign-in needed)
+//   DELETE /object/<bucket>               remove files, paths in the body
+const FILE_MIME_BY_EXT = {
+  '.pdf': 'application/pdf',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.txt': 'text/plain; charset=utf-8',
+  '.md': 'text/plain; charset=utf-8',
+  '.csv': 'text/csv; charset=utf-8',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mp3': 'audio/mpeg',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+};
+
+/** Where an object lives on disk, or null when the path tries to leave its bucket. */
+function storageTarget(bucket, rawPath) {
+  let name;
+  try {
+    name = decodeURIComponent(rawPath);
+  } catch {
+    return null;
+  }
+  const root = path.join(STORAGE_DIR, bucket);
+  const dest = path.resolve(root, name);
+  if (!/^[a-z0-9-]+$/i.test(bucket) || name.includes('\0') || !dest.startsWith(root + path.sep)) return null;
+  return { name: path.relative(root, dest).split(path.sep).join('/'), dest };
+}
+
+/** Browsers send the file wrapped in a form (multipart). Keep the file itself, not the wrapping. */
+function uploadedBytes(req, body) {
+  const boundary = /multipart\/form-data;.*boundary="?([^";]+)"?/i.exec(req.headers['content-type'] || '')?.[1];
+  if (!boundary) return body;
+  const mark = Buffer.from(`--${boundary}`);
+  for (let at = body.indexOf(mark); at !== -1; ) {
+    const next = body.indexOf(Buffer.concat([Buffer.from('\r\n'), mark]), at + mark.length);
+    if (next === -1) break;
+    const headEnd = body.indexOf('\r\n\r\n', at);
+    if (headEnd !== -1 && headEnd < next && /filename\*?=/i.test(body.toString('utf8', at, headEnd))) return body.subarray(headEnd + 4, next);
+    at = next + 2;
+  }
+  return null;
+}
+
+const fileLinkSignature = (bucket, name, exp) => crypto.createHmac('sha256', JWT_SECRET).update(`file-link:${bucket}/${name}:${exp}`).digest('base64url');
+
+function sendStoredFile(req, res, dest, name, url) {
+  const ext = path.extname(name).toLowerCase();
+  const type = FILE_MIME_BY_EXT[ext];
+  const headers = { 'Content-Type': type || 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', 'Content-Length': fs.statSync(dest).size };
+  if (url.searchParams.has('download') || !type) {
+    const as = url.searchParams.get('download') || path.basename(name);
+    headers['Content-Disposition'] = `attachment; filename*=UTF-8''${encodeURIComponent(as)}`;
+  } else {
+    headers['Content-Disposition'] = 'inline';
+  }
+  // An SVG can carry scripts: it may be shown as a picture, never run as a page.
+  if (ext === '.svg') headers['Content-Security-Policy'] = 'sandbox';
+  setCors(req, res);
+  res.writeHead(200, headers);
+  fs.createReadStream(dest).pipe(res);
+}
+
 async function handleStorage(req, res, url) {
+  const notFound = () => sendJson(req, res, 400, { statusCode: '404', error: 'not_found', message: 'Object not found' });
+
+  const signed = url.pathname.match(/^\/storage\/v1\/object\/sign\/([^/]+)\/(.+)$/);
+  if (signed && req.method === 'GET') {
+    const target = storageTarget(signed[1], signed[2]);
+    const [exp, sig = ''] = String(url.searchParams.get('token') || '').split('.');
+    const expected = target ? fileLinkSignature(signed[1], target.name, exp) : '';
+    const valid = target && sig.length === expected.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected)) && Number(exp) > Date.now() / 1000;
+    if (!valid) return sendJson(req, res, 400, { statusCode: '400', error: 'InvalidJWT', message: 'This file link is not valid any more.' });
+    return fs.existsSync(target.dest) ? sendStoredFile(req, res, target.dest, target.name, url) : notFound();
+  }
+
   const ctx = getBearerAuth(req);
   if (!ctx) return sendJson(req, res, 401, { message: 'Unauthorized' });
+  const inMyOrg = (name) => {
+    const first = name.split('/')[0];
+    return first === ctx.org_id || (ctx.org_id === ORG_A && !/^[0-9a-f-]{36}$/i.test(first));
+  };
+  // The files table (and, for joining proofs, the checklist) decides who may open a file, exactly as the storage policies do in production.
+  const canOpen = async (name) => (await withUserTx(ctx, () => db.query('SELECT (EXISTS (SELECT 1 FROM public.files WHERE storage_path = $1) OR public.can_open_joining_proof($1)) AS ok', [name]))).rows[0].ok === true;
+
+  if (signed && req.method === 'POST') {
+    const target = storageTarget(signed[1], signed[2]);
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    if (!target || !inMyOrg(target.name) || !fs.existsSync(target.dest) || !(await canOpen(target.name))) return notFound();
+    let seconds = 3600;
+    try {
+      seconds = Number(JSON.parse(Buffer.concat(chunks).toString('utf8')).expiresIn) || 3600;
+    } catch { /* default */ }
+    const exp = Math.floor(Date.now() / 1000) + Math.min(Math.max(seconds, 1), 7 * 86400);
+    const link = `/object/sign/${signed[1]}/${target.name.split('/').map(encodeURIComponent).join('/')}?token=${exp}.${fileLinkSignature(signed[1], target.name, exp)}`;
+    return sendJson(req, res, 200, { signedURL: link });
+  }
+
+  const bucketOnly = url.pathname.match(/^\/storage\/v1\/object\/([^/]+)\/?$/);
+  if (bucketOnly && req.method === 'DELETE') {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const { prefixes = [] } = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+    const removed = [];
+    for (const raw of prefixes) {
+      const target = storageTarget(bucketOnly[1], encodeURIComponent(String(raw)));
+      if (!target || !inMyOrg(target.name)) continue;
+      const mine = target.name.split('/')[1] === ctx.sub || (await withUserTx(ctx, () =>
+        db.query('SELECT 1 FROM public.files WHERE storage_path = $1 AND (owner_id = auth.uid() OR public.is_admin_or_super()) LIMIT 1', [target.name]))).rows.length > 0;
+      if (!mine || !fs.existsSync(target.dest)) continue;
+      fs.unlinkSync(target.dest);
+      removed.push({ name: target.name, bucket_id: bucketOnly[1] });
+    }
+    return sendJson(req, res, 200, removed);
+  }
+
   const m = url.pathname.match(/^\/storage\/v1\/object\/(?:public\/|authenticated\/)?([^/]+)\/(.+)$/);
   if (!m) return sendJson(req, res, 200, { ok: true });
-  const [, bucket, objectPath] = m;
-  const safePath = path.normalize(objectPath).replace(/^(\.\.(\/|\\|$))+/, '');
-  // Verify tenant prefix for non-default org
-  const firstSeg = safePath.split(/[\\/]/)[0];
-  if (firstSeg !== ctx.org_id && !(ctx.org_id === ORG_A && !/^[0-9a-f-]{36}$/i.test(firstSeg))) {
-    return sendJson(req, res, 403, { error: 'Cross-tenant storage access denied' });
-  }
-  const dest = path.join(STORAGE_DIR, bucket, safePath);
-  const MIME_BY_EXT = {
-    '.pdf': 'application/pdf',
-    '.jpg': 'image/jpeg',
-    '.jpeg': 'image/jpeg',
-    '.png': 'image/png',
-    '.webp': 'image/webp',
-    '.txt': 'text/plain; charset=utf-8',
-  };
-  const ALLOWED_UPLOAD_EXT = new Set(Object.keys(MIME_BY_EXT));
+  const bucket = m[1];
+  const target = storageTarget(bucket, m[2]);
+  if (!target) return sendJson(req, res, 400, { error: 'Invalid file path' });
+  if (!inMyOrg(target.name)) return sendJson(req, res, 403, { error: 'Cross-tenant storage access denied' });
   if (req.method === 'POST' || req.method === 'PUT') {
-    const ext = path.extname(safePath).toLowerCase();
-    if (!ALLOWED_UPLOAD_EXT.has(ext)) {
-      return sendJson(req, res, 415, { error: `Unsupported file extension "${ext}". Allowed: PDF, JPG, JPEG, PNG, WEBP, TXT.` });
+    const ext = path.extname(target.name).toLowerCase();
+    if (!FILE_MIME_BY_EXT[ext]) {
+      return sendJson(req, res, 415, { error: 'Unsupported file type', message: `Files ending in "${ext || 'nothing'}" cannot be added. Use a PDF, picture, Word, Excel, CSV, text, video or audio file.` });
     }
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
     const chunks = [];
     let total = 0;
     for await (const c of req) {
       total += c.length;
-      if (total > 10 * 1024 * 1024) return sendJson(req, res, 413, { error: 'File exceeds 10 MB limit.' });
+      if (total > 10 * 1024 * 1024 + 64 * 1024) return sendJson(req, res, 413, { error: 'File exceeds 10 MB limit.' });
       chunks.push(c);
     }
-    fs.writeFileSync(dest, Buffer.concat(chunks));
-    return sendJson(req, res, 200, { Key: `${bucket}/${safePath}` });
+    const bytes = uploadedBytes(req, Buffer.concat(chunks));
+    if (!bytes?.length) return sendJson(req, res, 400, { error: 'No file', message: 'The upload arrived without a file. Please try again.' });
+    fs.mkdirSync(path.dirname(target.dest), { recursive: true });
+    fs.writeFileSync(target.dest, bytes);
+    return sendJson(req, res, 200, { Key: `${bucket}/${target.name}`, path: target.name });
   }
-  if (req.method === 'GET' && fs.existsSync(dest)) {
-    const ext = path.extname(safePath).toLowerCase();
-    const contentType = MIME_BY_EXT[ext] || 'application/octet-stream';
-    setCors(req, res);
-    res.writeHead(200, {
-      'Content-Type': contentType,
-      'Content-Disposition': MIME_BY_EXT[ext] ? 'inline' : 'attachment',
-      'X-Content-Type-Options': 'nosniff',
-    });
-    fs.createReadStream(dest).pipe(res);
-    return;
-  }
-  return sendJson(req, res, 404, { error: 'Object not found' });
+  if (req.method === 'GET' && fs.existsSync(target.dest) && (await canOpen(target.name))) return sendStoredFile(req, res, target.dest, target.name, url);
+  return notFound();
 }
 
 // ==============================================================================
@@ -1357,19 +1234,20 @@ function echoToolsForRole(role, caps = {}, activeAddons = {}) {
 
 const GROQ_FALLBACK_MODEL = process.env.GROQ_FALLBACK_MODEL || 'openai/gpt-oss-20b';
 
-async function callGroqWithRetry(payload, fallbackModelOverride, onRetryStatus) {
+async function callGroqWithRetry(picked, payload, fallbackModelOverride, onRetryStatus) {
   const fb = fallbackModelOverride || GROQ_FALLBACK_MODEL;
   const models = [payload.model, fb].filter((m, i, a) => m && a.indexOf(m) === i);
   let lastErr = '';
   for (let mi = 0; mi < models.length; mi++) {
     const model = models[mi];
     for (let attempt = 0; attempt < 2; attempt++) {
-      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      const res = await fetch(`${ECHO_ENV.apiUrl}/openai/v1/chat/completions`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${GROQ_API_KEY}`, 'Content-Type': 'application/json' },
+        headers: { Authorization: `Bearer ${picked.key}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...payload, model }),
       });
       if (res.ok) return { json: await res.json(), model };
+      if (res.status === 401) throw await keyRefused(picked, serviceRpc);
       const errText = await res.text();
       lastErr = `${res.status}: ${errText.slice(0, 200)}`;
       if (res.status === 429) {
@@ -1899,7 +1777,15 @@ async function handleEcho(req, res) {
   const authCtx = getBearerAuth(req);
   if (!authCtx) return sendJson(req, res, 401, { error: 'Unauthorized: invalid JWT.' });
   const useMockEcho = ECHO_MODE === 'mock';
-  if (!useMockEcho && !GROQ_API_KEY) return sendJson(req, res, 503, { error: 'GROQ_API_KEY not configured on local server (or set ECHO_MODE=mock for deterministic local testing).' });
+  const body = (await readJsonBody(req)) || {};
+  if (isKeyAction(body.action)) {
+    try {
+      return sendJson(req, res, 200, await handleEchoKey({ userId: authCtx.sub, body, rpc: serviceRpc, env: ECHO_ENV }), { 'Cache-Control': 'no-store' });
+    } catch (err) {
+      if (err instanceof EchoKeyError) return sendJson(req, res, err.status, { code: err.code, error: err.message });
+      throw err;
+    }
+  }
 
   const startedAt = Date.now();
   const ctx = await withUserTx(authCtx, async () => {
@@ -1908,7 +1794,6 @@ async function handleEcho(req, res) {
     const settings = (await db.query(`SELECT * FROM public.echo_org_settings LIMIT 1`)).rows[0] || null;
     const activePrompt = (await db.query(`SELECT version, label, prompt_text FROM public.get_active_echo_prompt()`)).rows[0] || null;
     const prefs = (await db.query(`SELECT response_style, preferred_format, remember_context, notes FROM public.echo_user_preferences WHERE user_id = $1::uuid LIMIT 1`, [authCtx.sub])).rows[0] || null;
-    const quota = (await db.query(`SELECT COALESCE(sum(tokens_used) FILTER (WHERE event_kind = 'chat' AND created_at::date = CURRENT_DATE), 0)::int AS today_tokens, count(*) FILTER (WHERE event_kind = 'chat' AND date_trunc('month', created_at) = date_trunc('month', NOW()))::int AS month_chats FROM public.echo_usage_events`)).rows[0] || { today_tokens: 0, month_chats: 0 };
     const activeAddons = {
       employee_onboarding: Boolean((await db.query(`SELECT public.is_addon_enabled('employee_onboarding') AS ok`)).rows[0]?.ok),
       payroll_expense_intel: Boolean((await db.query(`SELECT public.is_addon_enabled('payroll_expense_intel') AS ok`)).rows[0]?.ok),
@@ -1918,11 +1803,27 @@ async function handleEcho(req, res) {
       atlas_learn: Boolean((await db.query(`SELECT public.is_addon_enabled('atlas_learn') AS ok`)).rows[0]?.ok),
       integration_hub: Boolean((await db.query(`SELECT public.is_addon_enabled('integration_hub') AS ok`)).rows[0]?.ok),
     };
-    return { profile, enabled, settings, activePrompt, prefs, quota, activeAddons };
+    return { profile, enabled, settings, activePrompt, prefs, activeAddons };
   });
 
   if (!ctx.profile || ctx.profile.account_status !== 'active') return sendJson(req, res, 403, { error: 'Account not active.' });
   if (!ctx.enabled) return sendJson(req, res, 403, { error: 'Atlas Echo add-on is not enabled for this organisation. Activate it in /add-ons.' });
+
+  let picked;
+  try {
+    picked = await pickKey({ userId: authCtx.sub, rpc: serviceRpc, env: ECHO_ENV });
+  } catch (err) {
+    if (!(err instanceof EchoKeyError)) throw err;
+    if (err.status === 429) await recordUse(serviceRpc, authCtx.sub, { kind: 'error', errorCode: 'QUOTA_EXCEEDED', error: err.message, ms: Date.now() - startedAt });
+    return sendJson(req, res, err.status, { code: err.code, error: err.message });
+  }
+
+  // No key: say so plainly, and let the chat window explain what to do.
+  if (picked.needsKey) {
+    setCors(req, res);
+    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache' });
+    return res.end('event: needs_key\ndata: {}\n\n');
+  }
 
   const role = String(ctx.profile.role || 'employee');
   const orgSettings = ctx.settings || {};
@@ -1931,16 +1832,6 @@ async function handleEcho(req, res) {
     return sendJson(req, res, 403, { error: `Atlas Echo access is currently disabled for the "${role}" role by your administrator.` });
   }
 
-  const dailyLimit = Number(orgSettings.daily_token_limit || 250000);
-  const monthlyLimit = Number(orgSettings.monthly_request_limit || 5000);
-  if (Number(ctx.quota?.today_tokens || 0) >= dailyLimit || Number(ctx.quota?.month_chats || 0) >= monthlyLimit) {
-    await withUserTx(authCtx, async () => {
-      await db.query(`INSERT INTO public.echo_usage_events (user_id, event_kind, error_code, error_message, latency_ms) VALUES ($1::uuid, 'error', 'QUOTA_EXCEEDED', 'Organisation Echo usage limit reached.', $2)`, [authCtx.sub, Date.now() - startedAt]);
-    }).catch(() => {});
-    return sendJson(req, res, 429, { error: 'Your organisation has reached its Atlas Echo usage limit. Ask an admin to adjust limits in /add-ons.' });
-  }
-
-  const body = (await readJsonBody(req)) || {};
   const messagesInput = Array.isArray(body.messages) ? body.messages.slice(-12) : [];
   const contextRoute = String(body.contextRoute || '/').slice(0, 80);
   const entityContext = typeof body.entityContext === 'string' ? body.entityContext.slice(0, 220) : '';
@@ -1966,9 +1857,9 @@ async function handleEcho(req, res) {
 
   if (useMockEcho) {
     const lastUserMsg = [...messagesInput].reverse().find((m) => m.role !== 'assistant')?.content || '';
-    const mockReply = `### [MOCK AI] Atlas Echo (Deterministic Local Mode)\n\nNo live LLM call was made (zero API quota used).\n\n- **Role:** \`${role}\`\n- **Screen:** \`${contextRoute}\`\n- **Prompt received:** ${String(lastUserMsg).slice(0, 180)}\n\n*Set \`ECHO_MODE=live\` with a valid \`GROQ_API_KEY\` to use live Groq inference.*`;
-    send('status', { phase: 'synthesising', message: '[MOCK] Generating deterministic response…' });
-    send('sources', [{ label: 'Local Deterministic Mock (ECHO_MODE=mock)', tool: 'mock_echo' }]);
+    const mockReply = `### Test mode is on\n\nThis is a fixed test reply. The AI was not asked.\n\n- **Role:** \`${role}\`\n- **Screen:** \`${contextRoute}\`\n- **Prompt received:** ${String(lastUserMsg).slice(0, 180)}\n\n*To get real answers, remove \`ECHO_MODE=mock\` from the server settings.*`;
+    send('status', { phase: 'synthesising', message: 'Writing a test reply…' });
+    send('sources', [{ label: 'Test reply', tool: 'mock_echo' }]);
     for (const chunk of mockReply.match(/\S+\s*/g) || [mockReply]) send('delta', { text: chunk });
     send('done', { tokens: 0, promptTokens: 0, completionTokens: 0, estimatedCostUsd: 0, model: 'mock-deterministic', mock: true });
     return res.end();
@@ -2042,6 +1933,7 @@ async function handleEcho(req, res) {
 
   let promptTokens = 0;
   let completionTokens = 0;
+  let totalTokens = 0;
   let lastModel = primaryModel;
   try {
     const historySlice = pref.remember_context === false ? messagesInput.slice(-1) : messagesInput.slice(-8);
@@ -2051,7 +1943,6 @@ async function handleEcho(req, res) {
     }));
     const convo = [{ role: 'system', content: sys }, ...recentMsgs];
     const fetched = [];
-    let totalTokens = 0;
 
     const emitFinal = async (text, usedModel) => {
       send('status', { phase: 'synthesising', message: 'Putting it all together…' });
@@ -2062,13 +1953,7 @@ async function handleEcho(req, res) {
       }
       const estCost = Number(((promptTokens / 1000) * inRate + (completionTokens / 1000) * outRate).toFixed(6));
       send('done', { tokens: totalTokens, promptTokens, completionTokens, estimatedCostUsd: estCost, model: usedModel || primaryModel });
-      await withUserTx(authCtx, async () => {
-        await db.query(
-          `INSERT INTO public.echo_usage_events (user_id, conversation_id, event_kind, latency_ms, tokens_used, prompt_tokens, completion_tokens, estimated_cost_usd, model_used)
-           VALUES ($1::uuid, $2::uuid, 'chat', $3, $4, $5, $6, $7, $8)`,
-          [authCtx.sub, conversationId, Date.now() - startedAt, totalTokens, promptTokens, completionTokens, estCost, usedModel || primaryModel]
-        );
-      }).catch(() => {});
+      await recordUse(serviceRpc, authCtx.sub, { kind: 'chat', conversationId, ms: Date.now() - startedAt, tokens: totalTokens, promptTokens, completionTokens, cost: estCost, model: usedModel || primaryModel, own: picked.own });
       res.end();
     };
 
@@ -2077,6 +1962,7 @@ async function handleEcho(req, res) {
 
     for (let round = 0; round < 3; round++) {
       const { json, model } = await callGroqWithRetry(
+        picked,
         { model: primaryModel, messages: convo, tools, tool_choice: 'auto', temperature: 0.2, max_tokens: 700 },
         fallbackModel,
         (m) => send('status', { phase: 'thinking', message: m })
@@ -2129,6 +2015,7 @@ async function handleEcho(req, res) {
       max_tokens: 1200,
     };
     const { json: synthJson, model: synthModel } = await callGroqWithRetry(
+      picked,
       synthPayload,
       fallbackModel,
       (m) => send('status', { phase: 'synthesising', message: m })
@@ -2140,12 +2027,7 @@ async function handleEcho(req, res) {
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);
     const errCode = err?.code || 'ECHO_RUNTIME_ERROR';
-    await withUserTx(authCtx, async () => {
-      await db.query(
-        `INSERT INTO public.echo_usage_events (user_id, conversation_id, event_kind, latency_ms, model_used, error_code, error_message) VALUES ($1::uuid, $2::uuid, 'error', $3, $4, $5, $6)`,
-        [authCtx.sub, conversationId, Date.now() - startedAt, lastModel, String(errCode), errMsg.slice(0, 240)]
-      );
-    }).catch(() => {});
+    await recordUse(serviceRpc, authCtx.sub, { kind: 'error', conversationId, ms: Date.now() - startedAt, tokens: totalTokens, promptTokens, completionTokens, model: lastModel, own: picked.own, errorCode: String(errCode), error: errMsg });
     send('error', { message: errMsg });
     res.end();
   }
@@ -2168,6 +2050,32 @@ async function handleAddonApi(req, res, pluginId) {
   return sendJson(req, res, 200, { ok: true, addon: row });
 }
 
+// The link with Hirewise. The same code as the hosted function; Hirewise may run on this computer too.
+const HIREWISE_ENV = { url: process.env.HIREWISE_URL || '', provisionSecret: process.env.HIREWISE_PROVISION_SECRET || '', encryptionKey: process.env.EXTENSIONS_ENCRYPTION_KEY || '', allowLocal: true };
+async function serviceRpc(name, args) {
+  const keys = Object.keys(args);
+  const values = keys.map((k) => (args[k] !== null && typeof args[k] === 'object' ? JSON.stringify(args[k]) : args[k]));
+  const { rows } = await withServiceTx(() => db.query(`SELECT public.${assertIdent(name)}(${keys.map((k, i) => `${assertIdent(k)} => $${i + 1}`).join(', ')}) AS out`, values));
+  return rows[0]?.out ?? null;
+}
+async function handleHirewiseRequest(req, res) {
+  const authCtx = getBearerAuth(req);
+  if (!authCtx) return sendJson(req, res, 401, { code: 'UNAUTHENTICATED', message: 'Sign in again.' });
+  try {
+    return sendJson(req, res, 200, await handleHirewise({ userId: authCtx.sub, body: (await readJsonBody(req)) || {}, rpc: serviceRpc, env: HIREWISE_ENV }), { 'Cache-Control': 'no-store' });
+  } catch (err) {
+    if (err instanceof HirewiseError) return sendJson(req, res, err.status, { code: err.code, message: err.message });
+    throw err;
+  }
+}
+// Hosted, a schedule does this. It keeps referrers up to date while nobody has the page open.
+let hirewiseBusy = false;
+function keepHirewiseInStep() {
+  if (hirewiseBusy) return;
+  hirewiseBusy = true;
+  syncEveryCompany({ rpc: serviceRpc, env: HIREWISE_ENV }).catch((err) => console.error('[Atlas Local] Hirewise:', err?.message || err)).finally(() => { hirewiseBusy = false; });
+}
+
 // HTTP Server
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
@@ -2183,6 +2091,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/storage/v1/')) return await handleStorage(req, res, url);
     if (url.pathname === '/functions/v1/atlas-echo') return await handleEcho(req, res);
     if (url.pathname.startsWith('/functions/v1/onboarding-invite')) return await handleCandidateInvite(req, res, url);
+    if (url.pathname === '/functions/v1/hirewise') return await handleHirewiseRequest(req, res);
     if (url.pathname.startsWith('/functions/v1/addons/')) {
       const pluginId = url.pathname.replace('/functions/v1/addons/', '').split('/')[0];
       return await handleAddonApi(req, res, pluginId);
@@ -2211,6 +2120,13 @@ const server = http.createServer(async (req, res) => {
       if (r && r.ok) return sendJson(req, res, 200, { ok: true, mock: true, provider: 'mailpit_mock', to, subject });
       return sendJson(req, res, 503, { ok: false, mock: true, provider: 'mailpit_mock', error: 'Mailpit unreachable.' });
     }
+    // Outside connections need the hosted functions. Say "not connected" here instead of failing, so the pages show their normal state.
+    if (url.pathname === '/functions/v1/extensions' || url.pathname === '/functions/v1/google-integration') {
+      const { action } = (await readJsonBody(req)) || {};
+      if (url.pathname.endsWith('/extensions') && action === 'status') return sendJson(req, res, 200, { extensions: [] });
+      if (url.pathname.endsWith('/google-integration') && /status/.test(String(action))) return sendJson(req, res, 200, { connected: false, state: 'not_connected' });
+      return sendJson(req, res, 400, { code: 'NOT_CONFIGURED', message: 'This connection needs the live version of Atlas. It is not available in the local demo.' });
+    }
     if (url.pathname.startsWith('/functions/v1/')) return sendJson(req, res, 503, { error: `Local stub: ${url.pathname} requires hosted Supabase Edge Function deployment.` });
     return sendJson(req, res, 404, { error: 'Not found' });
   } catch (err) {
@@ -2221,6 +2137,7 @@ const server = http.createServer(async (req, res) => {
 
 initDb()
   .then(() => {
+    setInterval(keepHirewiseInStep, 30_000).unref();
     server.listen(PORT, '127.0.0.1', () => {
       console.log(`[Atlas Local API] Listening on http://127.0.0.1:${PORT} (Groq key loaded: ${Boolean(GROQ_API_KEY)}, model: ${GROQ_MODEL})`);
     });

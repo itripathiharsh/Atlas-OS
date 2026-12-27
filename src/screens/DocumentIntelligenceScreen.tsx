@@ -80,7 +80,7 @@ export const DocumentIntelligenceScreen: React.FC<DocumentIntelligenceScreenProp
 
   useEffect(() => {
     if (isHR) {
-      usersService.getPeopleDirectory().then((p) => {
+      usersService.getStaffDirectory().then((p) => {
         setPeople(p.map((x) => ({ id: x.id, name: x.name })));
       }).catch(() => {});
     }
@@ -152,12 +152,12 @@ export const DocumentIntelligenceScreen: React.FC<DocumentIntelligenceScreenProp
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
           <div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
-              <span className="badge badge-yellow"><ScanSearch size={11} /> Shared Document Intelligence</span>
-              <span className="badge badge-outline">Pattern OCR · Not govt-verified</span>
+              <span className="badge badge-yellow"><ScanSearch size={11} /> Document checks</span>
+              <span className="badge badge-outline">Not a government check</span>
             </div>
-            <h1 className="hero-title">Extract &amp; <em>verify</em></h1>
+            <h1 className="hero-title">{isHR ? <>Check and <em>verify</em></> : <>Your ID and <em>certificates</em></>}</h1>
             <p className="hero-subtitle">
-              Reusable classification, masked field extraction, validation, human review queue, and expiry tracking shared across Core Documents and Employee Onboarding.
+              {isHR ? 'PAN, Aadhaar, passports and certificates people sent in: Atlas reads the details, you confirm them, and it reminds you before they expire.' : 'Send HR your PAN, Aadhaar, passport or certificates here, and see which are checked or about to expire.'}
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -165,15 +165,15 @@ export const DocumentIntelligenceScreen: React.FC<DocumentIntelligenceScreenProp
               <button type="button" className="btn btn-outline btn-sm" onClick={async () => {
                 try {
                   const r = await docIntelService.scanExpiries();
-                  setNotice(`Expiry scan done: ${r.reminders_sent} reminder(s), ${r.integration_events} Integration Hub event(s), ${r.workflows_started} Core workflow(s).`);
+                  setNotice(`Done. ${r.reminders_sent} reminder${r.reminders_sent === 1 ? '' : 's'} sent.`);
                   await load();
                 } catch (e2: any) { setErr(e2?.message || 'Expiry scan failed.'); }
               }}>
-                <Clock size={14} /> Run Expiry Scan
+                <Clock size={14} /> Check expiry dates
               </button>
             )}
             <button type="button" className="btn btn-primary" onClick={() => { setFormUserId(user?.id || ''); setSubmitOpen(true); }}>
-              <Upload size={15} /> Submit Document
+              <Upload size={15} /> {isHR ? 'Add a document' : 'Send a document'}
             </button>
           </div>
         </div>
@@ -197,19 +197,19 @@ export const DocumentIntelligenceScreen: React.FC<DocumentIntelligenceScreenProp
         <div className="list-row" style={{ borderLeft: '3px solid var(--kesar-500)' }}>
           <span className="tone-icon"><ShieldAlert size={15} /></span>
           <span className="list-row-main" style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-            Sensitive identity numbers are masked in dashboards and never written to audit logs. Automated pattern matching assists HR review — it does not prove government authenticity.
+            ID numbers are shown with most digits hidden. Atlas only reads the text; HR still has to check that a document is real.
           </span>
         </div>
 
         {/* KPIs */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
           {[
-            ['Total Processed', k?.total ?? 0],
-            ['Needs Review', k?.requires_review ?? 0],
-            ['Extracted', k?.extracted ?? 0],
+            ['All documents', k?.total ?? 0],
+            ['To check', k?.requires_review ?? 0],
+            ['Read by Atlas', k?.extracted ?? 0],
             ['Verified', k?.verified ?? 0],
             ['Rejected', k?.rejected ?? 0],
-            ['Expiring (30d)', k?.expiring_soon ?? 0],
+            ['Expiring in 30 days', k?.expiring_soon ?? 0],
             ['Expired', k?.expired ?? 0],
           ].map(([label, val]) => (
             <div key={String(label)} className="atlas-card card-body">
@@ -252,7 +252,7 @@ export const DocumentIntelligenceScreen: React.FC<DocumentIntelligenceScreenProp
         ) : tab === 'queue' ? (
           <div className="atlas-card card-body stack">
             {(dash?.jobs || []).length === 0 ? (
-              <div className="empty-state">No processed documents yet. Submit a document to run classification, masked field extraction, and validation.</div>
+              <div className="empty-state">No documents yet.</div>
             ) : (
               dash!.jobs.map((job) => (
                 <div key={job.id} className="list-row" style={{ alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>

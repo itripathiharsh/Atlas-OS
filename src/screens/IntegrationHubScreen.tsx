@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { canOpenPage } from '../lib/pageAccess';
 import {
   AlertCircle,
   CheckCircle2,
@@ -75,7 +76,7 @@ export const IntegrationHubScreen: React.FC<IntegrationHubScreenProps> = ({ navi
       });
       setNotice(
         res.status === 'pending_credentials'
-          ? `${editing.display_name} saved — status is "pending credentials" until live provider secrets are configured server-side.`
+          ? `${editing.display_name} saved. It starts working once its real keys are added on the server.`
           : `${editing.display_name} is now connected.`
       );
       setEditing(null);
@@ -103,11 +104,11 @@ export const IntegrationHubScreen: React.FC<IntegrationHubScreenProps> = ({ navi
             </div>
             <h1 className="hero-title">Connect <em>everything</em></h1>
             <p className="hero-subtitle">
-              Built on Atlas Core API v1, HMAC webhooks, and server-side encrypted vaults. External providers requiring live tokens truthfully report pending credentials rather than fake connections.
+              Connect Atlas to the other tools your company uses. A connection shows as waiting until its real keys are added.
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-outline btn-sm" onClick={() => navigate('/admin')}>Manage API Keys &amp; Webhooks</button>
+            {canOpenPage(user, '/admin') && <button type="button" className="btn btn-outline btn-sm" onClick={() => navigate('/admin')}>API keys and webhooks</button>}
             <button type="button" className="btn btn-outline btn-sm" onClick={async () => {
               setErr(null);
               try {
@@ -143,7 +144,7 @@ export const IntegrationHubScreen: React.FC<IntegrationHubScreenProps> = ({ navi
         <div className="list-row" style={{ borderLeft: '3px solid var(--kesar-500)' }}>
           <span className="tone-icon"><ShieldCheck size={15} /></span>
           <span className="list-row-main" style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-            Secrets never reach the browser (`integration_secrets` has zero client RLS access). Execution logs record redacted event metadata only.
+            Keys are encrypted and never sent back to the browser. The activity log never shows them.
           </span>
         </div>
 

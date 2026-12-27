@@ -1,9 +1,10 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { NO_SERIES, type WorkSeries } from '../lib/workInsights';
 import { Task, TaskSubtask, TaskDependency } from '../data/atlasData';
 import { auditService } from './auditService';
 import { notificationsService } from './notificationsService';
 import { createChannelName, safeUnsubscribe, RealtimeEventType } from '../lib/realtime';
-import { getLocalDateString } from '../lib/dateUtils';
+import { formatDay, getLocalDateString } from '../lib/dateUtils';
 
 export interface TaskCommentItem {
   id: string;
@@ -23,6 +24,18 @@ export interface TaskActivityItem {
   action: string;
   details?: any;
   createdAt: string;
+}
+
+/** Someone a task can be given to. `onProject` is false for people who were only in the meeting it came from. */
+export interface TaskPerson {
+  id: string;
+  name: string;
+  email: string;
+  avatar?: string;
+  isGuest: boolean;
+  onProject: boolean;
+  /** Not on the project yet. Giving them a task adds them to it (082). */
+  canAdd: boolean;
 }
 
 export interface TaskRealtimeEvent {
@@ -56,6 +69,10 @@ function mapChecklistRow(c: any, todayStr: string): TaskSubtask {
     isOverdue
   };
 }
+
+/** The database hides tasks from projects you are not on, so only this much can be said about them. */
+export const CANNOT_CHANGE_TASK = 'Not saved. Only people on this project, the task owner and admins can change this task.';
+export const TASK_ELSEWHERE = 'A task in another project';
 
 export const tasksService = {
   async getTasks(userId?: string, projectId?: string): Promise<Task[]> {
@@ -152,7 +169,7 @@ export const tasksService = {
       assigneeAvatar: data.assignee?.avatar_url || '',
       priority: data.priority,
       status: data.status,
-      dueDate: data.due_date ? new Date(data.due_date).toISOString().split('T')[0] : 'No deadline',
+      dueDate: data.due_date ? getLocalDateString(new Date(data.due_date)) : 'No deadline',
       tags: data.tags || [],
       description: data.description || '',
       checklist: (data.task_checklists || []).map((c: any) => mapChecklistRow(c, todayStr)),
@@ -165,10 +182,12 @@ export const tasksService = {
     ensureSupabase();
     let effectiveProjectId = task.projectId;
     if (!effectiveProjectId) {
-      const { data: proj } = await supabase.from('projects').select('id').limit(1).single();
-      if (proj) effectiveProjectId = proj.id;
+      // A task belongs to a project. Use the only one this person is on, never a random one.
+      const { data: { user } } = await supabase.auth.getUser();
+      const { data: mine } = await supabase.from('project_members').select('project_id').eq('user_id', user?.id || '');
+      if (mine?.length === 1) effectiveProjectId = mine[0].project_id;
     }
-    if (!effectiveProjectId) throw new Error('Cannot create task: no project exists');
+    if (!effectiveProjectId) throw new Error('Choose the project this task belongs to.');
 
     let effectiveAssigneeId = task.assigneeId || null;
     if (effectiveAssigneeId) {
@@ -187,7 +206,8 @@ export const tasksService = {
         description: task.description || '',
         priority: task.priority || 'medium',
         status: task.status || 'todo',
-        due_date: task.dueDate && task.dueDate !== 'No deadline' ? new Date(task.dueDate).toISOString() : new Date().toISOString(),
+        due_date: task.dueDate && task.dueDate !== 'No deadline' ? new Date(task.dueDate).toISOString() : null,
+        meeting_id: task.meetingId || null,
         tags: task.tags || []
       })
       .select('*, project:projects(name), assignee:profiles!assignee_id(name, avatar_url)')
@@ -233,7 +253,7 @@ export const tasksService = {
       assigneeAvatar: data.assignee?.avatar_url || '',
       priority: data.priority,
       status: data.status,
-      dueDate: data.due_date,
+      dueDate: data.due_date ? getLocalDateString(new Date(data.due_date)) : 'No deadline',
       tags: data.tags || [],
       description: data.description || '',
       checklist: [],
@@ -248,14 +268,14 @@ export const tasksService = {
     if (updates.title !== undefined) payload.title = updates.title;
     if (updates.description !== undefined) payload.description = updates.description;
     if (updates.priority !== undefined) payload.priority = updates.priority;
-    if (updates.dueDate !== undefined) payload.due_date = updates.dueDate.includes('T') ? updates.dueDate : new Date(updates.dueDate).toISOString();
+    if (updates.dueDate !== undefined) payload.due_date = !updates.dueDate ? null : updates.dueDate.includes('T') ? updates.dueDate : new Date(updates.dueDate).toISOString();
     if (updates.status !== undefined) payload.status = updates.status;
     if (updates.tags !== undefined) payload.tags = updates.tags;
     payload.updated_at = new Date().toISOString();
 
-    const { data, error } = await supabase.from('tasks').update(payload).eq('id', id).select('*, project:projects(name), assignee:profiles!assignee_id(name, avatar_url), task_checklists(*, assignee:profiles!assignee_id(name, avatar_url))').single();
+    const { data, error } = await supabase.from('tasks').update(payload).eq('id', id).select('*, project:projects(name), assignee:profiles!assignee_id(name, avatar_url), task_checklists(*, assignee:profiles!assignee_id(name, avatar_url))').maybeSingle();
     if (error) throw error;
-    if (!data) throw new Error('Task update failed');
+    if (!data) throw new Error(CANNOT_CHANGE_TASK);
 
     await auditService.logAuditEvent({
       action: 'TASK_UPDATED',
@@ -275,7 +295,7 @@ export const tasksService = {
       assigneeAvatar: data.assignee?.avatar_url || '',
       priority: data.priority,
       status: data.status,
-      dueDate: data.due_date ? new Date(data.due_date).toISOString().split('T')[0] : 'No deadline',
+      dueDate: data.due_date ? getLocalDateString(new Date(data.due_date)) : 'No deadline',
       tags: data.tags || [],
       description: data.description || '',
       checklist: (data.task_checklists || []).map((c: any) => mapChecklistRow(c, todayStr)),
@@ -292,8 +312,9 @@ export const tasksService = {
       if (!prof) throw new Error('Assignee not found');
       if (prof.account_status !== 'active') throw new Error('Assignee not active');
     }
-    const { error } = await supabase.from('tasks').update({ assignee_id: assigneeId, updated_at: new Date().toISOString() }).eq('id', taskId);
+    const { data: saved, error } = await supabase.from('tasks').update({ assignee_id: assigneeId, updated_at: new Date().toISOString() }).eq('id', taskId).select('id');
     if (error) throw error;
+    if (!saved?.length) throw new Error(CANNOT_CHANGE_TASK);
 
     await auditService.logAuditEvent({
       action: 'TASK_ASSIGNEE_CHANGED',
@@ -332,8 +353,9 @@ export const tasksService = {
       }
     }
 
-    const { error } = await supabase.from('tasks').update({ status, updated_at: new Date().toISOString() }).eq('id', id);
+    const { data: saved, error } = await supabase.from('tasks').update({ status, updated_at: new Date().toISOString() }).eq('id', id).select('id');
     if (error) throw error;
+    if (!saved?.length) throw new Error(CANNOT_CHANGE_TASK);
 
     await auditService.logAuditEvent({
       action: 'TASK_STATUS_CHANGED',
@@ -445,6 +467,22 @@ export const tasksService = {
   // ---------------------------------------------------------------------------
   // Task Dependencies (§Feature 3)
   // ---------------------------------------------------------------------------
+  /** Tasks and attendance added up week by week, for the rows this person may read (083). */
+  async getWorkInsights(weeks: number): Promise<WorkSeries> {
+    ensureSupabase();
+    const { data, error } = await supabase.rpc('get_work_insights', { p_weeks: weeks });
+    if (error) throw error;
+    return data ? { ...NO_SERIES, ...(data as WorkSeries) } : NO_SERIES;
+  },
+
+  /** Tasks that wait for another task which is not finished yet. */
+  async getWaitingTaskIds(): Promise<Set<string>> {
+    ensureSupabase();
+    const { data, error } = await supabase.from('task_dependencies').select('task_id, prerequisite:tasks!depends_on_task_id(status)');
+    if (error) throw error;
+    return new Set((data || []).filter((d: any) => d.prerequisite && d.prerequisite.status !== 'completed').map((d: any) => d.task_id));
+  },
+
   async getTaskDependencies(taskId: string): Promise<{ blockers: TaskDependency[]; blockedTasks: TaskDependency[] }> {
     ensureSupabase();
     const [blockersRes, blockedRes] = await Promise.all([
@@ -465,7 +503,7 @@ export const tasksService = {
       id: d.id,
       taskId: d.task_id,
       dependsOnTaskId: d.depends_on_task_id,
-      dependsOnTaskTitle: d.prerequisite?.title || 'Prerequisite Task',
+      dependsOnTaskTitle: d.prerequisite?.title || TASK_ELSEWHERE,
       dependsOnTaskStatus: d.prerequisite?.status || 'todo',
       dependsOnTaskAssigneeName: d.prerequisite?.assignee?.name || undefined,
       isResolved: d.prerequisite?.status === 'completed' || d.prerequisite?.status === 'done'
@@ -475,7 +513,7 @@ export const tasksService = {
       id: d.id,
       taskId: d.task_id,
       dependsOnTaskId: d.depends_on_task_id,
-      dependsOnTaskTitle: d.dependent?.title || 'Dependent Task',
+      dependsOnTaskTitle: d.dependent?.title || TASK_ELSEWHERE,
       dependsOnTaskStatus: d.dependent?.status || 'todo',
       dependsOnTaskAssigneeName: d.dependent?.assignee?.name || undefined,
       isResolved: false
@@ -530,7 +568,7 @@ export const tasksService = {
     // If dependsOnTaskId already depends on taskId, adding taskId -> dependsOnTaskId would create a loop
     const wouldLoop = await isReachable(dependsOnTaskId, taskId);
     if (wouldLoop) {
-      throw new Error('Circular dependency detected: adding this blocker would create an infinite dependency loop.');
+      throw new Error('That task is already waiting for this one, so both would wait for ever.');
     }
 
     const { data: { user } } = await supabase.auth.getUser();
@@ -546,7 +584,7 @@ export const tasksService = {
       .single();
 
     if (error) {
-      if (error.code === '23505') throw new Error('This dependency relationship already exists.');
+      if (error.code === '23505') throw new Error('This task is already waiting for that one.');
       throw error;
     }
 
@@ -587,13 +625,32 @@ export const tasksService = {
   // ---------------------------------------------------------------------------
   // Activity History (§Feature 4)
   // ---------------------------------------------------------------------------
+  /** The people a task can be given to: the project's team, not the whole company. The database checks the same list (078). */
+  async getPeopleForTask(projectId: string | undefined, taskId?: string): Promise<TaskPerson[]> {
+    ensureSupabase();
+    const { data, error } = await supabase.rpc('people_for_task', { p_project: projectId || null, p_task: taskId || null });
+    if (error) throw error;
+    return (data || []).map((p: any) => ({ id: p.id, name: p.name, email: p.email || '', avatar: p.avatar_url || undefined, isGuest: !!p.is_guest, onProject: p.on_project !== false, canAdd: !!p.can_add }));
+  },
+
+  /** What this person may do with a task. The database decides; this only keeps dead buttons off the page. */
+  async getTaskRights(task: Pick<Task, 'assigneeId' | 'projectId'>, user: { id: string; role: string }): Promise<{ edit: boolean; comment: boolean }> {
+    if (['super_admin', 'admin', 'ceo'].includes(user.role) || task.assigneeId === user.id) return { edit: true, comment: true };
+    if (!task.projectId) { const lead = ['hr', 'manager'].includes(user.role); return { edit: lead, comment: false }; }
+    const [member, owner] = await Promise.all([
+      supabase.from('project_members').select('user_id').eq('project_id', task.projectId).eq('user_id', user.id),
+      supabase.from('projects').select('id').eq('id', task.projectId).eq('owner_id', user.id),
+    ]);
+    const onProject = Boolean(member.data?.length || owner.data?.length);
+    return { edit: onProject && user.role !== 'guest', comment: onProject };
+  },
+
   async getTaskActivity(taskId: string): Promise<TaskActivityItem[]> {
     ensureSupabase();
     const { data, error } = await supabase
       .from('audit_logs')
       .select('id, action, details, created_at, actor:profiles!actor_id(name, avatar_url)')
-      .eq('entity_type', 'task')
-      .eq('entity_id', taskId)
+      .eq('details->>task_id', taskId)
       .order('created_at', { ascending: false })
       .limit(30);
 
@@ -731,7 +788,7 @@ export const tasksService = {
                 assigneeAvatar: '',
                 priority: payload.new.priority,
                 status: payload.new.status,
-                dueDate: payload.new.due_date ? new Date(payload.new.due_date).toISOString().split('T')[0] : 'No deadline',
+                dueDate: payload.new.due_date ? getLocalDateString(new Date(payload.new.due_date)) : 'No deadline',
                 tags: payload.new.tags || [],
                 description: payload.new.description || '',
                 checklist: [],
@@ -812,7 +869,7 @@ export const tasksService = {
   async checkAndNotifyOverdueTasks(userId?: string): Promise<number> {
     if (!isSupabaseConfigured) return 0;
     try {
-      const today = new Date().toISOString().split('T')[0];
+      const today = getLocalDateString();
       let query = supabase
         .from('tasks')
         .select('id, title, due_date, assignee_id, status')
@@ -835,7 +892,7 @@ export const tasksService = {
       let notifiedCount = 0;
       for (const task of overdueTasks) {
         if (!task.assignee_id) continue;
-        const dueFormatted = task.due_date ? task.due_date.split('T')[0] : 'recently';
+        const dueFormatted = formatDay(task.due_date);
         try {
           await notificationsService.createNotification({
             userId: task.assignee_id,

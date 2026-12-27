@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { activityText } from '../lib/activityText';
 import {
   Users,
   ShieldCheck,
@@ -26,6 +27,7 @@ import { NotificationOpsTab } from '../components/admin/NotificationOpsTab';
 import { IntegrationsTab } from '../components/admin/IntegrationsTab';
 import { useAuth } from '../context/AuthContext';
 import { accessControlService } from '../services/accessControlService';
+import { canOpenPage } from '../lib/pageAccess';
 import { CountUp } from '../components/motion';
 import { usersService, UserManagementItem } from '../services/usersService';
 import { auditService } from '../services/auditService';
@@ -228,6 +230,9 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ navigate }) => {
     { group: 'Screens', label: 'Organisation Insights', check: (r) => accessControlService.canAccessRoute({ role: r }, 'insights') },
     { group: 'Screens', label: 'Partnerships', check: (r) => accessControlService.canAccessRoute({ role: r }, 'partnerships') },
     { group: 'Screens', label: 'Admin & access', check: (r) => accessControlService.canAccessRoute({ role: r }, 'admin') },
+    ...([['Payroll', '/payroll'], ['My Team', '/my-team'], ['Reports', '/reports'], ['Import / Export', '/import-export'], ['Add-ons', '/add-ons'],
+      ['Hirewise', '/add-ons/hirewise'], ['Payroll Intelligence', '/payroll-intel'], ['People Intelligence', '/people-intel'], ['Integration Hub', '/integrations']] as const)
+      .map(([label, path]) => ({ group: 'Screens', label, check: (r: UserRole) => canOpenPage({ role: r }, path) })),
     { group: 'Actions', label: 'Create projects', check: (r) => accessControlService.canCreateProject(asProfile(r)) },
     { group: 'Actions', label: 'Post announcements', check: (r) => accessControlService.canCreateAnnouncement(asProfile(r)) },
     { group: 'Actions', label: 'Manage decisions', check: (r) => accessControlService.canManageDecisions(asProfile(r)) },
@@ -243,11 +248,10 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ navigate }) => {
     deactivated: { cls: 'badge-danger', label: 'Deactivated' },
     rejected: { cls: 'badge-indigo', label: 'Rejected' },
   };
-  const humanAction = (a: string) => String(a || '').replace(/_/g, ' ').toLowerCase();
   const summariseDetails = (d?: Record<string, any> | null) =>
     d
       ? Object.entries(d)
-          .filter(([, v]) => v !== null && v !== undefined && typeof v !== 'object')
+          .filter(([, v]) => v !== null && v !== undefined && typeof v !== 'object' && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(v)))
           .slice(0, 3)
           .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`)
           .join(' · ')
@@ -579,8 +583,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ navigate }) => {
                       <div key={log.id} className="timeline-item">
                         <span className="timeline-dot"><ShieldCheck size={13} /></span>
                         <div className="timeline-body">
-                          <strong>{actor?.name || 'System'}</strong> {humanAction(log.action)}{' '}
-                          <span style={{ color: 'var(--text-muted)' }}>on {log.entity_type.replace(/_/g, ' ')}</span>
+                          <strong>{actor?.name || 'System'}</strong> {activityText(log.action, log.entity_type)}
                           {detail && <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: 3 }}>{detail}</div>}
                           <div className="timeline-time">
                             {new Date(log.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}
@@ -622,7 +625,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ navigate }) => {
                 onChange={(e: any) => setAssignRole(e.target.value)}
               >
                 <option value="employee">Employee (Standard Workspace Access)</option>
-                <option value="intern">Intern (Scoped Intern Workspace)</option>
+                <option value="intern">Intern (Own tasks and projects)</option>
                 <option value="team_lead">Team Lead (Team tasks &amp; DEC decisions)</option>
                 <option value="manager">Manager (Department insights &amp; CRM)</option>
                 <option value="hr">HR Operations (People Ops &amp; Payroll)</option>

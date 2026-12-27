@@ -27,6 +27,7 @@ import { useAuth } from '../context/AuthContext';
 import { SecurityMfaCard } from '../components/settings/SecurityMfaCard';
 import { UserAvatar } from '../components/UserAvatar';
 import { NotificationPreferences, ProfileRow } from '../types/database';
+import { roleName } from '../lib/pageAccess';
 
 interface SystemScreensProps {
   type: 'settings' | '404' | 'denied' | 'error' | 'pending';
@@ -132,7 +133,7 @@ export const SystemScreens: React.FC<SystemScreensProps> = ({ type, navigate }) 
     const completeness = Math.round((completenessFields.filter(Boolean).length / completenessFields.length) * 100);
     const TIMEZONES = ['Asia/Kolkata', 'Asia/Dubai', 'Asia/Singapore', 'Europe/London', 'America/New_York', 'America/Los_Angeles', 'UTC'];
     const tzOptions = TIMEZONES.includes(timezone) ? TIMEZONES : [timezone, ...TIMEZONES];
-    const roleLabel = (user?.role || 'employee').replace(/_/g, ' ');
+    const roleLabel = roleName(user?.role);
     const THEMES: { key: Theme; label: string; icon: React.ReactNode }[] = [
       { key: 'light', label: 'Light', icon: <Sun size={16} /> },
       { key: 'dark', label: 'Dark', icon: <Moon size={16} /> },

@@ -70,6 +70,8 @@ pnpm-debug.log*
 lerna-debug.log*
 .local-pgdata/
 .local-storage/
+.local-demo/
+.local-demo-old/
 
 # ─── Editor directories and files ────────────────────────────
 .vscode/*
@@ -89,3 +91,5 @@ $RECYCLE.BIN/
 
 # ─── TypeScript cache ────────────────────────────────────────
 *.tsbuildinfo
+
+.wrangler/

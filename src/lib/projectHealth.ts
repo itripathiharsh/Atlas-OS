@@ -1,5 +1,6 @@
 import { Task } from '../data/atlasData';
-import { getLocalDateString, isTaskOverdue, isTaskDueToday } from './dateUtils';
+import { formatShortDate, getLocalDateString, isTaskOverdue } from './dateUtils';
+import { isTaskBlocked } from './taskLabels';
 
 /**
  * Project progress = share of the project's tasks that are completed. Falls back to the stored
@@ -11,6 +12,8 @@ export function taskBasedProgress(tasks: { status: string }[], storedProgress?: 
   const done = tasks.filter((t) => t.status === 'completed').length;
   return Math.round((done / tasks.length) * 100);
 }
+
+const dueIn = (days: number) => (days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : `Due in ${days} days`);
 
 export type ProjectHealthStatus = 'healthy' | 'needs_attention' | 'at_risk';
 
@@ -86,19 +89,19 @@ export function calculateProjectHealth(params: {
   let isAtRisk = false;
   if (overdueCount >= 3) {
     isAtRisk = true;
-    reasons.push(`${overdueCount} overdue tasks require immediate remediation.`);
+    reasons.push(`${overdueCount} tasks are past their due date.`);
   }
   if (blockers >= 2) {
     isAtRisk = true;
-    reasons.push(`${blockers} active task dependency blockers halting workflow.`);
+    reasons.push(`${blockers} tasks are blocked.`);
   }
   if (isDeadlinePassed && incompleteTasks > 0) {
     isAtRisk = true;
-    reasons.push(`Target deadline (${params.deadline}) has passed with ${incompleteTasks} open tasks remaining.`);
+    reasons.push(`The deadline (${formatShortDate(params.deadline)}) has passed with ${incompleteTasks} open ${incompleteTasks === 1 ? 'task' : 'tasks'}.`);
   }
   if (daysRemaining !== null && daysRemaining >= 0 && daysRemaining <= 3 && progress < 50 && params.totalTasks > 0) {
     isAtRisk = true;
-    reasons.push(`Deadline is in ${daysRemaining} days but progress is only ${progress}%.`);
+    reasons.push(`${dueIn(daysRemaining)} and only ${progress}% done.`);
   }
 
   if (isAtRisk) {
@@ -126,23 +129,23 @@ export function calculateProjectHealth(params: {
   let isNeedsAttention = false;
   if (overdueCount > 0) {
     isNeedsAttention = true;
-    reasons.push(`${overdueCount} task(s) are past their due date.`);
+    reasons.push(`${overdueCount} task${overdueCount === 1 ? ' is' : 's are'} past the due date.`);
   }
   if (blockers > 0) {
     isNeedsAttention = true;
-    reasons.push(`${blockers} task dependency blocker pending resolution.`);
+    reasons.push(`${blockers} task is blocked.`);
   }
   if (openDoubts > 2) {
     isNeedsAttention = true;
-    reasons.push(`${openDoubts} unresolved team questions/doubts.`);
+    reasons.push(`${openDoubts} questions are waiting for an answer.`);
   }
   if (daysRemaining !== null && daysRemaining >= 0 && daysRemaining <= 7 && progress < 70 && params.totalTasks > 0) {
     isNeedsAttention = true;
-    reasons.push(`Deadline approaches in ${daysRemaining} days with ${progress}% completion.`);
+    reasons.push(`${dueIn(daysRemaining)} and ${progress}% done.`);
   }
   if (progress < 25 && params.totalTasks >= 4) {
     isNeedsAttention = true;
-    reasons.push(`Project velocity is low (${progress}% progress across ${params.totalTasks} tasks).`);
+    reasons.push(`Only ${progress}% of ${params.totalTasks} tasks are done.`);
   }
 
   if (isNeedsAttention) {
@@ -253,9 +256,9 @@ export function calculateTeamWorkload(
  * Pass openDoubtsCount when the project's doubts are loaded (the project page does).
  */
 export function healthForProjectTasks(
-  project: { id: string; progress?: number | null; blockersCount?: number | null; deadline?: string | null },
+  project: { id: string; progress?: number | null; deadline?: string | null },
   allTasks: Task[],
-  opts: { todayStr?: string; openDoubtsCount?: number } = {}
+  opts: { todayStr?: string; openDoubtsCount?: number; waiting?: ReadonlySet<string> } = {}
 ): ProjectHealthResult {
   const todayStr = opts.todayStr || getLocalDateString();
   const projTasks = allTasks.filter((t) => t.projectId === project.id);
@@ -264,7 +267,7 @@ export function healthForProjectTasks(
     totalTasks: projTasks.length,
     completedTasks: projTasks.filter((t) => t.status === 'completed').length,
     overdueTasksCount: projTasks.filter((t) => isTaskOverdue(t.dueDate, t.status, todayStr)).length,
-    blockersCount: project.blockersCount || 0,
+    blockersCount: projTasks.filter((t) => isTaskBlocked(t, opts.waiting)).length,
     deadline: project.deadline,
     openDoubtsCount: opts.openDoubtsCount,
     todayStr,

@@ -33,14 +33,11 @@ export type DecisionStatus = 'proposed' | 'review' | 'formalized';
 export type DocStatus = 'draft' | 'review' | 'approved';
 export type PartnerStage =
   | 'Prospect'
-  | 'Contacted'
-  | 'Conversation'
-  | 'Meeting'
+  | 'Talking'
   | 'Proposal'
   | 'Negotiation'
   | 'Active'
-  | 'Closed'
-  | 'Declined';
+  | 'Ended';
 
 export type AccountStatus = 'pending' | 'active' | 'rejected' | 'deactivated';
 
@@ -74,6 +71,8 @@ export interface ProfileRow {
   bio?: string | null;
   skills: string[];
   manager_id?: string | null;
+  /** Runs payroll and pays people. Comes from the finance role, not from the profile. */
+  is_finance?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -104,7 +103,7 @@ export interface ProjectRow {
   status: ProjectStatus;
   progress: number;
   owner_id: string;
-  deadline: string;
+  deadline: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -126,7 +125,7 @@ export interface TaskRow {
   description?: string | null;
   priority: TaskPriority;
   status: TaskStatus;
-  due_date: string;
+  due_date: string | null;
   meeting_id?: string | null;
   partner_id?: string | null;
   tags: string[];
@@ -325,7 +324,7 @@ export interface MessageRow {
 }
 
 export type CalendarEventType = 'deadline' | 'personal' | 'company';
-export type LeaveType = 'annual' | 'sick' | 'casual' | 'unpaid';
+export type LeaveType = 'annual' | 'sick' | 'casual' | 'unpaid' | 'comp_off' | 'maternity' | 'paternity' | 'bereavement';
 export type LeaveStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
 
 export interface CalendarEventRow {
@@ -344,6 +343,8 @@ export interface CalendarEventRow {
 export interface LeaveRequestRow {
   id: string;
   user_id: string;
+  /** Working days, counted by the database. */
+  working_days_count?: number | null;
   leave_type: LeaveType;
   reason: string;
   start_date: string;

@@ -33,12 +33,14 @@ import {
   EchoUserPreferences,
 } from '../../services/echoService';
 import { EchoMarkdown } from './EchoMarkdown';
+import { EchoNeedsKey, NEEDS_KEY_TEXT, isNeedsKey } from './EchoNeedsKey';
 
 interface EchoWidgetProps {
   isOpen: boolean;
   onOpen: () => void;
   onClose: () => void;
   currentPath: string;
+  onAddKey: () => void;
 }
 
 interface TraceStep {
@@ -74,7 +76,7 @@ const PHASE_VERBS: Record<string, string[]> = {
   get_hr_requests_summary: ['Scanning HR helpdesk tickets…', 'Checking SLA statuses…'],
   get_expense_summary: ['Adding up expense claims…', 'Checking reimbursement states…'],
   get_org_configuration_health: ['Inspecting entities & branches…', 'Auditing workflow setup…'],
-  get_recent_audit_summary: ['Reviewing immutable audit trail…', 'Checking privileged events…'],
+  get_recent_audit_summary: ['Reading the activity log…', 'Checking privileged events…'],
   prepare_leave_request: ['Preparing leave confirmation card…'],
   prepare_expense_claim: ['Preparing expense confirmation card…'],
   draft_hr_communication: ['Composing an editable draft…'],
@@ -121,6 +123,8 @@ function getSuggestedPrompts(role: string, currentPath: string): string[] {
       'Show upcoming meetings & decisions',
     ];
   }
+  // An outside guest has no payslip, leave or attendance to ask about.
+  if (role === 'guest') return ['How are my projects going?', 'Which tasks are due soon?', 'What meetings are coming up?'];
   if (currentPath.startsWith('/projects') || currentPath.startsWith('/tasks')) {
     return ['Which projects are currently active?', 'Show my open tasks', 'What meetings are coming up?'];
   }
@@ -128,7 +132,7 @@ function getSuggestedPrompts(role: string, currentPath: string): string[] {
     return ['Why was my salary lower this month?', 'Explain my latest payslip', 'How many leaves do I have left?'];
   }
   if (currentPath.startsWith('/leave') || currentPath.startsWith('/attendance')) {
-    return ['How many leaves do I have left?', 'Show my attendance for November', 'Apply for leave tomorrow', 'What is the policy for sick leave?'];
+    return ['How many leaves do I have left?', 'Show my attendance for this month', 'Apply for leave tomorrow', 'What is the policy for sick leave?'];
   }
   return [
     'How many leaves do I have remaining?',
@@ -202,7 +206,7 @@ const ShimmerActivity: React.FC<{
   );
 };
 
-export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose, currentPath }) => {
+export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose, currentPath, onAddKey }) => {
   const { user } = useAuth();
   const [expanded, setExpanded] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -393,7 +397,7 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
       created_at: new Date().toISOString(),
     };
 
-    const historyForApi = [...messages, userMsg].map((m) => ({
+    const historyForApi = [...messages, userMsg].filter((m) => !isNeedsKey(m.content)).map((m) => ({
       role: m.role === 'assistant' ? ('assistant' as const) : ('user' as const),
       content: m.content,
     }));
@@ -448,6 +452,10 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
                 : m
             )
           );
+        },
+        onNeedsKey: () => {
+          finalContent = NEEDS_KEY_TEXT;
+          setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, content: NEEDS_KEY_TEXT } : m)));
         },
         onDelta: (chunk) => {
           finalContent += chunk;
@@ -545,6 +553,7 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
         <button
           type="button"
           onClick={onOpen}
+          className="echo-float"
           aria-label="Open Atlas Echo"
           title="Open Atlas Echo"
           style={{
@@ -607,7 +616,7 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
               <Sparkles size={16} color="#FFB070" />
               <div>
                 <div style={{ fontWeight: 700, fontSize: '0.94rem', lineHeight: 1.2 }}>Atlas Echo</div>
-                <div style={{ fontSize: '0.68rem', opacity: 0.72 }}>Role-scoped · Groq AI assistant</div>
+                <div style={{ fontSize: '0.68rem', opacity: 0.72 }}>Your AI helper in Atlas</div>
               </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
@@ -835,6 +844,12 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
                   );
                 }
 
+                if (isNeedsKey(m.content)) {
+                  const latest = !messages.slice(idx + 1).some((x) => isNeedsKey(x.content));
+                  if (!latest) return <div key={m.id} className="echo-nokey-old">No API key yet, so no answer.</div>;
+                  return <EchoNeedsKey key={m.id} canFix={['super_admin', 'admin'].includes(user?.role || '')} turn={messages.slice(0, idx).filter((x) => isNeedsKey(x.content)).length} onAddKey={onAddKey} />;
+                }
+
                 return (
                   <div
                     key={m.id}
@@ -1042,7 +1057,7 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
             <input
               type="text"
               className="atlas-input"
-              placeholder="Ask Echo about leaves, payslips, policies, team…"
+              placeholder={user?.role === 'guest' ? 'Ask about your projects, tasks, meetings…' : 'Ask about leave, payslips, policies, your team…'}
               aria-label="Message Atlas Echo"
               value={input}
               onChange={(e) => setInput(e.target.value)}

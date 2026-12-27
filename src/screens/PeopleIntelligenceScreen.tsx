@@ -14,6 +14,8 @@ import {
   PeopleEcosystemV2Dashboard,
   peopleIntelService,
 } from '../services/peopleIntelService';
+import { dayFromNow, getLocalDateString } from '../lib/dateUtils';
+import { daysText, leaveName } from '../lib/leaveTypes';
 import { HorizontalBarChart } from '../components/intel/IntelCharts';
 
 interface PeopleIntelligenceScreenProps {
@@ -33,8 +35,8 @@ export const PeopleIntelligenceScreen: React.FC<PeopleIntelligenceScreenProps> =
   const [branches, setBranches] = useState<Array<{ id: string; name: string }>>([]);
   const [fDept, setFDept] = useState('');
   const [fBranch, setFBranch] = useState('');
-  const [fFrom, setFFrom] = useState(() => new Date(Date.now() - 180 * 86_400_000).toISOString().slice(0, 10));
-  const [fTo, setFTo] = useState(() => new Date().toISOString().slice(0, 10));
+  const [fFrom, setFFrom] = useState(() => dayFromNow(-180));
+  const [fTo, setFTo] = useState(() => getLocalDateString());
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -70,10 +72,10 @@ export const PeopleIntelligenceScreen: React.FC<PeopleIntelligenceScreenProps> =
           <div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <span className="badge badge-yellow"><LineChart size={11} /> People Intelligence Add-on</span>
-              <span className="badge">{dash?.pulse_enabled ? 'Pulse survey feed connected' : 'Pulse disabled · Core HR metrics only'}</span>
+              <span className="badge">{dash?.pulse_enabled ? 'Includes Pulse surveys' : 'Pulse surveys are off'}</span>
             </div>
             <h1 className="hero-title">People <em>Intelligence</em></h1>
-            <p className="hero-subtitle">Aggregate workforce trends across headcount, attrition, absenteeism, tenure, and planning — never employee surveillance.</p>
+            <p className="hero-subtitle">Company totals for headcount, people leaving, absence and hiring plans. It never shows one person’s data.</p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {dash && (
@@ -219,13 +221,13 @@ export const PeopleIntelligenceScreen: React.FC<PeopleIntelligenceScreenProps> =
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: 10 }}>
               {[
-                ['Total Workforce', ov.total_workforce],
-                ['Active', ov.active_employees],
-                ['New Joiners', ov.new_joiners],
-                ['Exits (Vol/Inv)', `${ov.exits} (${ov.voluntary_exits}/${ov.involuntary_exits})`],
-                ['Attrition Rate', `${ov.attrition_rate_pct}%`],
-                ['Absenteeism', `${ov.absenteeism_rate_pct}%`],
-                ['Mgr : Emp Ratio', `1 : ${ov.manager_to_employee_ratio}`],
+                ['Worked here in this period', ov.total_workforce],
+                ['Work here now', ov.active_employees],
+                ['Joined', ov.new_joiners],
+                ['Left', ov.involuntary_exits ? `${ov.exits} (${ov.involuntary_exits} let go)` : ov.exits],
+                ['Share who left', `${ov.attrition_rate_pct}%`],
+                ['Days lost to sick, casual or unpaid leave', `${ov.absenteeism_rate_pct}%`],
+                ['People per manager', ov.manager_to_employee_ratio],
               ].map(([lbl, val]) => (
                 <div key={String(lbl)} className="atlas-card" style={{ padding: '12px 14px' }}>
                   <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{lbl}</div>
@@ -236,7 +238,7 @@ export const PeopleIntelligenceScreen: React.FC<PeopleIntelligenceScreenProps> =
 
             <div className="atlas-card card-body" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ fontWeight: 700, fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Sparkles size={14} color="var(--kesar-500)" /> Data-Backed Workforce Insights
+                <Sparkles size={14} color="var(--kesar-500)" /> What stands out
               </div>
               {dash.insights.map((ins, i) => (
                 <div key={i} style={{ fontSize: '0.8rem', padding: '7px 10px', borderRadius: 8, background: 'var(--surface-subtle)', display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -272,10 +274,10 @@ export const PeopleIntelligenceScreen: React.FC<PeopleIntelligenceScreenProps> =
                 ))}
               </div>
               <div className="atlas-card card-body">
-                <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>Aggregate Leave Utilisation</div>
+                <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>Approved leave</div>
                 {dash.leave_utilisation.length === 0 ? <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>No approved leaves in range.</div> : dash.leave_utilisation.map((l) => (
                   <div key={l.leave_type} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px solid var(--border-subtle)', fontSize: '0.8rem' }}>
-                    <span>{l.leave_type} ({l.requests} req)</span><strong className="tabular-nums">{l.days} d</strong>
+                    <span>{leaveName(l.leave_type)}, {l.requests} {l.requests === 1 ? 'request' : 'requests'}</span><strong className="tabular-nums">{daysText(l.days)}</strong>
                   </div>
                 ))}
               </div>

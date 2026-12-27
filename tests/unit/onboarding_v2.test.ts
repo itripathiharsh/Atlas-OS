@@ -11,7 +11,7 @@ describe('Employee Onboarding v2 — Proofs, Assets, Probation, Welcome & Candid
     expect(app.indexOf("currentPath.startsWith('/onboard-invite/')")).toBeLessThan(app.indexOf('if (!user) {'));
   });
 
-  it('provides inline proof preview, dynamic assets, editable probation, rich welcome & candidate invites', () => {
+  it('provides inline proof preview, equipment, probation, welcome & candidate invites', () => {
     const screen = read('src/screens/EmployeeOnboardingScreen.tsx');
     const preview = read('src/components/onboarding/DocumentProofPreview.tsx');
     const portal = read('src/screens/CandidateOnboardingPortal.tsx');
@@ -21,8 +21,14 @@ describe('Employee Onboarding v2 — Proofs, Assets, Probation, Welcome & Candid
     expect(screen).toContain('DocumentProofPreview');
     expect(screen).toContain('Invite Candidate');
     expect(screen).toContain('Pick from IT stock');
-    expect(screen).toContain('Edit Probation Duration');
-    expect(screen).toContain('Save &amp; Resend Welcome');
+    expect(screen).toContain('onboardingAddonService.updateProbation(');
+    expect(screen).toContain('onboardingAddonService.updateWelcome(');
+    // Tab names are for the person joining, so no notes to ourselves in them.
+    expect(screen).not.toMatch(/\((Dynamic|Editable)\)/);
+    // These go through the database function: a plain update changed nothing for a new joiner and said nothing.
+    const service = read('src/services/onboardingAddonService.ts');
+    expect(service).toContain("rpc('acknowledge_onboarding_handbook'");
+    expect(service).toContain("rpc('set_onboarding_item_done'");
     expect(preview).toContain('iframe');
     expect(preview).toContain('<img');
     expect(portal).toContain('Upload Document Proofs');

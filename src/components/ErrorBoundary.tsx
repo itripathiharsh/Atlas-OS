@@ -1,127 +1,132 @@
-import React, { Component, ErrorInfo, ReactNode } from 'react';
-import { AlertCircle, RotateCcw, RefreshCw } from 'lucide-react';
+import React, { Component, ErrorInfo, ReactNode, useEffect, useState } from 'react';
+import { AlertCircle, RefreshCw, RotateCcw, WifiOff } from 'lucide-react';
+import { atlasIsReachable, isPageLoadError, mayReloadByItself } from '../lib/pageLoad';
 
 interface Props {
   children: ReactNode;
   fallbackTitle?: string;
+  /** When this changes (for example the page address), the error is cleared and the new page is shown. */
+  resetKey?: string;
 }
 
 interface State {
-  hasError: boolean;
   error: Error | null;
+  failed: boolean;
   showDetails: boolean;
 }
 
-export class ErrorBoundary extends Component<Props, State> {
-  public state: State = {
-    hasError: false,
-    error: null,
-    showDetails: false
+const CLEAR: State = { error: null, failed: false, showDetails: false };
+const CHECK_EVERY_MS = 3000;
+
+function Card({ icon, title, text, children }: { icon: ReactNode; title: string; text: string; children: ReactNode }) {
+  return (
+    <div className="page-container">
+      <div className="atlas-card card-body page-problem" role="alert">
+        <div className="page-problem-icon" aria-hidden="true">{icon}</div>
+        <h2>{title}</h2>
+        <p>{text}</p>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Shown when a page could not be downloaded. Opens the page by itself once Atlas answers again. */
+function PageNotLoaded() {
+  const [checking, setChecking] = useState(false);
+  const [reachable, setReachable] = useState(false);
+
+  useEffect(() => {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const check = async () => {
+      const ok = await atlasIsReachable();
+      if (stopped) return;
+      setReachable(ok);
+      if (ok) {
+        if (mayReloadByItself()) window.location.reload();
+        return;
+      }
+      timer = setTimeout(check, CHECK_EVERY_MS);
+    };
+    check();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, []);
+
+  const tryNow = async () => {
+    setChecking(true);
+    if (await atlasIsReachable()) window.location.reload();
+    else setChecking(false);
   };
 
+  return (
+    <Card
+      icon={<WifiOff size={26} />}
+      title={reachable ? 'This page did not load' : 'Atlas is not reachable right now'}
+      text={
+        reachable
+          ? 'Atlas is running, but this page did not load. Please try again.'
+          : 'The server is off or your internet dropped. This page will open by itself as soon as Atlas is back.'
+      }
+    >
+      <div className="page-problem-actions">
+        <button type="button" className="btn btn-primary btn-sm" onClick={tryNow} disabled={checking}>
+          <RefreshCw size={14} />
+          <span>{checking ? 'Checking…' : 'Try now'}</span>
+        </button>
+      </div>
+    </Card>
+  );
+}
+
+export class ErrorBoundary extends Component<Props, State> {
+  public state: State = CLEAR;
+
   public static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error, showDetails: false };
+    return { error, failed: true, showDetails: false };
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('[Atlas ErrorBoundary] Uncaught UI error:', error, errorInfo);
   }
 
-  private handleReset = () => {
-    this.setState({ hasError: false, error: null, showDetails: false });
-  };
-
-  private handleReload = () => {
-    window.location.reload();
-  };
+  public componentDidUpdate(prev: Props) {
+    if (this.state.failed && prev.resetKey !== this.props.resetKey) this.setState(CLEAR);
+  }
 
   public render() {
-    if (this.state.hasError) {
-      return (
-        <div
-          style={{
-            padding: '32px 24px',
-            maxWidth: 600,
-            margin: '40px auto',
-            background: 'var(--atlas-white)',
-            border: '1px solid color-mix(in oklab, var(--status-danger) 30%, transparent)',
-            borderRadius: 12,
-            boxShadow: 'var(--shadow-md)',
-            textAlign: 'center'
-          }}
-        >
-          <div
-            style={{
-              width: 52,
-              height: 52,
-              borderRadius: '50%',
-              background: 'color-mix(in oklab, var(--status-danger) 10%, transparent)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: '0 auto 16px',
-              color: 'var(--status-danger)'
-            }}
-          >
-            <AlertCircle size={28} />
-          </div>
+    const { failed, error, showDetails } = this.state;
+    if (!failed) return this.props.children;
+    if (isPageLoadError(error)) return <PageNotLoaded />;
 
-          <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--atlas-navy)', marginBottom: 8 }}>
-            {this.props.fallbackTitle || 'Component Encountered an Issue'}
-          </h2>
-
-          <p style={{ fontSize: 13.5, color: 'var(--atlas-text-secondary)', lineHeight: 1.5, marginBottom: 20 }}>
-            An unexpected error occurred while rendering this section. You can try resetting the component or refreshing your workspace.
-          </p>
-
-          <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginBottom: 16 }}>
-            <button className="btn btn-outline btn-sm" onClick={this.handleReset} style={{ gap: 6 }}>
-              <RotateCcw size={14} />
-              <span>Try Again</span>
-            </button>
-            <button className="btn btn-primary btn-sm" onClick={this.handleReload} style={{ gap: 6 }}>
-              <RefreshCw size={14} />
-              <span>Reload Page</span>
-            </button>
-          </div>
-
-          {this.state.error && (
-            <div style={{ marginTop: 16, textAlign: 'left' }}>
-              <button
-                type="button"
-                onClick={() => this.setState(s => ({ showDetails: !s.showDetails }))}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: 'var(--atlas-text-muted)',
-                  fontSize: 12,
-                  cursor: 'pointer',
-                  textDecoration: 'underline'
-                }}
-              >
-                {this.state.showDetails ? 'Hide technical details' : 'Show technical details'}
-              </button>
-              {this.state.showDetails && (
-                <pre
-                  style={{
-                    background: 'var(--atlas-surface-muted)',
-                    padding: 12,
-                    borderRadius: 6,
-                    fontSize: 11,
-                    color: 'var(--status-danger)',
-                    overflowX: 'auto',
-                    marginTop: 8
-                  }}
-                >
-                  {this.state.error.toString()}
-                </pre>
-              )}
-            </div>
-          )}
+    return (
+      <Card
+        icon={<AlertCircle size={26} />}
+        title={this.props.fallbackTitle || 'This page hit a problem'}
+        text="Something went wrong while showing this page. The rest of Atlas still works, so you can open another page or try this one again."
+      >
+        <div className="page-problem-actions">
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => this.setState(CLEAR)}>
+            <RotateCcw size={14} />
+            <span>Try again</span>
+          </button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => window.location.reload()}>
+            <RefreshCw size={14} />
+            <span>Reload page</span>
+          </button>
         </div>
-      );
-    }
-
-    return this.props.children;
+        {error && (
+          <div className="page-problem-details">
+            <button type="button" onClick={() => this.setState({ showDetails: !showDetails })} aria-expanded={showDetails}>
+              {showDetails ? 'Hide technical details' : 'Show technical details'}
+            </button>
+            {showDetails && <pre>{String(error)}</pre>}
+          </div>
+        )}
+      </Card>
+    );
   }
 }

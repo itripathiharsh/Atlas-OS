@@ -6,6 +6,7 @@ import {
   Calendar,
   Video,
   BookOpen,
+  BookUser,
   Folder,
   Radio,
   Handshake,
@@ -15,7 +16,6 @@ import {
   Settings,
   Blocks,
   Shield,
-  Sparkles,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
@@ -33,7 +33,9 @@ import {
   ChevronDown,
   Inbox,
   Receipt,
+  FileSpreadsheet,
   FileText,
+  Gauge,
   LifeBuoy,
   Upload,
   CalendarClock,
@@ -44,6 +46,7 @@ import {
   ShieldAlert,
   ScanSearch,
   Plug,
+  Mailbox,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -52,9 +55,33 @@ import { UserAvatar } from './UserAvatar';
 import { tasksService } from '../services/tasksService';
 import { notificationsService } from '../services/notificationsService';
 import { usersService } from '../services/usersService';
-import { accessControlService } from '../services/accessControlService';
+import { accessRequestsService } from '../services/accessRequestsService';
+import { workflowService } from '../services/workflowService';
+import { waitsFor } from '../lib/approvalText';
 import { AddonCatalogItem, addonsService, onAddonsChange } from '../services/addonsService';
+import { BrandNavMark } from './extensions/ExtensionLogo';
+import { AddonGlyph } from './extensions/AddonGlyph';
+import { activeNavPath, groupNav } from '../lib/navGroups';
+import { canOpenPage, roleName, showInMenu } from '../lib/pageAccess';
+import { organisationService } from '../services/organisationService';
+import { onboardingAddonService } from '../services/onboardingAddonService';
 import { upcomingHolidays } from '../lib/indiaLocale';
+
+/** Add-ons with their own logo show it in the nav instead of a generic icon. */
+const ADDON_NAV_LOGOS: Record<string, React.FC> = {
+  employee_onboarding: () => <AddonGlyph id="employee_onboarding" size={20} bare />,
+  document_intelligence: () => <AddonGlyph id="document_intelligence" size={20} bare />,
+  performance_okrs: () => <AddonGlyph id="performance_okrs" size={20} bare />,
+  payroll_expense_intel: () => <AddonGlyph id="payroll_expense_intel" size={20} bare />,
+  integration_hub: () => <AddonGlyph id="integration_hub" size={20} bare />,
+  people_intelligence: () => <AddonGlyph id="people_intelligence" size={20} bare />,
+  atlas_learn: () => <AddonGlyph id="atlas_learn" size={20} bare />,
+  duedate: () => <BrandNavMark id="duedate" />,
+  hirewise: () => <BrandNavMark id="hirewise" />,
+  pulse: () => <BrandNavMark id="pulse" />,
+  deskly: () => <BrandNavMark id="deskly" />,
+  standup: () => <BrandNavMark id="standup" />,
+};
 
 interface SidebarProps {
   currentPath: string;
@@ -71,7 +98,6 @@ interface NavItemDef {
   icon: React.ComponentType<{ size?: number; color?: string }>;
   path: string;
   badge?: string;
-  exact?: boolean;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -88,7 +114,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [activeTaskCount, setActiveTaskCount] = useState<number>(0);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState<number>(0);
   const [pendingUserCount, setPendingUserCount] = useState<number>(0);
+  const [approvalCount, setApprovalCount] = useState(0);
   const [activeAddons, setActiveAddons] = useState<AddonCatalogItem[]>([]);
+  const [isJoining, setIsJoining] = useState(false);
 
   useEffect(() => {
     if (!user?.id) {
@@ -111,6 +139,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
     };
   }, [user?.id]);
 
+  // New joiners get the Onboarding link while their own journey is open.
+  useEffect(() => {
+    let cancelled = false;
+    if (!user?.id) return;
+    void onboardingAddonService.hasOpenJourney(user.id).then((open) => {
+      if (!cancelled) setIsJoining(open || user.lifecycle_status === 'onboarding');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, user?.lifecycle_status]);
+
+  /** How many people are waiting for an answer from the contact page. Null for everyone but the owner of Atlas. */
+  const [newAccessRequests, setNewAccessRequests] = useState<number | null>(null);
+
+  const canSee = (item: NavItemDef) =>
+    // Being the owner of Atlas is not a role, so this link follows the owner and nobody else.
+    (item.path === '/admin/access-requests' ? newAccessRequests !== null : showInMenu(user, item.path)) ||
+    (user?.role !== 'guest' && ((item.path === '/onboarding' && isJoining) || (item.path === '/approvals' && approvalCount > 0)));
+
   const addonNavIcon = (iconKey: string): React.ComponentType<{ size?: number; color?: string }> => {
     const map: Record<string, React.ComponentType<{ size?: number; color?: string }>> = {
       'calendar-clock': CalendarClock,
@@ -128,12 +176,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
     return map[iconKey] || Blocks;
   };
 
+  const [hasReports, setHasReports] = useState(false);
+  useEffect(() => {
+    setHasReports(false);
+    if (!canOpenPage(user, '/my-team')) return;
+    organisationService.getReportingSubtree().then((r) => setHasReports(r.some((x) => x.depth > 0))).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, user?.role]);
+
   const fetchBadgeCounts = async () => {
     if (!user?.id) return;
+    void accessRequestsService.isOwner().then(async (yes) => setNewAccessRequests(yes ? await accessRequestsService.countNew() : null)).catch(() => undefined);
     const results = await Promise.allSettled([
       tasksService.getTasks(user.id),
       notificationsService.getUnreadCount(),
       ['super_admin', 'admin'].includes(user.role) ? usersService.getAllUsers() : Promise.resolve([] as any),
+      user.role === 'guest' ? Promise.resolve([]) : workflowService.getInstances(),
     ]);
     if (results[0].status === 'fulfilled') {
       const tasks = results[0].value as any[];
@@ -148,6 +206,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       const users = results[2].value as any[];
       setPendingUserCount((users || []).filter((u: any) => u.account_status === 'pending').length);
     }
+    if (results[3].status === 'fulfilled') setApprovalCount(results[3].value.filter((i) => waitsFor(i, user)).length);
   };
 
   useEffect(() => {
@@ -184,143 +243,78 @@ export const Sidebar: React.FC<SidebarProps> = ({
     onCloseMobile?.();
   };
 
-  const overviewNav: NavItemDef[] = [
-    ...(accessControlService.canAccessCEOWorkspace(user)
-      ? [{ label: 'Command Centre', icon: Shield, path: '/executive' }]
-      : []),
-    ...(accessControlService.isIntern(user)
-      ? [{ label: 'Intern Workspace', icon: Sparkles, path: '/people/intern' }]
-      : []),
-    {
-      label: 'My Work',
-      icon: CheckSquare,
-      path: '/my-work',
-      badge: activeTaskCount > 0 ? String(activeTaskCount) : undefined,
-    },
-  ];
-
-  const hrmsNav: NavItemDef[] = [
-    { label: 'Directory', icon: Users, path: '/people', exact: true },
-    ...(accessControlService.isHR(user)
-      ? [{ label: 'HR Operations', icon: UserCheck, path: '/people/hr' }]
-      : []),
+  const count = (n: number) => (n > 0 ? String(n) : undefined);
+  /** Every page the menu can offer. Who sees it is decided by canSee, and its heading by navGroups. */
+  const pages: NavItemDef[] = [
+    { label: 'My Work', icon: CheckSquare, path: '/my-work', badge: count(activeTaskCount) },
+    { label: 'Notifications', icon: Bell, path: '/notifications', badge: count(unreadNotificationCount) },
+    { label: 'Projects', icon: FolderKanban, path: '/projects' },
+    { label: 'Calendar', icon: Calendar, path: '/calendar' },
+    { label: 'Meetings', icon: Video, path: '/meetings' },
+    { label: 'Files', icon: Folder, path: '/files' },
     { label: 'Attendance', icon: Clock, path: '/attendance' },
     { label: 'Leave', icon: Plane, path: '/leave' },
-    { label: 'Approvals', icon: Inbox, path: '/approvals' },
-    ...(accessControlService.isManagerOrAbove(user?.role)
-      ? [{ label: 'My Team', icon: Users, path: '/my-team' }]
-      : []),
     { label: 'Payroll', icon: Wallet, path: '/payroll' },
     { label: 'Expenses', icon: Receipt, path: '/expenses' },
     { label: 'Documents', icon: FileText, path: '/documents' },
     { label: 'Requests', icon: LifeBuoy, path: '/requests' },
     { label: 'Performance', icon: Target, path: '/performance' },
-    { label: 'Hiring & Assets', icon: Briefcase, path: '/talent' },
-    { label: 'Organisation', icon: Building2, path: '/organisation' },
-  ];
-
-  const workspaceNav: NavItemDef[] = [
-    { label: 'Projects', icon: FolderKanban, path: '/projects' },
-    { label: 'Calendar', icon: Calendar, path: '/calendar' },
-    { label: 'Meetings', icon: Video, path: '/meetings' },
-    { label: 'Knowledge', icon: BookOpen, path: '/knowledge' },
-    { label: 'Files', icon: Folder, path: '/files' },
+    { label: 'Benefits & Assets', icon: Briefcase, path: '/talent' },
+    { label: 'Directory', icon: BookUser, path: '/people' },
     { label: 'Announcements', icon: Radio, path: '/announcements' },
-    ...(accessControlService.canAccessRoute(user, 'partnerships')
-      ? [{ label: 'Partnerships', icon: Handshake, path: '/partnerships' }]
-      : []),
+    { label: 'Knowledge', icon: BookOpen, path: '/knowledge' },
+    { label: 'Approvals', icon: Inbox, path: '/approvals', badge: count(approvalCount) },
+    ...(hasReports ? [{ label: 'My Team', icon: Users, path: '/my-team' }] : []),
+    { label: 'HR Operations', icon: UserCheck, path: '/people/hr' },
+    { label: 'Partnerships', icon: Handshake, path: '/partnerships' },
+    { label: 'Command Centre', icon: Gauge, path: '/executive' },
+    { label: 'Insights', icon: BarChart3, path: '/insights' },
+    { label: 'Reports', icon: FileSpreadsheet, path: '/reports' },
+    { label: 'Settings', icon: Settings, path: '/settings' },
+    { label: 'Add-ons', icon: Blocks, path: '/add-ons' },
+    { label: 'Import / Export', icon: Upload, path: '/import-export' },
+    { label: 'Administration', icon: Shield, path: '/admin', badge: count(pendingUserCount) },
+    { label: 'Access requests', icon: Mailbox, path: '/admin/access-requests', badge: count(newAccessRequests ?? 0) },
     ...activeAddons.map((a) => ({
       label: a.nav_label || a.name,
-      icon: addonNavIcon(a.icon),
+      icon: ADDON_NAV_LOGOS[a.id] || addonNavIcon(a.icon),
       path: a.route_paths[0],
     })),
   ];
+  const sections = groupNav(pages.filter(canSee));
+  const activePath = activeNavPath(currentPath, sections.flatMap((g) => g.items.map((i) => i.path)));
 
-  const systemNav: NavItemDef[] = [
-    ...(accessControlService.canAccessRoute(user, 'insights')
-      ? [{ label: 'Insights', icon: BarChart3, path: '/insights' }]
-      : []),
-    ...(accessControlService.canAccessRoute(user, 'insights') || accessControlService.isHR(user)
-      ? [{ label: 'Reports', icon: FileText, path: '/reports' }]
-      : []),
-    ...(accessControlService.isHR(user)
-      ? [{ label: 'Import / Export', icon: Upload, path: '/import-export' }]
-      : []),
-    {
-      label: 'Notifications',
-      icon: Bell,
-      path: '/notifications',
-      badge: unreadNotificationCount > 0 ? String(unreadNotificationCount) : undefined,
-    },
-    { label: 'Settings', icon: Settings, path: '/settings' },
-    { label: 'Add-ons', icon: Blocks, path: '/add-ons' },
-    ...(accessControlService.canAccessRoute(user, 'admin')
-      ? [
-          {
-            label: 'Administration',
-            icon: Shield,
-            path: '/admin',
-            badge:
-              ['super_admin', 'admin'].includes(user?.role || '') && pendingUserCount > 0
-                ? String(pendingUserCount)
-                : undefined,
-          },
-        ]
-      : []),
-  ];
+  // One heading is open at a time, starting with the one the current page is under.
+  const activeSection = sections.find((g) => g.items.some((i) => i.path === activePath))?.title;
+  const [openSection, setOpenSection] = useState<string | null>(activeSection ?? 'Work');
+  useEffect(() => {
+    if (activeSection) setOpenSection(activeSection);
+  }, [activeSection, currentPath]);
 
-  const [closedSections, setClosedSections] = useState<string[]>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('atlas_nav_closed_sections') || '[]');
-      return Array.isArray(saved) ? saved.filter((x): x is string => typeof x === 'string') : [];
-    } catch {
-      return [];
-    }
-  });
-  const toggleSection = (title: string) => {
-    setClosedSections((prev) => {
-      const next = prev.includes(title) ? prev.filter((t) => t !== title) : [...prev, title];
-      try {
-        localStorage.setItem('atlas_nav_closed_sections', JSON.stringify(next));
-      } catch {
-        /* storage unavailable — keep in-memory state */
-      }
-      return next;
-    });
-  };
-
-  const isActive = (item: NavItemDef) => {
-    if (item.exact) {
-      return currentPath === item.path || currentPath.startsWith('/person/');
-    }
-    if (item.path === '/my-work' && currentPath === '/') return true;
-    if (item.path === '/announcements' && (currentPath.startsWith('/announcement') || currentPath.startsWith('/discussion'))) {
-      return true;
-    }
-    if (item.path === '/projects' && currentPath.startsWith('/project/')) return true;
-    return currentPath === item.path || currentPath.startsWith(`${item.path}/`);
-  };
+  const isActive = (item: NavItemDef) => item.path === activePath;
 
   const renderSection = (title: string, items: NavItemDef[]) => {
-    if (items.length === 0) return null;
     // In the icon-only rail every section stays expanded; dropdowns only make sense with labels.
-    const open = collapsed || !closedSections.includes(title);
+    // A heading over a single page of the same name says nothing, so that page stands alone.
+    const plain = items.length === 1 && items[0].label === title;
+    const open = collapsed || plain || openSection === title;
     const hasActive = items.some(isActive);
     const badgeTotal = items.reduce((sum, i) => sum + (Number(i.badge) || 0), 0);
-    const listId = `nav-section-${title.toLowerCase()}`;
+    const listId = `nav-section-${title.toLowerCase().replace(/[^a-z]+/g, '-')}`;
+    const waiting = items.filter((i) => i.badge).map((i) => `${i.label}: ${i.badge}`).join(', ');
     return (
-      <div className={`nav-section ${open ? 'open' : ''}`}>
-        {!collapsed && (
+      <div key={title} className={`nav-section ${open ? 'open' : ''}`}>
+        {!collapsed && !plain && (
           <button
             type="button"
             className="nav-section-toggle"
             aria-expanded={open}
             aria-controls={listId}
-            onClick={() => toggleSection(title)}
+            onClick={() => setOpenSection(open ? null : title)}
           >
             <span className="nav-section-title">{title}</span>
             {!open && (hasActive || badgeTotal > 0) && (
-              <span className={badgeTotal > 0 ? 'nav-badge' : 'nav-section-dot'} aria-label={badgeTotal > 0 ? `${badgeTotal} new` : 'Contains current page'}>
+              <span className={badgeTotal > 0 ? 'nav-badge' : 'nav-section-dot'} title={waiting || undefined} aria-label={waiting || 'Contains current page'}>
                 {badgeTotal > 0 ? badgeTotal : null}
               </span>
             )}
@@ -341,7 +335,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   aria-current={active ? 'page' : undefined}
                   title={collapsed ? item.label : undefined}
                 >
-                  <Icon size={17} />
+                  <span className="nav-icon"><Icon size={17} /></span>
                   {!collapsed && (
                     <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.label}</span>
                   )}
@@ -357,7 +351,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const displayName = user?.name || user?.email?.split('@')[0] || 'Teammate';
-  const displayRole = user?.role ? user.role.replace(/_/g, ' ') : 'Employee';
+  const displayRole = user?.is_finance && user.role === 'employee' ? 'Finance' : roleName(user?.role);
   const nextHoliday = upcomingHolidays(new Date(), 1)[0];
 
   return (
@@ -396,10 +390,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
 
         <nav className="sidebar-nav" aria-label="Primary">
-          {renderSection('Workspace', overviewNav)}
-          {renderSection('People', hrmsNav)}
-          {renderSection('Operations', workspaceNav)}
-          {renderSection('System', systemNav)}
+          {sections.map((g) => renderSection(g.title, g.items))}
         </nav>
 
         <div className="sidebar-footer">

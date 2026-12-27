@@ -1,26 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Bell,
-  AlertCircle,
-  Inbox,
-  Check,
-  Loader2,
-  X,
-  Volume2,
-  ShieldCheck,
-  BellOff,
-  CheckSquare,
-  Video,
-  FolderKanban,
-  Calendar,
-  AtSign,
-  Radio,
-  Eye,
-  EyeOff
-} from 'lucide-react';
+import { AlertCircle, AtSign, Bell, BellOff, BellRing, Calendar, Check, CheckCheck, CheckSquare, FolderKanban, Inbox, Loader2, Mail, MailOpen, Radio, Video, X } from 'lucide-react';
 import { notificationsService, NotificationItem } from '../services/notificationsService';
 import { useAuth } from '../context/AuthContext';
 import { webPushService, PushStatus } from '../services/webPushService';
+import { dayGroup, plainText, whenText, type DayGroup } from '../lib/notificationText';
 
 interface NotificationsScreenProps {
   navigate: (path: string) => void;
@@ -34,7 +17,8 @@ export type NotificationFilterCategory =
   | 'project'
   | 'leave'
   | 'mention'
-  | 'announcement';
+  | 'announcement'
+  | 'other';
 
 export function matchesFilterCategory(item: NotificationItem, category: NotificationFilterCategory): boolean {
   if (category === 'all') return true;
@@ -46,18 +30,23 @@ export function matchesFilterCategory(item: NotificationItem, category: Notifica
   if (category === 'leave') return t.includes('leave');
   if (category === 'mention') return t.includes('mention');
   if (category === 'announcement') return t.includes('announcement') || t.includes('broadcast');
+  if (category === 'other') return !TYPES.some((c) => matchesFilterCategory(item, c.id));
   return true;
 }
 
-function getNotificationIcon(type: string) {
-  const t = (type || '').toLowerCase();
-  if (t.includes('task')) return <CheckSquare size={16} />;
-  if (t.includes('meeting')) return <Video size={16} />;
-  if (t.includes('project')) return <FolderKanban size={16} />;
-  if (t.includes('leave')) return <Calendar size={16} />;
-  if (t.includes('mention')) return <AtSign size={16} />;
-  if (t.includes('announcement')) return <Radio size={16} />;
-  return <Bell size={16} />;
+const TYPES: { id: NotificationFilterCategory; label: string; icon: React.ComponentType<{ size?: number }>; tone: string }[] = [
+  { id: 'mention', label: 'Mentions', icon: AtSign, tone: 'indigo' },
+  { id: 'task', label: 'Tasks', icon: CheckSquare, tone: 'kesar' },
+  { id: 'meeting', label: 'Meetings', icon: Video, tone: 'indigo' },
+  { id: 'project', label: 'Projects', icon: FolderKanban, tone: 'teal' },
+  { id: 'leave', label: 'Leave', icon: Calendar, tone: 'teal' },
+  { id: 'announcement', label: 'Announcements', icon: Radio, tone: 'warn' },
+];
+
+function lookOf(item: NotificationItem): { Icon: React.ComponentType<{ size?: number }>; tone: string } {
+  const type = TYPES.find((c) => matchesFilterCategory(item, c.id));
+  const bad = /overdue|rejected|escalation/i.test(item.type);
+  return { Icon: type?.icon || Bell, tone: bad ? 'danger' : type?.tone || '' };
 }
 
 export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ navigate }) => {
@@ -78,7 +67,7 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ naviga
       const list = await notificationsService.getNotifications();
       setNotifications(list || []);
     } catch (e: any) {
-      setError(e?.message || 'Failed to load notifications');
+      setError(e?.message || 'Your notifications did not load.');
     } finally {
       setLoading(false);
     }
@@ -136,21 +125,20 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ naviga
     }
   };
 
-  const handleNotificationClick = async (n: NotificationItem) => {
+  const openNotification = async (n: NotificationItem) => {
     if (!n.isRead) {
       try {
         await notificationsService.markAsRead(n.id);
         setNotifications((prev) => prev.map((x) => x.id === n.id ? { ...x, isRead: true } : x));
         window.dispatchEvent(new CustomEvent('atlas:refresh-data'));
       } catch (e: any) {
-        setError(e?.message || 'Failed to mark as read');
+        setError(e?.message || 'That was not marked as read.');
       }
     }
     if (n.linkUrl) navigate(n.linkUrl);
   };
 
-  const handleToggleReadStatus = async (e: React.MouseEvent, n: NotificationItem) => {
-    e.stopPropagation();
+  const toggleRead = async (n: NotificationItem) => {
     setTogglingId(n.id);
     setError(null);
     try {
@@ -163,7 +151,7 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ naviga
       }
       window.dispatchEvent(new CustomEvent('atlas:refresh-data'));
     } catch (err: any) {
-      setError(err?.message || 'Failed to update read state');
+      setError(err?.message || 'That was not changed.');
     } finally {
       setTogglingId(null);
     }
@@ -175,13 +163,12 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ naviga
       setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
       window.dispatchEvent(new CustomEvent('atlas:refresh-data'));
     } catch (e: any) {
-      setError(e?.message || 'Failed to mark all as read');
+      setError(e?.message || 'They were not marked as read.');
     }
   };
 
-  const handleDelete = async (e: React.MouseEvent, id: string) => {
-    e.stopPropagation();
-    if (!confirm('Dismiss this notification?')) return;
+  const remove = async (id: string) => {
+    if (!confirm('Delete this notification?')) return;
     setDeletingId(id);
     setError(null);
     try {
@@ -189,7 +176,7 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ naviga
       setNotifications((prev) => prev.filter((n) => n.id !== id));
       window.dispatchEvent(new CustomEvent('atlas:refresh-data'));
     } catch (err: any) {
-      setError(err?.message || 'Failed to delete notification');
+      setError(err?.message || 'That was not deleted.');
     } finally {
       setDeletingId(null);
     }
@@ -197,286 +184,113 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ naviga
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
-  const categories: { id: NotificationFilterCategory; label: string; icon: React.ReactNode }[] = [
-    { id: 'all', label: 'All', icon: <Bell size={13} /> },
-    { id: 'unread', label: 'Unread', icon: <EyeOff size={13} /> },
-    { id: 'task', label: 'Tasks', icon: <CheckSquare size={13} /> },
-    { id: 'meeting', label: 'Meetings', icon: <Video size={13} /> },
-    { id: 'project', label: 'Projects', icon: <FolderKanban size={13} /> },
-    { id: 'mention', label: 'Mentions', icon: <AtSign size={13} /> },
-    { id: 'leave', label: 'Leave', icon: <Calendar size={13} /> },
-    { id: 'announcement', label: 'Broadcasts', icon: <Radio size={13} /> },
+  const filters = [
+    { id: 'all' as NotificationFilterCategory, label: 'All', count: notifications.length },
+    { id: 'unread' as NotificationFilterCategory, label: 'Unread', count: unreadCount },
+    // Only the kinds this person really has.
+    ...[...TYPES, { id: 'other' as NotificationFilterCategory, label: 'Other' }]
+      .map((c) => ({ id: c.id, label: c.label, count: notifications.filter((n) => matchesFilterCategory(n, c.id)).length }))
+      .filter((c) => c.count > 0 || c.id === activeCategory),
   ];
-
-  const filteredNotifications = notifications.filter((n) => matchesFilterCategory(n, activeCategory));
+  const shown = notifications.filter((n) => matchesFilterCategory(n, activeCategory));
+  const groups = (['Today', 'Yesterday', 'Earlier'] as DayGroup[])
+    .map((name) => ({ name, items: shown.filter((n) => dayGroup(n.createdAt) === name) }))
+    .filter((g) => g.items.length > 0);
+  const blocked = pushStatus.permission === 'denied';
 
   return (
-    <div className="page-container">
-      <section className="hero-band" style={{ borderRadius: 14, marginBottom: 20 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-          <div>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
-              <span className="badge badge-yellow">ACTIVITY &amp; ALERTS</span>
-              {unreadCount > 0 && <span className="badge badge-danger">{unreadCount} UNREAD</span>}
-            </div>
-            <h1 className="hero-title">Your <em>inbox</em></h1>
-            <p className="hero-subtitle" style={{ margin: 0 }}>
-              Approvals, mentions, payroll and leave updates — one tap to act.
-            </p>
-          </div>
-          {unreadCount > 0 && (
-            <button type="button" className="btn btn-primary btn-sm" onClick={markAllRead}>
-              <Check size={14} />
-              <span>Mark All Read ({unreadCount})</span>
-            </button>
-          )}
+    <div className="page-container inbox">
+      <header className="inbox-head">
+        <div>
+          <h1>Notifications</h1>
+          <p>{loading ? 'Loading…' : unreadCount > 0 ? `${unreadCount} new for you` : 'You are all caught up'}</p>
         </div>
-      </section>
-
-      {/* Browser Push Notification Permission Banner (§₹0 Cost Rule) */}
-      <div
-        className="atlas-card"
-        style={{
-          padding: '16px 20px',
-          marginBottom: 20,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 12,
-          background: pushStatus.isEnabled ? 'color-mix(in oklab, var(--status-active) 4%, transparent)' : 'var(--atlas-surface-muted)',
-          border: pushStatus.isEnabled ? '1px solid color-mix(in oklab, var(--status-active) 25%, transparent)' : '1px solid var(--atlas-grey)'
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <div
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: 8,
-              background: pushStatus.isEnabled ? 'color-mix(in oklab, var(--status-active) 12%, transparent)' : 'rgba(20, 33, 61, 0.08)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: pushStatus.isEnabled ? 'var(--status-active)' : 'var(--atlas-navy)'
-            }}
-          >
-            {pushStatus.isEnabled ? <Volume2 size={18} /> : pushStatus.permission === 'denied' ? <BellOff size={18} /> : <Bell size={18} />}
-          </div>
-          <div>
-            <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--atlas-navy)', display: 'flex', alignItems: 'center', gap: 8 }}>
-              Native Browser Push Alerts
-              {pushStatus.isEnabled && (
-                <span className="badge badge-active" style={{ fontSize: 11, padding: '2px 8px' }}>
-                  <ShieldCheck size={11} style={{ marginRight: 4 }} /> Active
-                </span>
-              )}
-              {pushStatus.permission === 'denied' && (
-                <span className="badge badge-danger" style={{ fontSize: 11, padding: '2px 8px' }}>
-                  Blocked in Browser
-                </span>
-              )}
-            </div>
-            <p style={{ fontSize: 12.5, color: 'var(--atlas-text-secondary)', marginTop: 2 }}>
-              {pushStatus.permission === 'denied'
-                ? 'Notifications are blocked in your browser settings. Enable permissions in the URL bar to receive alerts.'
-                : pushStatus.isEnabled
-                ? 'Desktop notifications are active. You will receive immediate OS alerts for task assignments, meetings, and updates.'
-                : 'Receive native OS/browser popups when you are working on other tabs or applications (100% Free & Private).'}
-            </p>
-          </div>
-        </div>
-
-        {pushStatus.isSupported && pushStatus.permission !== 'denied' && (
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button
-              className={`btn btn-sm ${pushStatus.isEnabled ? 'btn-outline' : 'btn-primary'}`}
-              onClick={handleTogglePush}
-              disabled={pushLoading}
-              style={{ gap: 6 }}
-            >
-              {pushLoading ? (
-                <Loader2 size={14} className="animate-spin" />
-              ) : pushStatus.isEnabled ? (
-                <span>Disable Alerts</span>
-              ) : (
-                <>
-                  <Bell size={14} />
-                  <span>Enable Desktop Alerts</span>
-                </>
-              )}
-            </button>
-          </div>
+        {unreadCount > 0 && (
+          <button type="button" className="btn btn-outline btn-sm" onClick={markAllRead}><CheckCheck size={14} /> Mark all as read</button>
         )}
-      </div>
-
-      {/* Filter Tabs (§Feature 4) */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 16, overflowX: 'auto', paddingBottom: 4 }}>
-        {categories.map((cat) => {
-          const count = cat.id === 'all'
-            ? notifications.length
-            : cat.id === 'unread'
-            ? unreadCount
-            : notifications.filter((n) => matchesFilterCategory(n, cat.id)).length;
-
-          const isActive = activeCategory === cat.id;
-
-          return (
-            <button
-              key={cat.id}
-              onClick={() => setActiveCategory(cat.id)}
-              className={`btn btn-sm ${isActive ? 'btn-primary' : 'btn-secondary'}`}
-              style={{
-                gap: 6,
-                padding: '6px 12px',
-                borderRadius: 20,
-                fontSize: 12.5,
-                fontWeight: isActive ? 700 : 500
-              }}
-            >
-              {cat.icon}
-              <span>{cat.label}</span>
-              <span
-                style={{
-                  fontSize: 11,
-                  padding: '1px 6px',
-                  borderRadius: 10,
-                  background: isActive ? 'rgba(9, 13, 22, 0.14)' : 'rgba(255,255,255,0.14)',
-                  color: isActive ? 'var(--on-accent-text)' : 'inherit'
-                }}
-              >
-                {count}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      </header>
 
       {error && (
-        <div style={{ padding: '12px 16px', background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', border: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)', borderRadius: 8, color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><AlertCircle size={16} />{error}</span>
-          <button className="btn btn-outline btn-sm" onClick={loadNotifications} style={{ color: 'var(--atlas-danger-strong)', borderColor: 'color-mix(in oklab, var(--status-danger) 30%, transparent)' }}>Retry</button>
+        <div role="alert" className="list-row tone-danger">
+          <span className="tone-icon danger"><AlertCircle size={14} /></span>
+          <span style={{ flex: 1 }}>{error}</span>
+          <button type="button" className="btn btn-outline btn-sm" onClick={loadNotifications}>Try again</button>
         </div>
       )}
 
-      <div className="atlas-card">
-        {loading ? (
-          <div style={{ textAlign: 'center', padding: 40 }}>
-            <Loader2 size={24} className="animate-spin" style={{ margin: '0 auto 8px', color: 'var(--atlas-navy)' }} />
-            <p style={{ color: 'var(--atlas-text-secondary)', fontSize: 13 }}>Loading notifications…</p>
+      <div className="inbox-grid">
+        <div className="atlas-card inbox-card">
+          <div className="inbox-filters">
+            <div className="seg" role="group" aria-label="Show">
+              {filters.map((f) => (
+                <button key={f.id} type="button" aria-pressed={activeCategory === f.id} onClick={() => setActiveCategory(f.id)}>
+                  {f.label}{f.id === 'unread' && f.count > 0 && <span className="inbox-count">{f.count}</span>}
+                </button>
+              ))}
+            </div>
           </div>
-        ) : filteredNotifications.length === 0 ? (
-          <div style={{ padding: 48, textAlign: 'center', color: 'var(--atlas-text-secondary)' }}>
-            <Inbox size={32} style={{ margin: '0 auto 12px', color: 'var(--atlas-text-muted)' }} />
-            <h3 style={{ fontSize: 16, color: 'var(--atlas-navy)', marginBottom: 4 }}>
-              {activeCategory === 'all'
-                ? 'No Notifications'
-                : `No ${activeCategory.charAt(0).toUpperCase() + activeCategory.slice(1)} Notifications`}
-            </h3>
-            <p style={{ fontSize: 13, color: 'var(--atlas-text-muted)' }}>
-              {activeCategory === 'unread'
-                ? 'You have read all notifications.'
-                : 'No alerts currently match this category.'}
-            </p>
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            {filteredNotifications.map((n) => (
-              <div
-                key={n.id}
-                onClick={() => handleNotificationClick(n)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '16px 20px',
-                  borderBottom: '1px solid var(--atlas-grey-light)',
-                  background: !n.isRead ? 'color-mix(in oklab, var(--accent-gold-bright) 5%, transparent)' : 'transparent',
-                  cursor: 'pointer',
-                  transition: 'background 0.15s'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                  <div
-                    style={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: '50%',
-                      background: !n.isRead ? 'var(--atlas-yellow)' : 'var(--atlas-surface-muted)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: !n.isRead ? 'var(--atlas-navy)' : 'var(--atlas-text-secondary)'
-                    }}
-                  >
-                    {getNotificationIcon(n.type)}
-                  </div>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ fontSize: 14, fontWeight: !n.isRead ? 700 : 500, color: 'var(--atlas-navy)' }}>
-                        {n.title}
-                      </span>
-                      {!n.isRead && <span className="badge badge-yellow" style={{ fontSize: 10 }}>Unread</span>}
-                    </div>
-                    <div style={{ fontSize: 12.5, color: 'var(--atlas-text-secondary)', marginTop: 2 }}>{n.subtitle}</div>
-                    <div style={{ fontSize: 11, color: 'var(--atlas-text-muted)', marginTop: 2 }}>{n.type} {n.linkUrl ? `· ${n.linkUrl}` : ''}</div>
-                  </div>
-                </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <span style={{ fontSize: 12, color: 'var(--atlas-text-muted)' }}>
-                    {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  </span>
+          {loading ? (
+            <div className="inbox-list" aria-busy="true">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 58, margin: '6px 10px', borderRadius: 12 }} />)}</div>
+          ) : shown.length === 0 ? (
+            <div className="inbox-empty">
+              <span className="tone-icon"><Inbox size={18} /></span>
+              <h2>{activeCategory === 'unread' ? 'Nothing new' : 'No notifications yet'}</h2>
+              <p>{activeCategory === 'unread' ? 'You have read everything.' : 'Tasks, meetings and leave updates for you will show up here.'}</p>
+            </div>
+          ) : (
+            <div className="inbox-list">
+              {groups.map((g) => (
+                <section key={g.name} aria-label={g.name}>
+                  <h2 className="inbox-day">{g.name}</h2>
+                  {g.items.map((n) => {
+                    const { Icon, tone } = lookOf(n);
+                    return (
+                      <div key={n.id} className={`inbox-row${n.isRead ? '' : ' is-new'}`}>
+                        <button type="button" className="inbox-open" onClick={() => openNotification(n)}>
+                          <span className={`tone-icon ${tone}`}><Icon size={16} /></span>
+                          <span className="inbox-text">
+                            <span className="inbox-title">{plainText(n.title)}{!n.isRead && <span className="sr-only"> (new)</span>}</span>
+                            {n.subtitle && <span className="inbox-sub">{plainText(n.subtitle)}</span>}
+                          </span>
+                          <time dateTime={n.createdAt} title={new Date(n.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}>{whenText(n.createdAt)}</time>
+                        </button>
+                        <span className="inbox-actions">
+                          <button type="button" className="icon-btn" disabled={togglingId === n.id} aria-label={n.isRead ? 'Mark as unread' : 'Mark as read'} title={n.isRead ? 'Mark as unread' : 'Mark as read'} onClick={() => toggleRead(n)}>
+                            {togglingId === n.id ? <Loader2 size={14} className="animate-spin" /> : n.isRead ? <Mail size={14} /> : <MailOpen size={14} />}
+                          </button>
+                          <button type="button" className="icon-btn" disabled={deletingId === n.id} aria-label="Delete" title="Delete" onClick={() => remove(n.id)}>
+                            {deletingId === n.id ? <Loader2 size={14} className="animate-spin" /> : <X size={14} />}
+                          </button>
+                        </span>
+                      </div>
+                    );
+                  })}
+                </section>
+              ))}
+            </div>
+          )}
+        </div>
 
-                  {/* Mark as read / Mark as unread 1-click action (§Feature 3) */}
-                  <button
-                    onClick={(e) => handleToggleReadStatus(e, n)}
-                    disabled={togglingId === n.id}
-                    title={n.isRead ? 'Mark as unread' : 'Mark as read'}
-                    className="btn btn-ghost btn-sm"
-                    style={{
-                      padding: '4px 8px',
-                      fontSize: 11.5,
-                      gap: 4,
-                      color: 'var(--atlas-text-secondary)'
-                    }}
-                  >
-                    {togglingId === n.id ? (
-                      <Loader2 size={13} className="animate-spin" />
-                    ) : n.isRead ? (
-                      <>
-                        <EyeOff size={13} />
-                        <span>Unread</span>
-                      </>
-                    ) : (
-                      <>
-                        <Eye size={13} />
-                        <span>Read</span>
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    onClick={(e) => handleDelete(e, n.id)}
-                    disabled={deletingId === n.id}
-                    title="Dismiss notification"
-                    style={{
-                      background: 'transparent',
-                      border: 'none',
-                      cursor: 'pointer',
-                      color: 'var(--atlas-text-muted)',
-                      padding: 4,
-                      display: 'flex',
-                      alignItems: 'center'
-                    }}
-                  >
-                    {deletingId === n.id ? <Loader2 size={14} className="animate-spin" /> : <X size={14} />}
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        <aside className="atlas-card inbox-side" aria-label="Pop-up alerts">
+          <span className={`tone-icon ${pushStatus.isEnabled ? 'teal' : blocked ? 'danger' : 'kesar'}`}>{pushStatus.isEnabled ? <BellRing size={16} /> : blocked ? <BellOff size={16} /> : <Bell size={16} />}</span>
+          <h2>Pop-up alerts{pushStatus.isEnabled && <span className="badge badge-success"><Check size={11} /> On</span>}</h2>
+          <p>
+            {!pushStatus.isSupported
+              ? 'This browser cannot show pop-ups.'
+              : blocked
+                ? 'Your browser is blocking them. Click the icon beside the web address and allow notifications.'
+                : pushStatus.isEnabled
+                  ? 'You get a pop-up when something new arrives while Atlas is open in a tab.'
+                  : 'See new tasks and meetings even when you are in another tab.'}
+          </p>
+          {pushStatus.isSupported && !blocked && (
+            <button type="button" className={`btn btn-sm ${pushStatus.isEnabled ? 'btn-outline' : 'btn-primary'}`} onClick={handleTogglePush} disabled={pushLoading}>
+              {pushLoading ? <Loader2 size={14} className="animate-spin" /> : pushStatus.isEnabled ? 'Turn off' : 'Turn on'}
+            </button>
+          )}
+          <button type="button" className="inbox-link" onClick={() => navigate('/settings')}>Choose what you get in Settings</button>
+        </aside>
       </div>
     </div>
   );

@@ -1,170 +1,180 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Building2, CalendarDays, Clock, Laptop, LogIn, LogOut, MapPin, Sparkles, Timer, Users } from 'lucide-react';
+import { AlertCircle, Building2, CalendarClock, CalendarDays, Check, Clock, Laptop, LogIn, LogOut, MapPin, PencilLine, Settings2, Sparkles, Timer, UserCheck, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { hrms2026Service, AttendanceLog, WorkMode, hoursBetween } from '../services/hrms2026Service';
-import { holidaysService } from '../services/calendarLeaveService';
-import { HolidayRow } from '../types/database';
+import { hrms2026Service, AttendanceLog, WorkMode } from '../services/hrms2026Service';
+import { attendanceOpsService, AttendanceRegularisation, OvertimeRequest, ShiftItem, WhoIsIn } from '../services/attendanceOpsService';
+import { holidaysService, leaveService } from '../services/calendarLeaveService';
+import { leaveOpsService } from '../services/leaveOpsService';
+import { organisationService } from '../services/organisationService';
 import { usersService } from '../services/usersService';
+import { accessControlService } from '../services/accessControlService';
+import { HolidayRow, LeaveRequestRow } from '../types/database';
 import { Person } from '../data/atlasData';
+import { AtlasDialog } from '../components/AtlasDialog';
 import { UserAvatar } from '../components/UserAvatar';
-import { CountUp, ProgressRing, formatISTTime, useISTClock } from '../components/motion';
-import { getLocalDateString } from '../lib/dateUtils';
-import { AttendanceOpsPanel } from '../components/attendance/AttendanceOpsPanel';
+import { ProgressRing, formatISTTime, useISTClock } from '../components/motion';
+import { Timesheet } from '../components/attendance/Timesheet';
+import { TeamDay } from '../components/attendance/TeamDay';
+import { ShiftSettings } from '../components/attendance/ShiftSettings';
+import { WorkDays } from '../components/attendance/WorkDays';
+import { fromMinutes, hoursSoFar, hoursText, shiftHours as workedHours, toMinutes, WORK_MODE_LABEL } from '../lib/attendance';
+import { formatDay, getLocalDateString } from '../lib/dateUtils';
+import { isDayOff, useWorkWeek } from '../lib/workWeek';
 
 interface AttendanceScreenProps {
   navigate: (path: string) => void;
 }
 
-const SHIFT_HOURS = 9;
-const SHIFT_START = '09:30';
-const GRACE_MINUTES = 30;
-
-const WORK_MODES: { id: WorkMode; label: string; icon: React.ComponentType<{ size?: number }> }[] = [
-  { id: 'office', label: 'Office', icon: Building2 },
-  { id: 'remote', label: 'WFH', icon: Laptop },
-  { id: 'field', label: 'Field', icon: MapPin },
-  { id: 'focus', label: 'Focus', icon: Sparkles },
+const MODES: { id: WorkMode; icon: React.ComponentType<{ size?: number }> }[] = [
+  { id: 'office', icon: Building2 },
+  { id: 'remote', icon: Laptop },
+  { id: 'field', icon: MapPin },
+  { id: 'focus', icon: Sparkles },
 ];
-
-const MODE_BADGE: Record<WorkMode, string> = { office: 'badge-success', remote: 'badge-navy', field: 'badge-yellow', focus: 'badge-indigo' };
-const MODE_LABEL: Record<WorkMode, string> = { office: 'Office', remote: 'WFH', field: 'Field', focus: 'Focus' };
-
-const toMinutes = (hhmm: string) => {
-  const [h, m] = hhmm.split(':').map(Number);
-  return h * 60 + m;
-};
-const fromMinutes = (mins: number) => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(Math.round(mins % 60)).padStart(2, '0')}`;
-const isLate = (clockIn: string) => toMinutes(clockIn) > toMinutes(SHIFT_START) + GRACE_MINUTES;
-const localKey = (d: Date) => getLocalDateString(d);
+const STATUS_BADGE: Record<string, string> = { approved: 'badge-success', rejected: 'badge-danger', cancelled: 'badge-outline' };
+const STATUS_WORD: Record<string, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected', cancelled: 'Cancelled' };
 
 export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({ navigate }) => {
   const { user } = useAuth();
   const now = useISTClock(1000);
+  const isHR = accessControlService.isHR(user);
+  const { week, reload: reloadWeek } = useWorkWeek();
+  const [tab, setTab] = useState<'mine' | 'team' | 'shifts'>('mine');
   const [logs, setLogs] = useState<AttendanceLog[]>([]);
-  const [people, setPeople] = useState<Person[]>([]);
+  const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  const [shift, setShift] = useState<ShiftItem | null>(null);
+  const [leave, setLeave] = useState<LeaveRequestRow[]>([]);
   const [holidays, setHolidays] = useState<HolidayRow[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [people, setPeople] = useState<Person[]>([]);
+  const [team, setTeam] = useState<Set<string>>(new Set());
+  const [whoIn, setWhoIn] = useState<WhoIsIn[]>([]);
+  const [away, setAway] = useState<{ user_id: string; user_name: string; end_date: string }[]>([]);
+  const [fixes, setFixes] = useState<AttendanceRegularisation[]>([]);
+  const [overtime, setOvertime] = useState<OvertimeRequest[]>([]);
+  const [mode, setMode] = useState<WorkMode>('office');
   const [loading, setLoading] = useState(true);
-  const [mutating, setMutating] = useState(false);
-  const [selectedMode, setSelectedMode] = useState<WorkMode>('office');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [formErr, setFormErr] = useState<string | null>(null);
+  const [fix, setFix] = useState<{ day: string; clockIn: string; clockOut: string; mode: WorkMode; reason: string } | null>(null);
+  const [extra, setExtra] = useState<{ day: string; minutes: number; reason: string } | null>(null);
 
-  const loadData = async () => {
-    setError(null);
+  const today = getLocalDateString();
+  const nowHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+  const load = async () => {
+    if (!user?.id) return;
+    setErr(null);
     try {
-      const [attList, dir, holList] = await Promise.all([
-        hrms2026Service.getAttendanceLogs(),
-        usersService.getPeopleDirectory().catch(() => [] as Person[]),
+      const [l, s, lv, h, p, t, w, a, f, o] = await Promise.all([
+        hrms2026Service.getAttendanceLogs({ userId: user.id }),
+        attendanceOpsService.getMyShift(),
+        leaveService.getMyLeaveRequests().catch(() => [] as LeaveRequestRow[]),
         holidaysService.getHolidays().catch(() => [] as HolidayRow[]),
+        usersService.getStaffDirectory(),
+        organisationService.getReportingSubtree().catch(() => []),
+        attendanceOpsService.getWhoIsIn(today),
+        leaveOpsService.getTeamLeaveCalendar(today, today).catch(() => []),
+        attendanceOpsService.getRegularisations(),
+        attendanceOpsService.getOvertimeRequests(),
       ]);
-      setLogs(attList);
-      setPeople(dir);
-      setHolidays(holList);
+      setLogs(l);
+      setShift(s);
+      setLeave(lv);
+      setHolidays(h);
+      setPeople(p);
+      setTeam(new Set(t.map((x) => x.user_id)));
+      setWhoIn(w);
+      setAway(a.filter((x) => x.status === 'approved'));
+      setFixes(f.filter((x) => x.user_id === user.id));
+      setOvertime(o.filter((x) => x.user_id === user.id));
     } catch (e: any) {
-      setError(e?.message || 'Failed to load attendance data');
+      setErr(e?.message || 'Could not load your attendance.');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadData();
-  }, []);
-
-  const todayStr = getLocalDateString();
-  const nowHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-
-  const myLogs = useMemo(
-    () => logs.filter((l) => l.user_id === user?.id).sort((a, b) => b.work_date.localeCompare(a.work_date)),
-    [logs, user?.id]
-  );
-  const myTodayLog = myLogs.find((l) => l.work_date === todayStr) || null;
-  const isClockedIn = myTodayLog?.status === 'clocked_in';
-  const liveHours = (log: AttendanceLog) => (log.status === 'clocked_in' ? hoursBetween(log.clock_in, nowHHMM) : Number(log.hours_worked || 0));
-  const todayHours = myTodayLog ? liveHours(myTodayLog) : 0;
-
-  /** Current Mon–Sun week from real logs. */
-  const week = useMemo(() => {
-    const d = new Date();
-    const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
-    return Array.from({ length: 7 }, (_, i) => {
-      const day = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
-      const key = localKey(day);
-      const log = myLogs.find((l) => l.work_date === key);
-      return {
-        key,
-        label: day.toLocaleDateString('en-IN', { weekday: 'short' }),
-        hours: log ? liveHours(log) : 0,
-        isToday: key === todayStr,
-        isFuture: key > todayStr,
-        holiday: holidays.find((h) => h.holiday_date === key),
-      };
-    });
+    void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [myLogs, todayStr, nowHHMM, holidays]);
-  const weekHours = week.reduce((s, d) => s + d.hours, 0);
+  }, [user?.id]);
 
-  /** Last 5 weeks heatmap (Mon-aligned). */
-  const heatmap = useMemo(() => {
-    const d = new Date();
-    const start = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7) - 28);
-    return Array.from({ length: 35 }, (_, i) => {
-      const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
-      const key = localKey(day);
-      const log = myLogs.find((l) => l.work_date === key);
-      return {
-        key,
-        day,
-        hours: log ? liveHours(log) : 0,
-        weekend: day.getDay() === 0 || day.getDay() === 6,
-        holiday: holidays.find((h) => h.holiday_date === key),
-        future: key > todayStr,
-        late: log ? isLate(log.clock_in) : false,
-      };
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [myLogs, todayStr, holidays]);
+  const log = logs.find((l) => l.work_date === today) || null;
+  const onShift = log?.status === 'clocked_in';
+  const hoursOf = (l: AttendanceLog) => l.clock_out ? workedHours(l.clock_in, l.clock_out) : l.work_date === today ? hoursSoFar(l.clock_in, nowHHMM) : 0;
+  const shiftHours = Number(shift?.working_hours) || 9;
+  const start = shift?.start_time.slice(0, 5) || '09:30';
+  const end = shift?.end_time.slice(0, 5) || '18:30';
 
-  const completedLogs = myLogs.filter((l) => l.clock_in);
-  const avgCheckIn = completedLogs.length
-    ? fromMinutes(completedLogs.slice(0, 20).reduce((s, l) => s + toMinutes(l.clock_in), 0) / Math.min(20, completedLogs.length))
-    : '—';
-  const onTimeRate = completedLogs.length
-    ? Math.round((completedLogs.filter((l) => !isLate(l.clock_in)).length / completedLogs.length) * 100)
-    : 0;
+  const monday = getLocalDateString(new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)));
+  const weekHours = logs.filter((l) => l.work_date >= monday).reduce((s, l) => s + hoursOf(l), 0);
+  const weekDays = Array.from({ length: 7 }, (_, i) => getLocalDateString(new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7) + i))).filter((d) => !isDayOff(d, week) && !holidays.some((h) => h.holiday_date === d)).length;
+  const holidayToday = holidays.find((h) => h.holiday_date === today)?.name;
+  const freeToday = holidayToday ? `Today is a holiday: ${holidayToday}.` : isDayOff(today, week) ? 'Today is your day off.' : leave.some((l) => l.status === 'approved' && l.start_date <= today && l.end_date >= today) ? 'You are on leave today.' : '';
+  const recent = logs.filter((l) => l.work_date.slice(0, 7) === getLocalDateString(month).slice(0, 7));
+  const onTime = recent.filter((l) => !l.late_minutes).length;
+  const usualIn = recent.length ? fromMinutes(recent.reduce((s, l) => s + toMinutes(l.clock_in), 0) / recent.length) : null;
+  const monthName = month.toLocaleDateString('en-IN', { month: 'long' });
 
-  const teamToday = useMemo(() => logs.filter((l) => l.work_date === todayStr), [logs, todayStr]);
-  const presentCount = teamToday.filter((l) => l.status === 'clocked_in').length;
-  const modeCounts = teamToday.reduce<Record<string, number>>((acc, l) => ({ ...acc, [l.work_mode]: (acc[l.work_mode] || 0) + 1 }), {});
+  const teamPeople = useMemo(() => {
+    const everyone = isHR || user?.role === 'ceo';
+    return people.filter((p) => p.id !== user?.id && (everyone || team.has(p.id)));
+  }, [people, team, isHR, user?.id, user?.role]);
+  const waitingFixes = useMemo(() => new Set(fixes.filter((f) => f.status === 'pending').map((f) => f.work_date)), [fixes]);
+  const requests = [
+    ...fixes.map((f) => ({ id: f.id, at: f.created_at, icon: CalendarClock, title: `Fix ${formatDay(f.work_date)}`, note: `${f.requested_clock_in} to ${f.requested_clock_out || 'still in'} · ${f.reason}`, status: f.status, comment: f.review_comment })),
+    ...overtime.map((o) => ({ id: o.id, at: o.created_at, icon: Timer, title: `Overtime on ${formatDay(o.work_date)}`, note: `${hoursText(o.requested_minutes / 60)} · ${o.reason}`, status: o.status, comment: null as string | null | undefined })),
+  ].sort((a, b) => b.at.localeCompare(a.at));
 
-  const handleToggleClock = async () => {
-    if (!user?.id || mutating) return;
-    setMutating(true);
-    setError(null);
+  const act = async (fn: () => Promise<unknown>, ok?: string) => {
+    if (busy) return;
+    setBusy(true);
+    setErr(null);
+    setMsg(null);
     try {
-      if (isClockedIn && myTodayLog) await hrms2026Service.clockOut(myTodayLog.id);
-      else await hrms2026Service.clockIn(user.id, selectedMode, user.location || 'India');
-      await loadData();
+      await fn();
+      if (ok) setMsg(ok);
+      await load();
+      window.dispatchEvent(new Event('atlas:refresh-data'));
     } catch (e: any) {
-      setError(e?.message || 'Could not update attendance');
+      setErr(e?.message || 'That was not saved.');
     } finally {
-      setMutating(false);
+      setBusy(false);
     }
   };
 
-  const handleModeChange = async (mode: WorkMode) => {
-    setSelectedMode(mode);
-    if (isClockedIn && myTodayLog) {
-      setError(null);
-      try {
-        await hrms2026Service.switchWorkMode(myTodayLog.id, mode);
-        await loadData();
-      } catch (e: any) {
-        setError(e?.message || 'Could not update work mode');
-      }
+  const pickMode = (m: WorkMode) => {
+    setMode(m);
+    if (onShift && log) void act(() => hrms2026Service.switchWorkMode(log.id, m));
+  };
+
+  const openFix = (day: string, l?: AttendanceLog) => {
+    setFormErr(null);
+    setFix({ day, clockIn: l?.clock_in || start, clockOut: l?.clock_out || end, mode: l?.work_mode || 'office', reason: '' });
+  };
+
+  const send = async (e: React.FormEvent, fn: () => Promise<unknown>, close: () => void, ok: string) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setFormErr(null);
+    try {
+      await fn();
+      close();
+      setMsg(ok);
+      await load();
+      window.dispatchEvent(new Event('atlas:refresh-data'));
+    } catch (ex: any) {
+      setFormErr(ex?.message || 'The request was not sent.');
+    } finally {
+      setBusy(false);
     }
   };
 
-  const activeMode = myTodayLog?.work_mode || selectedMode;
+  const activeMode = log?.work_mode || mode;
+  const byMode = MODES.map((m) => ({ ...m, list: whoIn.filter((w) => w.work_mode === m.id).map((w) => ({ ...w, person: people.find((p) => p.id === w.user_id) })).filter((w) => w.person) })).filter((m) => m.list.length);
 
   return (
     <div>
@@ -175,335 +185,173 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({ navigate }) 
               <span className="badge badge-yellow">Attendance</span>
               <span className="badge">{now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
             </div>
-            <h1 className="hero-title">
-              {isClockedIn ? (
-                <>
-                  You’re <em>on shift</em>
-                </>
-              ) : myTodayLog ? (
-                <>
-                  Shift <em>done</em> for today
-                </>
-              ) : (
-                <>
-                  Ready when <em>you are</em>
-                </>
-              )}
-            </h1>
+            <h1 className="hero-title">{onShift ? <>You’re <em>on shift</em></> : log ? <>Done for <em>today</em></> : freeToday ? <>Enjoy your <em>day off</em></> : <>Ready when <em>you are</em></>}</h1>
             <p className="hero-subtitle">
-              General shift {SHIFT_START} – {fromMinutes(toMinutes(SHIFT_START) + SHIFT_HOURS * 60)} IST · {GRACE_MINUTES}-minute grace for check-in.
+              {log ? `In at ${log.clock_in}${log.clock_out ? `, out at ${log.clock_out}` : ''}. ` : ''}{freeToday ? `${freeToday} ${log ? '' : 'Clock in only if you are working.'}` : `Your shift is ${start} to ${end}. You are late after ${fromMinutes(toMinutes(start) + (shift?.grace_minutes ?? 15))}.`}
             </p>
-
-            <div role="radiogroup" aria-label="Work mode" style={{ display: 'inline-flex', marginTop: 18, padding: 3, gap: 2, borderRadius: 'var(--radius-md)', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)' }}>
-              {WORK_MODES.map((m) => {
-                const Icon = m.icon;
-                const active = activeMode === m.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => handleModeChange(m.id)}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      padding: '0.45rem 0.85rem',
-                      borderRadius: 8,
-                      border: 'none',
-                      cursor: 'pointer',
-                      fontSize: '0.82rem',
-                      fontWeight: 500,
-                      color: active ? '#121214' : 'rgba(255,255,255,0.75)',
-                      background: active ? '#fff' : 'transparent',
-                      boxShadow: active ? '0 2px 8px rgba(0,0,0,0.25)' : 'none',
-                      transition: 'all 240ms var(--ease-out)',
-                    }}
-                  >
-                    <Icon size={14} />
-                    {m.label}
-                  </button>
-                );
-              })}
+            <div role="radiogroup" aria-label="Where you are working" className="seg" style={{ marginTop: 18 }}>
+              {MODES.map((m) => (
+                <button key={m.id} type="button" role="radio" aria-checked={activeMode === m.id} aria-pressed={activeMode === m.id} disabled={busy || Boolean(log && !onShift)} onClick={() => pickMode(m.id)}><m.icon size={14} /> {WORK_MODE_LABEL[m.id]}</button>
+              ))}
             </div>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 22, flexWrap: 'wrap' }}>
-            <ProgressRing value={(todayHours / SHIFT_HOURS) * 100} size={132} stroke={9} track="rgba(255,255,255,0.1)">
-              <span className="tabular-nums" style={{ display: 'block', fontSize: '1.7rem', fontWeight: 600, letterSpacing: '-0.04em' }}>
-                {todayHours.toFixed(1)}h
-              </span>
-              <span style={{ display: 'block', fontSize: '0.7rem', color: 'rgba(255,255,255,0.55)' }}>of {SHIFT_HOURS}h today</span>
+            <ProgressRing value={((log ? hoursOf(log) : 0) / shiftHours) * 100} size={132} stroke={9} track="rgba(255,255,255,0.1)">
+              <span className="tabular-nums" style={{ display: 'block', fontSize: '1.45rem', fontWeight: 600, letterSpacing: '-0.03em' }}>{hoursText(log ? hoursOf(log) : 0)}</span>
+              <span style={{ display: 'block', fontSize: '0.7rem', color: 'rgba(255,255,255,0.6)' }}>of {hoursText(shiftHours)}</span>
             </ProgressRing>
             <div style={{ display: 'grid', gap: 10 }}>
               <div>
-                <div style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.55)' }}>India Standard Time</div>
-                <div className="tabular-nums" style={{ fontSize: '2.1rem', fontWeight: 600, letterSpacing: '-0.045em', lineHeight: 1.1 }}>
-                  {formatISTTime(now, true)}
-                </div>
+                <div style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.6)' }}>India time</div>
+                <div className="tabular-nums" style={{ fontSize: '2.1rem', fontWeight: 600, letterSpacing: '-0.045em', lineHeight: 1.1 }}>{formatISTTime(now, true)}</div>
               </div>
-              <button type="button" className={`btn btn-lg ${isClockedIn ? 'btn-outline' : 'btn-primary'}`} onClick={handleToggleClock} disabled={mutating}>
-                {isClockedIn ? <LogOut size={16} /> : <LogIn size={16} />}
-                {mutating ? 'Saving…' : isClockedIn ? 'Clock out' : myTodayLog ? 'Resume shift' : 'Clock in'}
-              </button>
+              {log && !onShift ? (
+                <button type="button" className="btn btn-lg btn-outline" disabled={waitingFixes.has(today)} onClick={() => openFix(today, log)}><PencilLine size={16} /> {waitingFixes.has(today) ? 'Fix requested' : 'Fix today’s times'}</button>
+              ) : (
+                <button type="button" className={`btn btn-lg ${onShift ? 'btn-outline' : 'btn-primary'}`} disabled={busy || loading}
+                  onClick={() => act(() => (onShift ? hrms2026Service.clockOut(log!.id) : hrms2026Service.clockIn(user!.id, mode, user!.location || 'India')), onShift ? 'You are clocked out. See you tomorrow.' : 'You are clocked in.')}>
+                  {onShift ? <LogOut size={16} /> : <LogIn size={16} />} {busy ? 'Saving…' : onShift ? 'Clock out' : 'Clock in'}
+                </button>
+              )}
             </div>
           </div>
         </div>
       </section>
 
       <div className="page-container">
-        {error && (
-          <div role="alert" className="list-row tone-danger" style={{ marginBottom: 14 }}>
-            <span className="list-row-main"><span className="list-row-title" style={{ whiteSpace: 'normal' }}>{error}</span></span>
+        {msg && <div role="status" className="list-row" style={{ marginBottom: 12 }}><span className="tone-icon teal"><Check size={14} /></span><span>{msg}</span></div>}
+        {err && <div role="alert" className="list-row tone-danger" style={{ marginBottom: 12 }}><span className="tone-icon danger"><AlertCircle size={14} /></span><span>{err}</span></div>}
+
+        {(teamPeople.length > 0 || isHR) && (
+          <div className="seg" role="tablist" aria-label="Attendance views" style={{ marginBottom: 14 }}>
+            <button type="button" role="tab" aria-selected={tab === 'mine'} onClick={() => setTab('mine')}><CalendarDays size={14} /> My attendance</button>
+            {teamPeople.length > 0 && <button type="button" role="tab" aria-selected={tab === 'team'} onClick={() => setTab('team')}><Users size={14} /> {isHR || user?.role === 'ceo' ? 'Everyone' : 'My team'} ({teamPeople.length})</button>}
+            {isHR && <button type="button" role="tab" aria-selected={tab === 'shifts'} onClick={() => setTab('shifts')}><Settings2 size={14} /> Shifts and days</button>}
           </div>
         )}
-        <div className="kpi-grid">
-          <div className="kpi-card">
-            <div className="kpi-label">
-              <span>This week</span>
-              <CalendarDays size={15} />
-            </div>
-            <div className="kpi-value">
-              <CountUp value={weekHours} decimals={1} />h
-            </div>
-            <div className="kpi-meta">Target {SHIFT_HOURS * 5}h · {Math.max(0, SHIFT_HOURS * 5 - weekHours).toFixed(1)}h to go</div>
-          </div>
-          <div className="kpi-card">
-            <div className="kpi-label">
-              <span>Average check-in</span>
-              <Clock size={15} />
-            </div>
-            <div className="kpi-value">{avgCheckIn}</div>
-            <div className="kpi-meta">Shift starts {SHIFT_START}</div>
-          </div>
-          <div className="kpi-card">
-            <div className="kpi-label">
-              <span>On-time rate</span>
-              <Timer size={15} />
-            </div>
-            <div className="kpi-value">
-              <CountUp value={onTimeRate} />%
-            </div>
-            <div className="kpi-meta">{completedLogs.length} recorded day{completedLogs.length === 1 ? '' : 's'}</div>
-          </div>
-          <div className="kpi-card">
-            <div className="kpi-label">
-              <span>Team present now</span>
-              <Users size={15} />
-            </div>
-            <div className="kpi-value">
-              <CountUp value={presentCount} />
-              <span style={{ fontSize: '1rem', color: 'var(--text-muted)', fontWeight: 500 }}> / {people.length || '—'}</span>
-            </div>
-            <div className="kpi-meta">
-              {modeCounts.office || 0} office · {modeCounts.remote || 0} WFH · {modeCounts.focus || 0} focus
-            </div>
-          </div>
-        </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: '0.875rem', marginBottom: '1.25rem' }}>
-          {/* Week chart */}
-          <div className="atlas-card">
-            <div className="card-header">
-              <div>
-                <h2>This week</h2>
-                <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 2 }}>Hours per day against the {SHIFT_HOURS}h shift</p>
+        {tab === 'team' ? <TeamDay people={teamPeople} holidays={holidays} week={week} navigate={navigate} /> : tab === 'shifts' && isHR ? <div className="stack" style={{ gap: '0.875rem' }}><WorkDays week={week} onSaved={reloadWeek} /><ShiftSettings /></div> : (
+          <>
+            <div className="kpi-grid">
+              <div className="kpi-card">
+                <div className="kpi-label"><span>This week</span><CalendarDays size={15} /></div>
+                <div className="kpi-value">{hoursText(weekHours)}</div>
+                <div className="meter" style={{ margin: '4px 0 2px' }}><span style={{ width: `${Math.min(100, (weekHours / (shiftHours * Math.max(1, weekDays))) * 100)}%` }} /></div>
+                <div className="kpi-meta">of {hoursText(shiftHours * weekDays)} in {weekDays} day{weekDays === 1 ? '' : 's'}</div>
+              </div>
+              <div className="kpi-card">
+                <div className="kpi-label"><span>Days in, {monthName}</span><UserCheck size={15} /></div>
+                <div className="kpi-value">{recent.length}</div>
+                <div className="kpi-meta">{hoursText(recent.reduce((s, l) => s + hoursOf(l), 0))} in total</div>
+              </div>
+              <div className="kpi-card">
+                <div className="kpi-label"><span>On time, {monthName}</span><Timer size={15} /></div>
+                <div className="kpi-value">{recent.length ? `${onTime} of ${recent.length}` : 'No days yet'}</div>
+                <div className="kpi-meta">{!recent.length ? 'Nothing recorded this month' : recent.length - onTime === 0 ? 'Never late' : `Late ${recent.length - onTime} time${recent.length - onTime === 1 ? '' : 's'}`}</div>
+              </div>
+              <div className="kpi-card">
+                <div className="kpi-label"><span>You usually come in at</span><Clock size={15} /></div>
+                <div className="kpi-value">{usualIn || 'No days yet'}</div>
+                <div className="kpi-meta">{monthName} average</div>
               </div>
             </div>
-            <div className="card-body">
-              <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-end', gap: 12, height: 180 }}>
-                <div style={{ position: 'absolute', left: 0, right: 0, bottom: `${(SHIFT_HOURS / 11) * 100}%`, borderTop: '1px dashed var(--border-strong)' }}>
-                  <span style={{ position: 'absolute', right: 0, top: -18, fontSize: '0.68rem', color: 'var(--text-muted)' }}>{SHIFT_HOURS}h</span>
+
+            <div className="attendance-grid">
+              {loading ? <div className="skeleton" style={{ height: 420, borderRadius: 'var(--radius-lg)' }} /> : (
+                <Timesheet month={month} onMonth={setMonth} logs={logs} leave={leave} holidays={holidays} shift={shift} week={week} joined={user?.joined_date} nowHHMM={nowHHMM} waiting={waitingFixes} onFix={openFix} />
+              )}
+
+              <div style={{ display: 'grid', gap: '0.875rem' }}>
+                <div className="atlas-card">
+                  <div className="card-header"><div><h2>My requests</h2><p className="card-sub">Your manager approves these.</p></div></div>
+                  <div className="card-body stack">
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <button type="button" className="btn btn-outline btn-sm" onClick={() => openFix(today, log || undefined)}><CalendarClock size={13} /> Fix a missed punch</button>
+                      <button type="button" className="btn btn-outline btn-sm" onClick={() => { setFormErr(null); setExtra({ day: today, minutes: 60, reason: '' }); }}><Timer size={13} /> Ask for overtime</button>
+                    </div>
+                    {requests.length === 0 && <span className="card-sub">Nothing requested yet.</span>}
+                    {requests.slice(0, 6).map((r) => (
+                      <div key={r.id} className="list-row">
+                        <span className="tone-icon"><r.icon size={14} /></span>
+                        <span className="list-row-main">
+                          <span className="list-row-title" style={{ display: 'block' }}>{r.title}</span>
+                          <span className="list-row-meta" style={{ display: 'block', whiteSpace: 'normal' }}>{r.note}</span>
+                          {r.comment && <span className="list-row-meta" style={{ display: 'block', whiteSpace: 'normal' }}>“{r.comment}”</span>}
+                        </span>
+                        <span className={`badge ${STATUS_BADGE[r.status] || 'badge-yellow'}`}>{STATUS_WORD[r.status] || r.status}</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-                {week.map((d, i) => (
-                  <div key={d.key} style={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center', gap: 6 }} title={d.holiday ? d.holiday.name : `${d.hours.toFixed(1)}h`}>
-                    {d.hours > 0 && <span className="tabular-nums" style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>{d.hours.toFixed(1)}</span>}
-                    <span
-                      style={{
-                        width: '100%',
-                        maxWidth: 40,
-                        height: d.hours > 0 ? `${Math.min(100, (d.hours / 11) * 100)}%` : 6,
-                        borderRadius: 8,
-                        background: d.holiday
-                          ? 'repeating-linear-gradient(-45deg, var(--accent-gold-soft) 0 4px, transparent 4px 8px)'
-                          : d.hours >= SHIFT_HOURS
-                          ? 'var(--brand-gradient)'
-                          : d.hours > 0
-                          ? 'color-mix(in oklab, var(--kesar-500) 45%, var(--surface-sunken))'
-                          : 'var(--surface-sunken)',
-                        outline: d.isToday ? '2px solid var(--accent-gold-bright)' : 'none',
-                        outlineOffset: 2,
-                        transformOrigin: 'bottom',
-                        animation: `growY 800ms var(--ease-out) ${i * 60}ms both`,
-                      }}
-                    />
-                    <span style={{ fontSize: '0.72rem', fontWeight: d.isToday ? 600 : 400, color: d.isToday ? 'var(--text-primary)' : 'var(--text-muted)' }}>{d.label}</span>
+
+                <div className="atlas-card">
+                  <div className="card-header"><div><h2>Who’s in today</h2><p className="card-sub">{byMode.reduce((s, m) => s + m.list.length, 0)} of {people.length || '…'} people</p></div></div>
+                  <div className="card-body" style={{ display: 'grid', gap: 14 }}>
+                    {byMode.length === 0 && !loading && <span className="card-sub">Nobody has clocked in yet.</span>}
+                    {byMode.map((m) => (
+                      <section key={m.id}>
+                        <h3 className="group-title" style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 7 }}><m.icon size={13} /> {WORK_MODE_LABEL[m.id]} ({m.list.length})</h3>
+                        <div className="person-chips">
+                          {m.list.map((w) => (
+                            <button key={w.user_id} type="button" className="person-chip" onClick={() => navigate(`/person/${w.user_id}`)}>
+                              <UserAvatar name={w.person!.name} src={w.person!.avatar} size={24} /> {w.user_id === user?.id ? 'You' : w.person!.name}{!w.on_shift && <small>left</small>}
+                            </button>
+                          ))}
+                        </div>
+                      </section>
+                    ))}
+                    {away.length > 0 && (
+                      <section>
+                        <h3 className="group-title" style={{ marginBottom: 7 }}>On leave ({away.length})</h3>
+                        <div className="person-chips">
+                          {away.map((a) => <button key={a.user_id} type="button" className="person-chip" onClick={() => navigate(`/person/${a.user_id}`)}><UserAvatar name={a.user_name} src={people.find((p) => p.id === a.user_id)?.avatar} size={24} /> {a.user_id === user?.id ? 'You' : a.user_name}<small>until {formatDay(a.end_date)}</small></button>)}
+                        </div>
+                      </section>
+                    )}
                   </div>
-                ))}
+                </div>
               </div>
             </div>
-          </div>
-
-          {/* Heatmap */}
-          <div className="atlas-card">
-            <div className="card-header">
-              <div>
-                <h2>Last five weeks</h2>
-                <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 2 }}>Darker = longer day · ring = late check-in</p>
-              </div>
-            </div>
-            <div className="card-body">
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6 }}>
-                {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
-                  <span key={i} style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textAlign: 'center' }}>{d}</span>
-                ))}
-                {heatmap.map((c, i) => {
-                  const intensity = Math.min(1, c.hours / 10);
-                  return (
-                    <span
-                      key={c.key}
-                      title={`${c.day.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}${c.holiday ? ` · ${c.holiday.name}` : c.hours ? ` · ${c.hours.toFixed(1)}h` : ''}`}
-                      style={{
-                        aspectRatio: '1.6',
-                        borderRadius: 7,
-                        display: 'grid',
-                        placeItems: 'center',
-                        fontSize: '0.68rem',
-                        color: intensity > 0.6 ? '#fff' : 'var(--text-muted)',
-                        background: c.holiday
-                          ? 'var(--accent-gold-soft)'
-                          : c.hours > 0
-                          ? `color-mix(in oklab, var(--kesar-500) ${Math.round(25 + intensity * 75)}%, var(--surface-sunken))`
-                          : c.weekend
-                          ? 'transparent'
-                          : 'var(--surface-sunken)',
-                        border: c.weekend && !c.hours ? '1px dashed var(--border-subtle)' : '1px solid transparent',
-                        boxShadow: c.late ? 'inset 0 0 0 2px var(--status-warning)' : 'none',
-                        opacity: c.future ? 0.35 : 1,
-                        animation: `popIn 420ms var(--ease-spring) ${i * 12}ms both`,
-                      }}
-                    >
-                      {c.holiday ? '🎉' : c.day.getDate()}
-                    </span>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Team pulse */}
-        <div className="atlas-card" style={{ marginBottom: '1.25rem' }}>
-          <div className="card-header">
-            <div>
-              <h2>Who’s in today</h2>
-              <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 2 }}>{presentCount} on shift across {new Set(teamToday.map((t) => t.location?.split(/[·,]/)[0].trim())).size} cities</p>
-            </div>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate('/people')}>
-              Directory
-            </button>
-          </div>
-          <div className="card-body" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 10 }}>
-            {loading ? (
-              [0, 1, 2, 3].map((i) => <div key={i} className="skeleton" style={{ height: 62, borderRadius: 12 }} />)
-            ) : teamToday.length === 0 ? (
-              <div className="empty-state" style={{ gridColumn: '1 / -1' }}>Nobody has clocked in yet today.</div>
-            ) : (
-              teamToday.map((entry) => {
-                const person = people.find((p) => p.id === entry.user_id);
-                const displayName = person?.name || (entry.user_id === user?.id ? user?.name : 'Teammate') || 'Teammate';
-                return (
-                  <div
-                    key={entry.id}
-                    className="interactive-card-btn"
-                    style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0.65rem 0.75rem', borderRadius: 12, border: '1px solid var(--border-subtle)', background: 'var(--surface-card)' }}
-                    onClick={() => person && navigate(`/person/${person.id}`)}
-                  >
-                    <UserAvatar name={displayName} src={person?.avatar} size={36} status={entry.status === 'clocked_in' ? 'available' : 'offline'} showStatus />
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ fontSize: '0.86rem', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{displayName}</div>
-                      <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', overflow: 'hidden' }}>
-                        <MapPin size={11} style={{ flexShrink: 0 }} />
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{entry.location}</span>
-                      </div>
-                    </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <span className={`badge ${MODE_BADGE[entry.work_mode]}`}>{MODE_LABEL[entry.work_mode]}</span>
-                      <div className="tabular-nums" style={{ fontSize: '0.7rem', color: isLate(entry.clock_in) ? 'var(--atlas-warning-strong)' : 'var(--text-muted)', marginTop: 3 }}>
-                        in {entry.clock_in}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-
-        {/* Timesheet */}
-        <div className="atlas-card">
-          <div className="card-header">
-            <h2>My timesheet</h2>
-            <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{myLogs.length} entries</span>
-          </div>
-          {myLogs.length === 0 ? (
-            <div className="card-body">
-              <div className="empty-state">Clock in to start your timesheet.</div>
-            </div>
-          ) : (
-            <div className="table-scroll" tabIndex={0} role="region" aria-label="My attendance log">
-              <table className="atlas-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Date</th>
-                    <th scope="col">Mode</th>
-                    <th scope="col">In</th>
-                    <th scope="col">Out</th>
-                    <th scope="col" style={{ textAlign: 'right' }}>Hours</th>
-                    <th scope="col">Location</th>
-                    <th scope="col">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {myLogs.map((row) => {
-                    const hours = liveHours(row);
-                    return (
-                      <tr key={row.id}>
-                        <td style={{ whiteSpace: 'nowrap', fontWeight: 500 }}>
-                          {new Date(`${row.work_date}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}
-                        </td>
-                        <td>
-                          <span className={`badge ${MODE_BADGE[row.work_mode]}`}>{MODE_LABEL[row.work_mode]}</span>
-                        </td>
-                        <td className="tabular-nums">
-                          {row.clock_in}
-                          {isLate(row.clock_in) && (
-                            <span className="badge badge-yellow" style={{ marginLeft: 6 }}>
-                              Late
-                            </span>
-                          )}
-                        </td>
-                        <td className="tabular-nums">{row.clock_out || '—'}</td>
-                        <td className="tabular-nums" style={{ textAlign: 'right', fontWeight: 600, color: hours < SHIFT_HOURS - 1 && row.status === 'completed' ? 'var(--atlas-warning-strong)' : undefined }}>
-                          {hours.toFixed(1)}h
-                        </td>
-                        <td style={{ color: 'var(--text-secondary)' }}>{row.location}</td>
-                        <td>
-                          <span className={`badge badge-dot ${row.status === 'clocked_in' ? 'badge-yellow' : 'badge-success'}`}>
-                            {row.status === 'clocked_in' ? 'On shift' : 'Complete'}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-        <AttendanceOpsPanel />
+          </>
+        )}
       </div>
+
+      <AtlasDialog isOpen={Boolean(fix)} onClose={() => setFix(null)} title="Fix a day" subtitle="Your manager checks it, then the times change" maxWidth={480} titleId="fix-dialog">
+        {fix && (
+          <form className="stack" style={{ gap: 14 }} onSubmit={(e) => send(e, () => attendanceOpsService.submitRegularisation({ userId: user!.id, workDate: fix.day, clockIn: fix.clockIn, clockOut: fix.clockOut, workMode: fix.mode, reason: fix.reason.trim() }), () => setFix(null), 'Sent to your manager.')}>
+            {formErr && <div role="alert" className="list-row tone-danger"><span className="tone-icon danger"><AlertCircle size={14} /></span><span>{formErr}</span></div>}
+            <div className="form-grid">
+              <label className="atlas-field"><span className="atlas-label">Day</span><input className="atlas-input" type="date" required max={today} value={fix.day} onChange={(e) => { const l = logs.find((x) => x.work_date === e.target.value); setFix({ ...fix, day: e.target.value, ...(l ? { clockIn: l.clock_in, clockOut: l.clock_out || end, mode: l.work_mode } : {}) }); }} /></label>
+              <label className="atlas-field"><span className="atlas-label">You worked from</span><select className="atlas-select" value={fix.mode} onChange={(e) => setFix({ ...fix, mode: e.target.value as WorkMode })}>{MODES.map((m) => <option key={m.id} value={m.id}>{WORK_MODE_LABEL[m.id]}</option>)}</select></label>
+              <label className="atlas-field"><span className="atlas-label">Came in at</span><input className="atlas-input" type="time" required value={fix.clockIn} onChange={(e) => setFix({ ...fix, clockIn: e.target.value })} /></label>
+              <label className="atlas-field"><span className="atlas-label">Left at</span><input className="atlas-input" type="time" required value={fix.clockOut} onChange={(e) => setFix({ ...fix, clockOut: e.target.value })} /></label>
+            </div>
+            <label className="atlas-field"><span className="atlas-label">What happened?</span><textarea className="atlas-input" required rows={2} placeholder="Forgot to clock out before the train" value={fix.reason} onChange={(e) => setFix({ ...fix, reason: e.target.value })} /></label>
+            <div className="form-actions">
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setFix(null)}>Cancel</button>
+              <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>Send request</button>
+            </div>
+          </form>
+        )}
+      </AtlasDialog>
+
+      <AtlasDialog isOpen={Boolean(extra)} onClose={() => setExtra(null)} title="Ask for overtime" subtitle="Your manager approves it before it counts" maxWidth={440} titleId="overtime-dialog">
+        {extra && (
+          <form className="stack" style={{ gap: 14 }} onSubmit={(e) => send(e, () => attendanceOpsService.submitOvertime({ userId: user!.id, workDate: extra.day, minutes: extra.minutes, reason: extra.reason.trim() }), () => setExtra(null), 'Sent to your manager.')}>
+            {formErr && <div role="alert" className="list-row tone-danger"><span className="tone-icon danger"><AlertCircle size={14} /></span><span>{formErr}</span></div>}
+            <div className="form-grid">
+              <label className="atlas-field"><span className="atlas-label">Day</span><input className="atlas-input" type="date" required value={extra.day} onChange={(e) => setExtra({ ...extra, day: e.target.value })} /></label>
+              <label className="atlas-field"><span className="atlas-label">Extra time</span><select className="atlas-select" value={extra.minutes} onChange={(e) => setExtra({ ...extra, minutes: Number(e.target.value) })}>{[30, 60, 90, 120, 180, 240].map((m) => <option key={m} value={m}>{hoursText(m / 60)}</option>)}</select></label>
+            </div>
+            <label className="atlas-field"><span className="atlas-label">What is it for?</span><textarea className="atlas-input" required rows={2} value={extra.reason} onChange={(e) => setExtra({ ...extra, reason: e.target.value })} /></label>
+            <div className="form-actions">
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setExtra(null)}>Cancel</button>
+              <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>Send request</button>
+            </div>
+          </form>
+        )}
+      </AtlasDialog>
     </div>
   );
 };

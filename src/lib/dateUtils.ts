@@ -133,3 +133,42 @@ export function formatShortDate(value?: string | null): string {
   if (Number.isNaN(dt.getTime())) return trimmed;
   return dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
+
+/** "2026-12-22" or a timestamp becomes "22 Dec", with the year when it is not this year. */
+export function formatDay(value?: string | null, options: Intl.DateTimeFormatOptions = {}): string {
+  if (!value) return '';
+  const d = new Date(value.length === 10 ? `${value}T00:00:00` : value);
+  const year = d.getFullYear() === new Date().getFullYear() ? undefined : ('numeric' as const);
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year, ...options });
+}
+
+/** Whole days from today to a date: 0 today, 1 tomorrow, -1 yesterday. */
+export function daysUntil(day: string, today: string = getLocalDateString()): number {
+  return Math.round((new Date(`${day.slice(0, 10)}T00:00:00`).getTime() - new Date(`${today}T00:00:00`).getTime()) / 86_400_000);
+}
+
+/** The date a number of days from today, as YYYY-MM-DD. */
+export function dayFromNow(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return getLocalDateString(d);
+}
+
+/** Has this meeting finished? Nobody closes a meeting by hand, so its own time decides. */
+export function isMeetingOver(m: { startsAt?: string | null; date?: string | null; durationMinutes?: number | null }, now: Date = new Date()): boolean {
+  if (m.startsAt) return new Date(m.startsAt).getTime() + (m.durationMinutes || 45) * 60_000 < now.getTime();
+  return Boolean(m.date) && m.date!.slice(0, 10) < getLocalDateString(now);
+}
+
+/** "15:30" becomes "3:30 PM IST", the way meeting times are kept. */
+export function meetingTimeText(hhmm: string): string {
+  const [h, m] = hhmm.split(':').map(Number);
+  return `${h % 12 || 12}:${String(m || 0).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'} IST`;
+}
+
+/** Indian financial year quarter: December 2026 is "Q3 FY27". */
+export function fiscalQuarter(d: Date = new Date()): string {
+  const month = (d.getMonth() + 9) % 12; // April is 0
+  const year = d.getFullYear() + (d.getMonth() >= 3 ? 1 : 0);
+  return `Q${Math.floor(month / 3) + 1} FY${String(year).slice(-2)}`;
+}

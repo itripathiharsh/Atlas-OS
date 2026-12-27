@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { NO_PAY_RIGHTS, PayRights } from '../lib/payRights';
 
 function ensureDb(): void {
   if (!isSupabaseConfigured) throw new Error('Supabase not configured');
@@ -25,6 +26,8 @@ export interface PayrollRunItemDetail {
   hra: number;
   allowances: number;
   overtime_pay: number;
+  bonus?: number;
+  arrears?: number;
   reimbursements: number;
   lop_days: number;
   lop_deduction: number;
@@ -39,6 +42,18 @@ export interface PayrollRunItemDetail {
   net_pay: number;
 }
 
+export interface SalaryAssignment {
+  id: string;
+  employee_id: string;
+  annual_ctc: number;
+  monthly_basic: number;
+  monthly_hra: number;
+  monthly_allowances: number;
+  monthly_fixed_deductions: number;
+  effective_from: string;
+  reason?: string | null;
+}
+
 export interface SalaryStructure {
   id: string;
   name: string;
@@ -46,6 +61,13 @@ export interface SalaryStructure {
   basic_pct: number;
   hra_pct_of_basic: number;
   active: boolean;
+}
+
+/** One person in a payroll run, with the details needed to pay them. */
+export interface PaidPerson {
+  name: string;
+  code: string;
+  bank?: { account_holder_name: string; bank_name: string; account_number_masked: string; account_last4: string; ifsc_code: string } | null;
 }
 
 /**
@@ -104,6 +126,22 @@ export function buildCsvBlob(headers: string[], rows: Array<Array<string | numbe
 }
 
 export const payrollEngineService = {
+  /** May I pay people, and who does it if not me. */
+  async getPayRights(): Promise<PayRights> {
+    ensureDb();
+    const { data, error } = await supabase.rpc('pay_rights');
+    if (error) throw error;
+    return (data as PayRights | null) || NO_PAY_RIGHTS;
+  },
+
+  /** Main bank account of each employee, by employee id. Only the last four digits of the number are kept in Atlas. */
+  async getBankAccounts(): Promise<Map<string, NonNullable<PaidPerson['bank']>>> {
+    ensureDb();
+    const { data, error } = await supabase.from('employee_bank_accounts').select('employee_id, account_holder_name, bank_name, account_number_masked, account_last4, ifsc_code').eq('is_primary', true).order('updated_at');
+    if (error) throw error;
+    return new Map((data || []).map((b: any) => [b.employee_id, b]));
+  },
+
   async getStatutoryRules(): Promise<StatutoryRuleVersion[]> {
     ensureDb();
     const { data, error } = await supabase.from('statutory_rule_versions').select('*').order('rule_type').order('effective_from', { ascending: false });
@@ -140,6 +178,16 @@ export const payrollEngineService = {
     if (error) throw error;
   },
 
+  /** The salary in force for each employee, by employee id. */
+  async getCurrentSalaries(): Promise<Map<string, SalaryAssignment>> {
+    ensureDb();
+    const { data, error } = await supabase.from('employee_salary_assignments').select('*').order('effective_from', { ascending: false }).order('created_at', { ascending: false });
+    if (error) throw error;
+    const byEmployee = new Map<string, SalaryAssignment>();
+    for (const row of (data || []) as SalaryAssignment[]) if (!byEmployee.has(row.employee_id)) byEmployee.set(row.employee_id, row);
+    return byEmployee;
+  },
+
   async calculatePayrollRun(params: {
     period: string;
     periodStart: string;
@@ -166,6 +214,14 @@ export const payrollEngineService = {
     return (data || []) as PayrollRunItemDetail[];
   },
 
+  /** Exact payslip lines for one person, by payroll run id. */
+  async getMyRunItems(userId: string): Promise<Map<string, PayrollRunItemDetail>> {
+    ensureDb();
+    const { data, error } = await supabase.from('payroll_run_items').select('*').eq('user_id', userId);
+    if (error) throw error;
+    return new Map(((data || []) as PayrollRunItemDetail[]).map((i) => [i.payroll_run_id, i]));
+  },
+
   async createFnFSettlement(payload: {
     employee_id: string;
     last_working_date: string;
@@ -190,19 +246,22 @@ export const payrollEngineService = {
     return data;
   },
 
-  exportPayrollRegisterCsv(period: string, items: PayrollRunItemDetail[]): void {
+  exportPayrollRegisterCsv(period: string, items: PayrollRunItemDetail[], who: Map<string, PaidPerson>): void {
     const blob = buildCsvBlob(
-      ['User ID', 'Basic', 'HRA', 'Allowances', 'OT Pay', 'Reimbursements', 'LOP Days', 'Gross', 'EPF (Emp)', 'EPF (Er)', 'ESI (Emp)', 'PT', 'TDS', 'Net Pay'],
-      items.map((i) => [i.user_id, i.basic, i.hra, i.allowances, i.overtime_pay, i.reimbursements, i.lop_days, i.gross_earnings, i.epf_employee, i.epf_employer, i.esi_employee, i.pt_deduction, i.tds_deduction, i.net_pay])
+      ['Name', 'Employee code', 'Basic', 'HRA', 'Allowances', 'OT Pay', 'Reimbursements', 'LOP Days', 'Gross', 'EPF (Emp)', 'EPF (Er)', 'ESI (Emp)', 'PT', 'TDS', 'Net Pay'],
+      items.map((i) => [who.get(i.user_id)?.name || 'Former colleague', who.get(i.user_id)?.code, i.basic, i.hra, i.allowances, i.overtime_pay, i.reimbursements, i.lop_days, i.gross_earnings, i.epf_employee, i.epf_employer, i.esi_employee, i.pt_deduction, i.tds_deduction, i.net_pay])
     );
     triggerDownload(blob, `payroll-register-${period.replace(/\s+/g, '-')}.csv`);
   },
 
-  exportBankTransferCsv(period: string, items: PayrollRunItemDetail[]): void {
+  exportBankTransferCsv(period: string, items: PayrollRunItemDetail[], who: Map<string, PaidPerson>): void {
     const blob = buildCsvBlob(
-      ['Beneficiary Ref', 'Amount (INR)', 'Currency', 'Narration', 'Mode'],
-      items.map((i) => [i.user_id, i.net_pay, 'INR', `Salary ${period}`, 'NEFT'])
+      ['Name', 'Employee code', 'Name on account', 'Bank', 'Account (last 4)', 'IFSC', 'Amount (INR)', 'Narration', 'Mode'],
+      items.filter((i) => Number(i.net_pay) > 0).map((i) => {
+        const p = who.get(i.user_id);
+        return [p?.name || 'Former colleague', p?.code, p?.bank?.account_holder_name, p?.bank?.bank_name, p?.bank?.account_number_masked, p?.bank?.ifsc_code, i.net_pay, `Salary ${period}`, 'NEFT'];
+      })
     );
-    triggerDownload(blob, `neft-batch-${period.replace(/\s+/g, '-')}.csv`);
+    triggerDownload(blob, `bank-list-${period.replace(/\s+/g, '-')}.csv`);
   },
 };

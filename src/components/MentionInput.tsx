@@ -16,6 +16,8 @@ export interface MentionInputProps {
   rows?: number;
   className?: string;
   style?: React.CSSProperties;
+  /** Offer only these people. Without it, everyone in the company. */
+  people?: MentionUser[];
 }
 
 export const MentionInput: React.FC<MentionInputProps> = ({
@@ -26,9 +28,12 @@ export const MentionInput: React.FC<MentionInputProps> = ({
   disabled = false,
   rows = 3,
   className = 'form-input',
-  style
+  style,
+  people
 }) => {
-  const [users, setUsers] = useState<MentionUser[]>([]);
+  const [directory, setDirectory] = useState<MentionUser[]>([]);
+  const users = people ?? directory;
+  const useDirectory = !people;
   const [filteredUsers, setFilteredUsers] = useState<MentionUser[]>([]);
   const [showDropdown, setShowDropdown] = useState(false);
   const [dropdownIndex, setDropdownIndex] = useState(0);
@@ -40,11 +45,12 @@ export const MentionInput: React.FC<MentionInputProps> = ({
 
   // Load directory of active users once
   useEffect(() => {
+    if (!useDirectory) return;
     let mounted = true;
     usersService.getPeopleDirectory()
       .then((list) => {
         if (mounted) {
-          setUsers((list || []).map((p: Person) => ({
+          setDirectory((list || []).map((p: Person) => ({
             id: p.id,
             name: p.name,
             email: p.email,
@@ -57,7 +63,7 @@ export const MentionInput: React.FC<MentionInputProps> = ({
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [useDirectory]);
 
   // Detect @ mention trigger as user types
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -158,7 +164,7 @@ export const MentionInput: React.FC<MentionInputProps> = ({
         placeholder={placeholder}
         disabled={disabled}
         rows={rows}
-        className={className}
+        className={`atlas-textarea ${className || ''}`}
         style={{ width: '100%', resize: 'vertical', minHeight: 72, fontSize: 13.5, lineHeight: 1.5, ...style }}
       />
 

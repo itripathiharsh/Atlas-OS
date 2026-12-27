@@ -1,8 +1,9 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { createChannelName, safeUnsubscribe } from '../lib/realtime';
-import { CalendarEventRow, LeaveRequestRow, HolidayRow, LeaveStatus } from '../types/database';
-import { notificationsService } from './notificationsService';
+import { CalendarEventRow, LeaveRequestRow, HolidayRow, LeaveStatus, LeaveType } from '../types/database';
 import { auditService } from './auditService';
+import { formatDay, getLocalDateString } from '../lib/dateUtils';
+import { isDayOff, type WorkWeek } from '../lib/workWeek';
 
 function ensureSupabase(): void {
   if (!isSupabaseConfigured) throw new Error('Supabase not configured: cannot access calendar/leave');
@@ -23,12 +24,12 @@ function computeDays(startDate: string, endDate: string): number {
 }
 
 /**
- * Working days (Mon–Fri) inclusive of both endpoints.
+ * Working days inclusive of both endpoints, using the company's own working week.
  * Pure calendar rule — organization holidays are NOT subtracted because the
  * leave model stores total_days as calendar days and has no holiday-exemption
- * business rule; weekends are never silently counted as working days.
+ * business rule; days off are never silently counted as working days.
  */
-export function computeWorkingDays(startDate: string, endDate: string): number {
+export function computeWorkingDays(startDate: string, endDate: string, week?: WorkWeek[]): number {
   const s = new Date(startDate + 'T00:00:00');
   const e = new Date(endDate + 'T00:00:00');
   if (isNaN(s.getTime()) || isNaN(e.getTime())) return 0;
@@ -36,8 +37,7 @@ export function computeWorkingDays(startDate: string, endDate: string): number {
   let count = 0;
   const cursor = new Date(s);
   while (cursor <= e) {
-    const day = cursor.getDay();
-    if (day !== 0 && day !== 6) count++;
+    if (!isDayOff(getLocalDateString(cursor), week)) count++;
     cursor.setDate(cursor.getDate() + 1);
   }
   return count;
@@ -55,17 +55,6 @@ export function leaveRangesOverlap(
   return aStart <= bEnd && bStart <= aEnd;
 }
 
-/** Roles authorized to review leave requests (mirrors DB trigger + RLS). */
-const REVIEWER_ROLES = ['manager', 'admin', 'super_admin', 'hr'] as const;
-
-export interface SubmitLeaveResult {
-  request: LeaveRequestRow;
-  /** Reviewers notified about this submission via send_notification(). */
-  notifiedReviewers: number;
-  /** True when at least one reviewer notification could not be delivered. */
-  notifyPartialFailure: boolean;
-}
-
 export const calendarEventsService = {
   async getEvents(): Promise<CalendarEventRow[]> {
     ensureSupabase();
@@ -76,6 +65,13 @@ export const calendarEventsService = {
 
     if (error) throw error;
     return data || [];
+  },
+
+  /** HR, admins, the CEO and finance: they see and add dates such as a payroll lock. The database enforces it. */
+  async seesHrFinanceDates(): Promise<boolean> {
+    ensureSupabase();
+    const { data, error } = await supabase.rpc('sees_hr_finance_dates');
+    return !error && data === true;
   },
 
   async createEvent(input: {
@@ -244,11 +240,11 @@ export const leaveService = {
    * the database adds a second, authoritative overlap exclusion constraint.
    */
   async submitLeave(input: {
-    leaveType: 'annual' | 'sick' | 'casual' | 'unpaid';
+    leaveType: LeaveType;
     reason: string;
     startDate: string;
     endDate: string;
-  }): Promise<SubmitLeaveResult> {
+  }): Promise<LeaveRequestRow> {
     ensureSupabase();
     const userId = await requireUser();
 
@@ -272,7 +268,7 @@ export const leaveService = {
     if (conflicts && conflicts.length > 0) {
       const c = conflicts[0];
       throw new Error(
-        `You already have an ${c.status} request from ${c.start_date} to ${c.end_date} that overlaps these dates.`
+        `You already have ${c.status === 'approved' ? 'approved leave' : 'a request waiting'} for ${formatDay(c.start_date)}${c.end_date !== c.start_date ? ` to ${formatDay(c.end_date)}` : ''}. Choose other dates or cancel that one.`
       );
     }
 
@@ -306,42 +302,8 @@ export const leaveService = {
       }
     });
 
-    // Notify authorized reviewers via the secure RPC. Delivery is best-effort:
-    // submission must not be lost because one reviewer mailbox failed.
-    let notifiedReviewers = 0;
-    let notifyPartialFailure = false;
-    try {
-      const { data: reviewers, error: revErr } = await supabase
-        .from('profiles')
-        .select('id')
-        .in('role', [...REVIEWER_ROLES])
-        .eq('account_status', 'active')
-        .neq('id', userId);
-
-      if (revErr) throw revErr;
-
-      for (const reviewer of reviewers || []) {
-        try {
-          await notificationsService.createNotification({
-            userId: reviewer.id,
-            title: 'Leave request submitted',
-            subtitle: `${request.leave_type.charAt(0).toUpperCase()}${request.leave_type.slice(1)} · ${request.start_date} → ${request.end_date} (${request.total_days} day${request.total_days === 1 ? '' : 's'})`,
-            linkUrl: '/leave',
-            type: 'leave_requested',
-            contextType: 'leave_requested',
-            contextId: request.id,
-            dedupeKey: `leave_submitted:${request.id}:${reviewer.id}`
-          });
-          notifiedReviewers++;
-        } catch {
-          notifyPartialFailure = true;
-        }
-      }
-    } catch {
-      notifyPartialFailure = true;
-    }
-
-    return { request, notifiedReviewers, notifyPartialFailure };
+    // The database tells the approver.
+    return request;
   },
 
   async cancelLeave(id: string): Promise<void> {
@@ -365,84 +327,6 @@ export const leaveService = {
       entityId: id,
       details: { userId }
     });
-  },
-
-  /**
-   * Manager/Admin decision. DB trigger enforces: only manager+ may approve/reject,
-   * nobody self-approves; this service stamps review_comment and notifies the requester.
-   */
-  async decideLeave(
-    id: string,
-    decision: Extract<LeaveStatus, 'approved' | 'rejected'>,
-    reviewComment?: string
-  ): Promise<void> {
-    ensureSupabase();
-    const reviewerId = await requireUser();
-
-    // Fetch before update for notification context + ownership guard
-    const { data: existing, error: fetchErr } = await supabase
-      .from('leave_requests')
-      .select('id, user_id, leave_type, start_date, end_date, status')
-      .eq('id', id)
-      .maybeSingle();
-
-    if (fetchErr) throw fetchErr;
-    if (!existing) throw new Error('Leave request not found or not accessible');
-    if (existing.user_id === reviewerId) throw new Error('You cannot approve or reject your own leave request.');
-    if (existing.status !== 'pending') throw new Error(`This request has already been ${existing.status}.`);
-
-    const comment = reviewComment?.trim() || null;
-
-    const now = new Date().toISOString();
-    const { error } = await supabase
-      .from('leave_requests')
-      .update({
-        status: decision,
-        review_comment: comment,
-        reviewed_by: reviewerId,
-        reviewed_at: now,
-        updated_at: now
-      })
-      .eq('id', id);
-
-    if (error) throw error;
-
-    auditService.logAuditEvent({
-      action: decision === 'approved' ? 'LEAVE_APPROVED' : 'LEAVE_REJECTED',
-      entityType: 'leave',
-      entityId: id,
-      details: {
-        userId: existing.user_id,
-        leaveType: existing.leave_type,
-        startDate: existing.start_date,
-        endDate: existing.end_date,
-        decision,
-        comment
-      }
-    });
-
-    // Notify requester — delivery is part of the decision contract; failures surface.
-    try {
-      await notificationsService.createNotification({
-        userId: existing.user_id,
-        title: decision === 'approved'
-          ? `Leave request approved (${existing.leave_type})`
-          : `Leave request rejected (${existing.leave_type})`,
-        subtitle:
-          `${existing.start_date} → ${existing.end_date}` +
-          (comment ? ` — "${comment}"` : ''),
-        linkUrl: '/leave',
-        type: decision === 'approved' ? 'leave_approved' : 'leave_rejected',
-        contextType: 'leave',
-        contextId: id,
-        dedupeKey: `leave_decision:${id}`
-      });
-    } catch (e: any) {
-      console.warn('[CalendarLeave] Decision notification failed:', e?.message || e);
-      throw new Error(`Decision recorded, but the requester notification could not be delivered: ${e?.message || 'unknown error'}`);
-    }
-
-    void reviewerId;
   }
 };
 

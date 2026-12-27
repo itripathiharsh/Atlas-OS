@@ -64,6 +64,11 @@ export const usersService = {
     }));
   },
 
+  /** The directory without outside guests. */
+  async getStaffDirectory(): Promise<Person[]> {
+    return (await this.getPeopleDirectory()).filter((p) => p.role !== 'guest');
+  },
+
   async getAllUsers(): Promise<UserManagementItem[]> {
     ensureSupabase();
     const { data, error } = await supabase
@@ -76,6 +81,7 @@ export const usersService = {
       .order('created_at', { ascending: false });
 
     if (error) throw error;
+    const names = new Map((data || []).map((p: any) => [p.id, p.name || p.email]));
     return (data || []).map((p: any) => ({
       id: p.id,
       email: p.email,
@@ -87,6 +93,7 @@ export const usersService = {
       team_id: p.team_id,
       team_name: p.teams?.name || 'Unassigned',
       manager_id: p.manager_id,
+      manager_name: names.get(p.manager_id),
       location: p.location || 'Remote',
       timezone: p.timezone || 'UTC',
       created_at: p.created_at

@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { daysText, leaveName } from '../lib/leaveTypes';
 import {
   ProfileRow,
   LeaveRequestRow,
@@ -14,8 +15,8 @@ import { auditService } from './auditService';
 import { notificationsService } from './notificationsService';
 import { getLocalDateString } from '../lib/dateUtils';
 
-const LEAVE_TYPE_LABELS: Record<string, string> = { annual: 'Earned leave', sick: 'Sick leave', casual: 'Casual leave', unpaid: 'Loss of pay' };
-const leaveTypeLabel = (t?: string | null) => LEAVE_TYPE_LABELS[t || ''] || 'Leave';
+const leaveTypeLabel = leaveName;
+const leaveDays = (l: { working_days_count?: number | string | null; total_days?: number }) => daysText(l.working_days_count ?? l.total_days ?? 1);
 const shortDateIN = (iso?: string | null) =>
   iso ? new Date(String(iso).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '—';
 
@@ -137,10 +138,11 @@ export const hrService = {
     const [profilesRes, leaveRes, onbRes, offRes] = await Promise.all([
       supabase
         .from('profiles')
-        .select('id, name, email, role, account_status, lifecycle_status, title, department_id, manager_id, phone, joined_date, created_at'),
+        .select('id, name, email, role, account_status, lifecycle_status, title, department_id, manager_id, phone, joined_date, created_at')
+        .neq('role', 'guest'),
       supabase
         .from('leave_requests')
-        .select('id, user_id, leave_type, start_date, end_date, total_days, status, requester:profiles!user_id(name)'),
+        .select('id, user_id, leave_type, start_date, end_date, total_days, working_days_count, status, requester:profiles!user_id(name)'),
       supabase
         .from('hr_onboarding')
         .select('id, user_id, start_date, status, items:hr_onboarding_items(id, completed), user:profiles!user_id(name)'),
@@ -196,7 +198,7 @@ export const hrService = {
         id: `leave_${pl.id}`,
         type: 'pending_leave',
         title: `Leave request: ${(pl as any).requester?.name || 'Employee'}`,
-        description: `${leaveTypeLabel(pl.leave_type)} · ${shortDateIN(pl.start_date)} – ${shortDateIN(pl.end_date)} (${pl.total_days || 1}d) awaiting approval`,
+        description: `${leaveTypeLabel(pl.leave_type)} · ${shortDateIN(pl.start_date)} – ${shortDateIN(pl.end_date)} (${leaveDays(pl)}) awaiting approval`,
         linkTab: 'leave',
         severity: 'urgent'
       });
@@ -245,10 +247,10 @@ export const hrService = {
     });
 
     // 5. Profiles missing basic information
-    profiles.filter((p: any) => p.account_status === 'active' && (!p.department_id || !p.manager_id || !p.title)).slice(0, 5).forEach((p: any) => {
+    profiles.filter((p: any) => p.account_status === 'active' && (!p.department_id || (!p.manager_id && p.role !== 'ceo') || !p.title)).slice(0, 5).forEach((p: any) => {
       const missing: string[] = [];
       if (!p.department_id) missing.push('department');
-      if (!p.manager_id) missing.push('manager');
+      if (!p.manager_id && p.role !== 'ceo') missing.push('manager');
       if (!p.title) missing.push('job title');
       attentionRequired.push({
         id: `prof_${p.id}`,
@@ -290,6 +292,7 @@ export const hrService = {
         teams:team_id(id, name),
         manager:profiles!manager_id(id, name)
       `)
+      .neq('role', 'guest')
       .order('name');
 
     if (filters?.accountStatus && filters.accountStatus !== 'all') {
@@ -455,7 +458,7 @@ export const hrService = {
 
     const { data: existing, error: fetchErr } = await supabase
       .from('leave_requests')
-      .select('id, user_id, leave_type, start_date, end_date, total_days, status')
+      .select('id, user_id, leave_type, start_date, end_date, total_days, working_days_count, status')
       .eq('id', leaveId)
       .maybeSingle();
 
@@ -478,24 +481,6 @@ export const hrService = {
       .eq('id', leaveId);
 
     if (updErr) throw updErr;
-
-    // Send Realtime Notification to Requester via RPC
-    try {
-      await notificationsService.createNotification({
-        userId: existing.user_id,
-        title: decision === 'approved'
-          ? `${leaveTypeLabel(existing.leave_type)} approved`
-          : `${leaveTypeLabel(existing.leave_type)} declined`,
-        subtitle: `${existing.start_date} → ${existing.end_date} (${existing.total_days} days)${reviewComment ? ` — "${reviewComment}"` : ''}`,
-        linkUrl: '/leave',
-        type: decision === 'approved' ? 'leave_approved' : 'leave_rejected',
-        contextType: 'leave',
-        contextId: leaveId,
-        dedupeKey: `leave_decision:${leaveId}`
-      });
-    } catch (e: any) {
-      console.warn('[HR] Notification dispatch failed:', e?.message || e);
-    }
 
     await auditService.logAuditEvent({
       action: decision === 'approved' ? 'LEAVE_APPROVED' : 'LEAVE_REJECTED',
@@ -777,35 +762,33 @@ export const hrService = {
 
     const { data: offRow, error: offErr } = await supabase
       .from('hr_offboarding')
-      .update({
-        status: 'completed',
-        completed_at: new Date().toISOString(),
-        updated_at: new Date().toISOString()
-      })
-      .eq('id', offboardingId)
       .select('user_id')
+      .eq('id', offboardingId)
       .single();
-
     if (offErr) throw offErr;
 
-    if (offRow?.user_id) {
-      const profileUpdates: any = {
-        lifecycle_status: 'exited',
-        updated_at: new Date().toISOString()
-      };
-      if (deactivateAccount) {
-        profileUpdates.account_status = 'deactivated';
-      }
+    // The account comes first: an exit must not show as complete while the person can still sign in.
+    const now = new Date().toISOString();
+    const { data: closed, error: profileErr } = await supabase
+      .from('profiles')
+      .update({ lifecycle_status: 'exited', updated_at: now, ...(deactivateAccount ? { account_status: 'deactivated' as const } : {}) })
+      .eq('id', offRow.user_id)
+      .select('id');
+    if (profileErr) throw profileErr;
+    if (!closed?.length) throw new Error('You are not allowed to close this person’s account. Ask an admin.');
 
-      await supabase.from('profiles').update(profileUpdates).eq('id', offRow.user_id);
+    const { error: doneErr } = await supabase
+      .from('hr_offboarding')
+      .update({ status: 'completed', completed_at: now, updated_at: now })
+      .eq('id', offboardingId);
+    if (doneErr) throw doneErr;
 
-      await auditService.logAuditEvent({
-        action: 'OFFBOARDING_COMPLETED',
-        entityType: 'offboarding',
-        entityId: offboardingId,
-        details: { userId: offRow.user_id, deactivated: deactivateAccount }
-      });
-    }
+    await auditService.logAuditEvent({
+      action: 'OFFBOARDING_COMPLETED',
+      entityType: 'offboarding',
+      entityId: offboardingId,
+      details: { userId: offRow.user_id, deactivated: deactivateAccount }
+    });
   },
 
   /**

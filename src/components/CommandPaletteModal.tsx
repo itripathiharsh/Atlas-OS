@@ -9,12 +9,16 @@ import {
   Loader2,
 } from 'lucide-react';
 import { ALL_ROUTES } from '../data/routeDirectory';
+import { navGroupFor } from '../lib/navGroups';
+import { showInMenu } from '../lib/pageAccess';
+import { addonsService } from '../services/addonsService';
 import { projectsService } from '../services/projectsService';
 import { tasksService } from '../services/tasksService';
 import { knowledgeService } from '../services/knowledgeService';
 import { usersService } from '../services/usersService';
 import { Project, Task, KnowledgeDoc, Person } from '../data/atlasData';
 import { UserAvatar } from './UserAvatar';
+import { useAuth } from '../context/AuthContext';
 
 interface CommandPaletteProps {
   isOpen: boolean;
@@ -27,7 +31,9 @@ export const CommandPaletteModal: React.FC<CommandPaletteProps> = ({
   onClose,
   navigate,
 }) => {
+  const { user } = useAuth();
   const [query, setQuery] = useState('');
+  const [offAddonPaths, setOffAddonPaths] = useState<string[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [docs, setDocs] = useState<KnowledgeDoc[]>([]);
@@ -43,6 +49,10 @@ export const CommandPaletteModal: React.FC<CommandPaletteProps> = ({
       if (!el.open && typeof el.showModal === 'function') el.showModal();
       setLoading(true);
       setError(null);
+      // Add-ons that are switched off shouldn't come up in search.
+      addonsService.getCatalog()
+        .then((list) => setOffAddonPaths(list.filter((a) => !a.runtime_access).flatMap((a) => a.route_paths || [])))
+        .catch(() => setOffAddonPaths([]));
       Promise.all([
         projectsService.getActiveProjects(),
         tasksService.getTasks(),
@@ -74,7 +84,10 @@ export const CommandPaletteModal: React.FC<CommandPaletteProps> = ({
     (r) =>
       r.category !== 'Authentication' &&
       !r.path.includes(':') &&
-      (r.title.toLowerCase().includes(q) || r.path.toLowerCase().includes(q) || r.category.toLowerCase().includes(q))
+      !/^\/(task|project|person)\//.test(r.path) && // sample records, not pages
+      showInMenu(user, r.path) &&
+      !offAddonPaths.includes(r.path) &&
+      (r.title.toLowerCase().includes(q) || r.path.toLowerCase().includes(q) || r.category.toLowerCase().includes(q) || (r.keywords ?? '').includes(q))
   ).slice(0, 7);
 
   const matchedProjects = projects.filter(
@@ -203,7 +216,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteProps> = ({
                       <ArrowRight size={14} color="var(--accent-gold-bright)" />
                       <span style={{ fontSize: '0.84rem', fontWeight: 600 }}>{route.title}</span>
                     </span>
-                    <span className="badge badge-navy">{route.category}</span>
+                    <span className="badge badge-navy">{navGroupFor(route.path) || route.category}</span>
                   </button>
                 ))}
               </div>

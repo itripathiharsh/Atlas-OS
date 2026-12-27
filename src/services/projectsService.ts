@@ -4,6 +4,8 @@ import { auditService } from './auditService';
 import { UserRole } from '../types/database';
 import { accessControlService } from './accessControlService';
 import { notificationsService } from './notificationsService';
+import { taskBasedProgress } from '../lib/projectHealth';
+import { getLocalDateString } from '../lib/dateUtils';
 
 function ensureSupabase(): void {
   if (!isSupabaseConfigured) throw new Error('Supabase not configured: cannot access projects');
@@ -14,7 +16,7 @@ export const projectsService = {
     ensureSupabase();
     const { data, error } = await supabase
       .from('projects')
-      .select('*, project_milestones(*), owner:profiles!owner_id(name), project_members(count)')
+      .select('*, project_milestones(*), owner:profiles!owner_id(name), project_members(count), tasks(status)')
       .order('created_at', { ascending: false });
 
     if (error) throw error;
@@ -24,12 +26,13 @@ export const projectsService = {
       category: p.category || 'General',
       description: p.description || '',
       status: p.status || 'on_track',
-      progress: p.progress || 0,
+      progress: taskBasedProgress(p.tasks || [], p.progress),
       ownerId: p.owner_id,
       ownerName: p.owner?.name || 'Lead',
       teamCount: p.project_members?.[0]?.count ?? 1,
-      deadline: p.deadline || 'Q4 2026',
+      deadline: p.deadline || 'No deadline',
       milestones: p.project_milestones || [],
+      createdAt: p.created_at,
       connectedDecisions: [],
       connectedDocs: [],
       connectedMeetings: []
@@ -75,11 +78,11 @@ export const projectsService = {
       .insert({
         name: project.name || 'Untitled Initiative',
         category: project.category || 'Engineering & Architecture',
-        description: project.description || 'Strategic initiative tracked in Atlas.',
+        description: project.description || '',
         status: project.status || 'on_track',
         progress: project.progress || 0,
         owner_id: activeUserId,
-        deadline: project.deadline || new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0]
+        deadline: project.deadline || null
       })
       .select('*')
       .single();
@@ -116,7 +119,7 @@ export const projectsService = {
       ownerId: data.owner_id,
       ownerName: (data as any).owner?.name || 'Lead',
       teamCount: 1,
-      deadline: data.deadline,
+      deadline: data.deadline || 'No deadline',
       milestones: [],
       connectedDecisions: [],
       connectedDocs: [],
@@ -173,7 +176,7 @@ export const projectsService = {
         const currentUserId = authData?.user?.id;
         const { data: proj } = await supabase.from('projects').select('name').eq('id', id).maybeSingle();
         const members = await this.getProjectMembers(id);
-        const today = new Date().toISOString().split('T')[0];
+        const today = getLocalDateString();
 
         for (const member of members) {
           if (member.id && member.id !== currentUserId) {
@@ -364,42 +367,17 @@ export const projectsService = {
   // ---------------------------------------------------------------------------
   // PROJECT ACTIVITY & AUDIT HISTORY (§Feature 3)
   // ---------------------------------------------------------------------------
-  async getProjectActivity(projectId: string): Promise<any[]> {
+  /** The change history of a project. The database writes it (067) and only the CEO and admins may read it. */
+  async getProjectActivity(projectId: string): Promise<{ id: string; actorName: string; actorAvatar?: string; action: string; details: { title?: string; person?: string; status?: string }; createdAt: string }[]> {
     ensureSupabase();
     const { data, error } = await supabase
       .from('audit_logs')
       .select('id, action, details, created_at, actor:profiles!actor_id(name, avatar_url)')
-      .or(`and(entity_type.eq.project,entity_id.eq.${projectId}),and(entity_type.eq.task,details->>projectId.eq.${projectId})`)
+      .eq('entity_type', 'project')
+      .eq('entity_id', projectId)
       .order('created_at', { ascending: false })
-      .limit(40);
-
-    if (error) {
-      // Fallback query if JSON query fails
-      const { data: fallback } = await supabase
-        .from('audit_logs')
-        .select('id, action, details, created_at, actor:profiles!actor_id(name, avatar_url)')
-        .eq('entity_type', 'project')
-        .eq('entity_id', projectId)
-        .order('created_at', { ascending: false })
-        .limit(30);
-
-      return (fallback || []).map((r: any) => ({
-        id: r.id,
-        actorName: r.actor?.name || 'Workspace User',
-        actorAvatar: r.actor?.avatar_url || undefined,
-        action: r.action,
-        details: r.details,
-        createdAt: r.created_at
-      }));
-    }
-
-    return (data || []).map((r: any) => ({
-      id: r.id,
-      actorName: r.actor?.name || 'Workspace User',
-      actorAvatar: r.actor?.avatar_url || undefined,
-      action: r.action,
-      details: r.details,
-      createdAt: r.created_at
-    }));
+      .limit(60);
+    if (error) throw error;
+    return (data || []).map((r: any) => ({ id: r.id, actorName: r.actor?.name || 'Someone', actorAvatar: r.actor?.avatar_url || undefined, action: r.action, details: r.details || {}, createdAt: r.created_at }));
   }
 };

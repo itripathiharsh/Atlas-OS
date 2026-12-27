@@ -29,6 +29,7 @@ import {
 } from '../services/hrService';
 import { usersService } from '../services/usersService';
 import { holidaysService } from '../services/calendarLeaveService';
+import { daysText, leaveName, LEAVE_TYPES } from '../lib/leaveTypes';
 import { useAuth } from '../context/AuthContext';
 import { DepartmentRow, TeamRow, EmployeeLifecycleStatus, HolidayRow } from '../types/database';
 import { getLocalDateString } from '../lib/dateUtils';
@@ -391,7 +392,6 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
     );
   }
 
-  const LEAVE_LABEL: Record<string, string> = { annual: 'Earned', sick: 'Sick', casual: 'Casual', unpaid: 'LOP' };
   const LIFECYCLE_LABEL: Record<string, string> = { joined: 'Joined', onboarding: 'Onboarding', active: 'Active', on_leave: 'On leave', offboarding: 'Offboarding', exited: 'Exited' };
   const fmtD = (iso?: string | null) =>
     iso ? new Date(String(iso).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
@@ -648,7 +648,7 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
                         <span className="list-row-main">
                           <span className="list-row-title" style={{ display: 'block' }}>{lr.requesterName}</span>
                           <span className="list-row-meta" style={{ display: 'block' }}>
-                            {LEAVE_LABEL[lr.leave_type] || lr.leave_type} · {fmtShort(lr.start_date)} – {fmtShort(lr.end_date)} · {lr.total_days}d
+                            {leaveName(lr.leave_type)} · {fmtShort(lr.start_date)} – {fmtShort(lr.end_date)} · {daysText(lr.working_days_count ?? lr.total_days)}
                           </span>
                         </span>
                         <button type="button" className="btn btn-primary btn-sm" onClick={() => setLeaveDecisionModal({ id: lr.id, type: 'approved', name: lr.requesterName })}>Approve</button>
@@ -782,10 +782,7 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
                 </div>
                 <select aria-label="Filter by leave type" className="atlas-select" style={{ width: 'auto', minWidth: 150 }} value={filterLeaveType} onChange={(e) => setFilterLeaveType(e.target.value)}>
                   <option value="all">All leave types</option>
-                  <option value="annual">Earned Leave (EL)</option>
-                  <option value="sick">Sick Leave (SL)</option>
-                  <option value="casual">Casual Leave (CL)</option>
-                  <option value="unpaid">Loss of Pay (LOP)</option>
+                  {LEAVE_TYPES.map((t) => <option key={t} value={t}>{leaveName(t)}</option>)}
                 </select>
                 <select aria-label="Filter by department" className="atlas-select" style={{ width: 'auto', minWidth: 170 }} value={filterDept} onChange={(e) => setFilterDept(e.target.value)}>
                   <option value="all">All departments</option>
@@ -805,9 +802,9 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
                       <span className="list-row-title" style={{ display: 'block' }}>{lr.requesterName} <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>· {lr.departmentName}</span></span>
                       <span className="list-row-meta" style={{ display: 'block', whiteSpace: 'normal' }}>{lr.reason || 'No reason given'}</span>
                     </span>
-                    <span className="badge badge-navy">{LEAVE_LABEL[lr.leave_type] || lr.leave_type}</span>
+                    <span className="badge badge-navy">{leaveName(lr.leave_type)}</span>
                     <span className="tabular-nums" style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', minWidth: 150 }}>
-                      {fmtShort(lr.start_date)} – {fmtShort(lr.end_date)} · <strong style={{ color: 'var(--text-primary)' }}>{lr.total_days}d</strong>
+                      {fmtShort(lr.start_date)} – {fmtShort(lr.end_date)} · <strong style={{ color: 'var(--text-primary)' }}>{daysText(lr.working_days_count ?? lr.total_days)}</strong>
                     </span>
                     {lr.status === 'pending' ? (
                       <div style={{ display: 'flex', gap: 6 }}>
@@ -900,7 +897,7 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
                         <span className="list-row-title" style={{ display: 'block' }}>{cl.requesterName}</span>
                         <span className="list-row-meta" style={{ display: 'block' }}>{cl.departmentName}</span>
                       </span>
-                      <span className="badge badge-navy">{LEAVE_LABEL[cl.leave_type || ''] || 'Leave'}</span>
+                      <span className="badge badge-navy">{leaveName(cl.leave_type)}</span>
                       <span className="tabular-nums" style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
                         {fmtShort(cl.start_date)} – {fmtShort(cl.end_date)}
                       </span>

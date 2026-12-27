@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { LogIn, LogOut, MapPin, Palmtree } from 'lucide-react';
+import { Clock, LogIn, LogOut, MapPin, Palmtree } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { hrms2026Service, AttendanceLog, LeaveBalanceItem, hoursBetween } from '../services/hrms2026Service';
+import { hrms2026Service, AttendanceLog, LeaveBalanceItem } from '../services/hrms2026Service';
 import { holidaysService } from '../services/calendarLeaveService';
 import { getLocalDateString } from '../lib/dateUtils';
+import { hoursSoFar, shiftHours, hoursText } from '../lib/attendance';
+import { yearlyLeaveLeft } from '../lib/leaveTypes';
+import { attendanceOpsService } from '../services/attendanceOpsService';
 import { formatISTTime, ProgressRing, useISTClock } from './motion';
 
 /**
@@ -16,6 +19,7 @@ export const TodayPulse: React.FC<{ navigate: (path: string) => void }> = ({ nav
   const [log, setLog] = useState<AttendanceLog | null>(null);
   const [balances, setBalances] = useState<LeaveBalanceItem[]>([]);
   const [nextHoliday, setNextHoliday] = useState<{ name: string; daysAway: number } | null>(null);
+  const [shiftLength, setShiftLength] = useState(9);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -23,12 +27,13 @@ export const TodayPulse: React.FC<{ navigate: (path: string) => void }> = ({ nav
     if (!user?.id) return;
     const today = getLocalDateString();
     const [logs, bal, hols] = await Promise.all([
-      hrms2026Service.getAttendanceLogs().catch(() => [] as AttendanceLog[]),
+      hrms2026Service.getAttendanceLogs({ userId: user.id, from: today }).catch(() => [] as AttendanceLog[]),
       hrms2026Service.getLeaveBalances(user.id).catch(() => [] as LeaveBalanceItem[]),
       holidaysService.getHolidays().catch(() => []),
     ]);
     setLog(logs.find((l) => l.user_id === user.id && l.work_date === today) || null);
     setBalances(bal);
+    attendanceOpsService.getMyShift().then((s) => { if (Number(s?.working_hours)) setShiftLength(Number(s!.working_hours)); }).catch(() => {});
     const startMs = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()).getTime();
     const next = hols
       .map((h) => {
@@ -47,11 +52,9 @@ export const TodayPulse: React.FC<{ navigate: (path: string) => void }> = ({ nav
 
   const clockedIn = log?.status === 'clocked_in';
   const nowHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  const hours = log ? (clockedIn ? hoursBetween(log.clock_in, nowHHMM) : Number(log.hours_worked || 0)) : 0;
-  const shiftPct = Math.min(100, (hours / 9) * 100);
-  const leaveLeft = balances
-    .filter((b) => b.leave_type !== 'unpaid')
-    .reduce((s, b) => s + (Number(b.total_days) - Number(b.used_days) - Number(b.pending_days)), 0);
+  const hours = !log ? 0 : log.clock_out ? shiftHours(log.clock_in, log.clock_out) : hoursSoFar(log.clock_in, nowHHMM);
+  const shiftPct = Math.min(100, (hours / shiftLength) * 100);
+  const leaveLeft = yearlyLeaveLeft(balances);
   const holiday = nextHoliday;
 
   const toggle = async () => {
@@ -90,14 +93,14 @@ export const TodayPulse: React.FC<{ navigate: (path: string) => void }> = ({ nav
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
         <ProgressRing value={shiftPct} size={68} stroke={6} track="rgba(255,255,255,0.1)">
           <span style={{ display: 'block', fontSize: '0.95rem', fontWeight: 600, letterSpacing: '-0.03em' }} className="tabular-nums">
-            {hours.toFixed(1)}h
+            {hoursText(hours)}
           </span>
-          <span style={{ display: 'block', fontSize: '0.6rem', color: 'rgba(255,255,255,0.55)' }}>of 9h</span>
+          <span style={{ display: 'block', fontSize: '0.6rem', color: 'rgba(255,255,255,0.55)' }}>of {hoursText(shiftLength)}</span>
         </ProgressRing>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.55)', display: 'flex', alignItems: 'center', gap: 6 }}>
             <span className="live-dot" style={{ background: clockedIn ? 'var(--status-active)' : 'rgba(255,255,255,0.4)' }} />
-            {clockedIn ? `On shift since ${log?.clock_in}` : log ? `Shift complete · ${log.clock_out}` : 'Not clocked in'}
+            {clockedIn ? `On shift since ${log?.clock_in}` : log ? `Shift complete · ${log.clock_out}` : holiday?.daysAway === 0 ? 'Holiday today' : 'Not clocked in'}
           </div>
           <div className="tabular-nums" style={{ fontSize: '1.7rem', fontWeight: 600, letterSpacing: '-0.04em', lineHeight: 1.15 }}>
             {formatISTTime(now, true)}
@@ -108,16 +111,17 @@ export const TodayPulse: React.FC<{ navigate: (path: string) => void }> = ({ nav
         </div>
       </div>
 
-      <button
-        type="button"
-        className={`btn ${clockedIn ? 'btn-outline' : 'btn-primary'}`}
-        onClick={toggle}
-        disabled={busy}
-        style={{ width: '100%' }}
-      >
-        {clockedIn ? <LogOut size={15} /> : <LogIn size={15} />}
-        {busy ? 'Saving…' : clockedIn ? 'Clock out' : log ? 'Resume shift' : 'Clock in'}
-      </button>
+      {/* A finished day is locked. Fixing it goes through a correction on the Attendance page. */}
+      {log && !clockedIn ? (
+        <button type="button" className="btn btn-outline" onClick={() => navigate('/attendance')} style={{ width: '100%' }}>
+          <Clock size={15} /> View or fix today
+        </button>
+      ) : (
+        <button type="button" className={`btn ${clockedIn ? 'btn-outline' : 'btn-primary'}`} onClick={toggle} disabled={busy} style={{ width: '100%' }}>
+          {clockedIn ? <LogOut size={15} /> : <LogIn size={15} />}
+          {busy ? 'Saving…' : clockedIn ? 'Clock out' : 'Clock in'}
+        </button>
+      )}
       {err && <div role="alert" style={{ fontSize: '0.72rem', color: '#FCA5A5' }}>{err}</div>}
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
@@ -156,10 +160,10 @@ export const TodayPulse: React.FC<{ navigate: (path: string) => void }> = ({ nav
           }}
         >
           <span style={{ display: 'block', fontSize: '0.68rem', color: 'rgba(255,255,255,0.55)' }}>
-            {holiday ? `🎉 in ${holiday.daysAway}d` : 'Holidays'}
+            {!holiday ? 'Next holiday' : holiday.daysAway === 0 ? 'Holiday today' : holiday.daysAway === 1 ? 'Holiday tomorrow' : `Holiday in ${holiday.daysAway} days`}
           </span>
           <span style={{ display: 'block', fontSize: '0.86rem', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {holiday?.name || '—'}
+            {holiday?.name || 'None planned'}
           </span>
         </button>
       </div>

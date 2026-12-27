@@ -81,28 +81,21 @@ export const expensesService = {
     return data as FullExpenseClaim;
   },
 
-  async decideClaim(id: string, status: 'approved' | 'rejected', comment?: string): Promise<void> {
-    ensureDb();
-    const { error } = await supabase
-      .from('expense_claims')
-      .update({ status, review_comment: comment || null })
-      .eq('id', id);
-    if (error) throw error;
-  },
-
   async markReimbursed(id: string, utrReference: string): Promise<void> {
     ensureDb();
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('expense_claims')
       .update({ reimbursement_status: 'paid', utr_reference: utrReference, paid_at: new Date().toISOString() })
-      .eq('id', id);
+      .eq('id', id)
+      .select('id');
     if (error) throw error;
+    if (!data?.length) throw new Error('This claim was not changed. Only finance can mark claims as paid.');
   },
 
-  exportFinanceCsv(claims: FullExpenseClaim[]): void {
+  exportFinanceCsv(claims: FullExpenseClaim[], nameOf: (id: string) => string): void {
     const blob = buildCsvBlob(
-      ['ID', 'User', 'Title', 'Category', 'Amount (INR)', 'Status', 'Reimbursement', 'UTR', 'Date'],
-      claims.map((c) => [c.id, c.user_id, c.title, c.category, c.amount, c.status, c.reimbursement_status, c.utr_reference || '', c.submitted_at])
+      ['ID', 'Name', 'Title', 'Category', 'Amount (INR)', 'Status', 'Reimbursement', 'UTR', 'Date'],
+      claims.map((c) => [c.id, nameOf(c.user_id), c.title, c.category, c.amount, c.status, c.reimbursement_status, c.utr_reference || '', c.expense_date || c.submitted_at])
     );
     triggerDownload(blob, 'atlas-expenses-finance.csv');
   },

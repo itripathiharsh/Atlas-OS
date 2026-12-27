@@ -64,19 +64,17 @@ export const leaveOpsService = {
 
   async getLeavePolicies(): Promise<LeavePolicyRecord[]> {
     ensureDb();
-    const { data, error } = await supabase.from('leave_policies').select('*').order('name');
+    const { data, error } = await supabase.from('leave_policies').select('*').eq('active', true).order('name');
     if (error) throw error;
     return (data || []) as LeavePolicyRecord[];
   },
 
-  async saveLeavePolicy(payload: Partial<LeavePolicyRecord> & { leave_type_id: string; name: string }): Promise<LeavePolicyRecord> {
+  /** Sets the days in a year for one kind of leave. Everybody's balance follows. Returns how many people changed. */
+  async setYearlyDays(leaveTypeCode: string, days: number): Promise<number> {
     ensureDb();
-    const q = payload.id
-      ? supabase.from('leave_policies').update(payload).eq('id', payload.id)
-      : supabase.from('leave_policies').insert(payload);
-    const { data, error } = await q.select('*').single();
+    const { data, error } = await supabase.rpc('set_yearly_leave', { p_leave_type_code: leaveTypeCode, p_days: days });
     if (error) throw error;
-    return data as LeavePolicyRecord;
+    return Number(data || 0);
   },
 
   async calculateWorkingDays(userId: string, startDate: string, endDate: string, isHalfDay = false): Promise<number> {

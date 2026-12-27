@@ -1,5 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
-import { Partner } from '../data/atlasData';
+import { Partner, PartnerComment, PartnerRequirement } from '../data/atlasData';
 import { auditService } from './auditService';
 
 function ensureSupabase(): void {
@@ -37,11 +37,19 @@ function mapPartner(p: any): Partner {
     statusText: p.status_text || '',
     nextAction: p.next_action || '',
     nextActionDate: p.next_action_date || '',
-    connectedProjectId: p.project_id || ''
+    connectedProjectId: p.project_id || '',
+    endedReason: p.ended_reason || '',
+    requirements: (p.partner_requirements || []).map((r: any): PartnerRequirement => ({
+      id: r.id, kind: r.kind, title: r.title, details: r.details || '', status: r.status, dueDate: r.due_date || null,
+      createdBy: r.created_by, createdByName: r.author?.name || 'Former colleague', createdAt: r.created_at
+    })),
+    comments: (p.partner_comments || []).map((c: any): PartnerComment => ({
+      id: c.id, kind: c.kind, body: c.body, authorId: c.author_id, authorName: c.author?.name || 'Former colleague', createdAt: c.created_at
+    })).sort((a: PartnerComment, b: PartnerComment) => b.createdAt.localeCompare(a.createdAt))
   };
 }
 
-const PARTNER_SELECT = '*, partner_contacts(*), owner:profiles!owner_id(name)';
+const PARTNER_SELECT = '*, partner_contacts(*), owner:profiles!owner_id(name), partner_requirements(*, author:profiles!created_by(name)), partner_comments(*, author:profiles!author_id(name))';
 
 export const partnershipsService = {
   async getPartners(): Promise<Partner[]> {
@@ -78,7 +86,10 @@ export const partnershipsService = {
     const insertPayload: any = {
       name: partner.name.trim(),
       stage: partner.stage || 'Prospect',
-      owner_id: user.id,
+      owner_id: partner.ownerId || user.id,
+      next_action: partner.nextAction?.trim() || null,
+      next_action_date: partner.nextActionDate || null,
+      project_id: partner.connectedProjectId || null,
       website: partner.website?.trim() || null,
       partnership_priority: partner.partnershipPriority || null,
       professionals_count: partner.professionalsCount ?? null,
@@ -106,39 +117,31 @@ export const partnershipsService = {
     return { error: null, data };
   },
 
-  async updatePartner(id: string, updates: Partial<{
-    name: string; tier: string; scope: string; status_text: string;
-    next_action: string; next_action_date: string; stage: Partner['stage']; project_id: string | null;
-  }>): Promise<void> {
+  async updatePartner(id: string, p: Pick<Partner, 'name' | 'domain' | 'website' | 'partnershipPriority' | 'professionalsCount' | 'scope' | 'ownerId' | 'nextAction' | 'nextActionDate' | 'connectedProjectId'>): Promise<void> {
     ensureSupabase();
-    const payload: any = {};
-    if (updates.name !== undefined) payload.name = updates.name.trim();
-    if (updates.tier !== undefined) payload.tier = updates.tier;
-    if (updates.scope !== undefined) payload.scope = updates.scope.trim();
-    if (updates.status_text !== undefined) payload.status_text = updates.status_text.trim();
-    if (updates.next_action !== undefined) payload.next_action = updates.next_action.trim();
-    if (updates.next_action_date !== undefined) payload.next_action_date = updates.next_action_date || null;
-    if (updates.stage !== undefined) payload.stage = updates.stage;
-    if (updates.project_id !== undefined) payload.project_id = updates.project_id;
-    payload.updated_at = new Date().toISOString();
-
-    const { data, error } = await supabase.from('partners').update(payload).eq('id', id).select('id');
+    const { data, error } = await supabase.from('partners').update({
+      name: p.name.trim(),
+      domain: p.domain.trim(),
+      website: p.website.trim() || null,
+      partnership_priority: p.partnershipPriority || null,
+      professionals_count: p.professionalsCount,
+      scope: p.scope.trim() || null,
+      owner_id: p.ownerId,
+      next_action: p.nextAction.trim() || null,
+      next_action_date: p.nextActionDate || null,
+      project_id: p.connectedProjectId || null,
+      updated_at: new Date().toISOString()
+    }).eq('id', id).select('id');
     if (error) throw error;
-    if (!data || data.length === 0) throw new Error('Partner not found or not authorized');
-
-    await auditService.logAuditEvent({
-      action: 'PARTNER_UPDATED',
-      entityType: 'partner',
-      entityId: id,
-      details: updates
-    });
+    if (!data?.length) throw new Error('You cannot change this partner.');
+    await auditService.logAuditEvent({ action: 'PARTNER_UPDATED', entityType: 'partner', entityId: id, details: { name: p.name.trim() } });
   },
 
-  async updateStage(partnerId: string, stage: Partner['stage']): Promise<void> {
+  async updateStage(partnerId: string, stage: Partner['stage'], endedReason?: string): Promise<void> {
     ensureSupabase();
     const { data, error } = await supabase
       .from('partners')
-      .update({ stage, updated_at: new Date().toISOString() })
+      .update({ stage, ended_reason: stage === 'Ended' ? endedReason?.trim() || null : null, updated_at: new Date().toISOString() })
       .eq('id', partnerId)
       .select('id');
     if (error) throw error;
@@ -163,6 +166,44 @@ export const partnershipsService = {
       entityType: 'partner',
       entityId: id
     });
+  },
+
+  // ---- Requirements, technical changes and comments (084) ----
+  async saveRequirement(partnerId: string, r: { id?: string; kind: PartnerRequirement['kind']; title: string; details: string; dueDate: string }): Promise<void> {
+    ensureSupabase();
+    const row = { kind: r.kind, title: r.title.trim(), details: r.details.trim() || null, due_date: r.dueDate || null };
+    const { data, error } = r.id
+      ? await supabase.from('partner_requirements').update(row).eq('id', r.id).select('id')
+      : await supabase.from('partner_requirements').insert({ ...row, partner_id: partnerId }).select('id');
+    if (error) throw error;
+    if (!data?.length) throw new Error('You cannot change this.');
+  },
+
+  async setRequirementStatus(id: string, status: PartnerRequirement['status']): Promise<void> {
+    ensureSupabase();
+    const { data, error } = await supabase.from('partner_requirements').update({ status }).eq('id', id).select('id');
+    if (error) throw error;
+    if (!data?.length) throw new Error('You cannot change this.');
+  },
+
+  async removeRequirement(id: string): Promise<void> {
+    ensureSupabase();
+    const { data, error } = await supabase.from('partner_requirements').delete().eq('id', id).select('id');
+    if (error) throw error;
+    if (!data?.length) throw new Error('You cannot delete this.');
+  },
+
+  async addComment(partnerId: string, body: string): Promise<void> {
+    ensureSupabase();
+    const { error } = await supabase.from('partner_comments').insert({ partner_id: partnerId, body: body.trim() });
+    if (error) throw error;
+  },
+
+  async removeComment(id: string): Promise<void> {
+    ensureSupabase();
+    const { data, error } = await supabase.from('partner_comments').delete().eq('id', id).select('id');
+    if (error) throw error;
+    if (!data?.length) throw new Error('You can only delete your own comments.');
   },
 
   // ---- Contacts ----

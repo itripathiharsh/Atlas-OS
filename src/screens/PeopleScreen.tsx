@@ -1,63 +1,33 @@
-import React, { useState, useEffect, useRef } from 'react';
-import {
-  Users,
-  Search,
-  Mail,
-  MapPin,
-  Clock,
-  Briefcase,
-  BookOpen,
-  FolderKanban,
-  CheckSquare,
-  Sparkles,
-  ArrowLeft,
-  ChevronRight,
-  Filter,
-  Shield,
-  Layers,
-  Inbox,
-  Loader2,
-  Settings,
-  Phone,
-  Calendar,
-  Crown,
-  Building2,
-  GitBranch,
-  GraduationCap,
-  Network,
-  Check,
-  ZoomIn,
-  ZoomOut,
-  Maximize2,
-  Info,
-  ExternalLink,
-  UserCheck,
-  AlertCircle
-} from 'lucide-react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { AlertCircle, ArrowLeft, BookOpen, Calendar, Clock, FolderKanban, Inbox, LayoutGrid, Loader2, Network, Phone, Search, Settings } from 'lucide-react';
+import { OrgChart } from '../components/people/OrgChart';
 import { UserAvatar } from '../components/UserAvatar';
 import { Person, Project, KnowledgeDoc } from '../data/atlasData';
 import { usersService } from '../services/usersService';
 import { projectsService } from '../services/projectsService';
 import { knowledgeService } from '../services/knowledgeService';
+import { usePageLabel } from '../lib/pageLabel';
 import { useAuth } from '../context/AuthContext';
+import { roleName } from '../lib/pageAccess';
+import { withViewTransition } from '../lib/viewTransition';
+
+type PeopleView = 'list' | 'chart';
+const viewInAddress = (): PeopleView => (new URLSearchParams(window.location.search).get('view') === 'chart' ? 'chart' : 'list');
+const addressOf = (view: PeopleView) => (view === 'chart' ? '/people?view=chart' : '/people');
+/** So that Back on a profile returns to the view the person was opened from. */
+let lastView: PeopleView = 'list';
 
 interface PeopleScreenProps {
   personId?: string;
-  subView?: 'directory' | 'org' | 'profile';
-  viewMode?: string;
   navigate: (path: string) => void;
 }
 
-export const PeopleScreen: React.FC<PeopleScreenProps> = ({
-  personId,
-  subView = 'directory',
-  viewMode,
-  navigate
-}) => {
+export const PeopleScreen: React.FC<PeopleScreenProps> = ({ personId, navigate }) => {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<'directory' | 'org'>(
-    subView === 'org' || viewMode === 'org_chart' ? 'org' : 'directory'
-  );
+  const [view, setView] = useState<PeopleView>(viewInAddress);
+  const [switching, setSwitching] = useState(false);
+  const switchCount = useRef(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [deptFilter, setDeptFilter] = useState('all');
   const [people, setPeople] = useState<Person[]>([]);
@@ -65,8 +35,6 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({
   const [docs, setDocs] = useState<KnowledgeDoc[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [zoomLevel, setZoomLevel] = useState<number>(1);
-  const [hoveredNodeKey, setHoveredNodeKey] = useState<string | null>(null);
 
   const loadPeople = async () => {
     setLoading(true);
@@ -91,8 +59,34 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({
     loadPeople();
   }, []);
 
+  // Coming back from a profile, the address decides which view to show.
+  useLayoutEffect(() => {
+    if (!personId) setView(viewInAddress());
+  }, [personId]);
 
+  useEffect(() => {
+    if (!personId) lastView = view;
+  }, [personId, view]);
 
+  // Each photo travels from its card to its place in the chart, and back.
+  const switchView = (next: PeopleView) => {
+    if (next === view) return;
+    const mine = ++switchCount.current;
+    window.history.replaceState({}, '', addressOf(next));
+    flushSync(() => setSwitching(true));
+    document.documentElement.classList.add('people-switching');
+    withViewTransition(
+      () => setView(next),
+      () => {
+        if (mine !== switchCount.current) return; // clicked again before this one finished
+        document.documentElement.classList.remove('people-switching');
+        setSwitching(false);
+      }
+    );
+  };
+  const photoStyle = (id: string): React.CSSProperties | undefined => (switching ? { viewTransitionName: `person-${id}` } : undefined);
+
+  usePageLabel(personId ? people.find((p) => p.id === personId)?.name : undefined);
   const currentPerson = personId
     ? people.find((p) => p.id === personId) || (user?.id === personId ? {
         id: user.id,
@@ -121,10 +115,12 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({
 
   const isMe = user?.id === currentPerson?.id;
 
-  const filteredPeople = people.filter((p) => {
+  // Outside guests have a profile page, but they are not colleagues.
+  const staff = useMemo(() => people.filter((p) => p.role !== 'guest'), [people]);
+  const filteredPeople = staff.filter((p) => {
     const matchesSearch =
       p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.role.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      roleName(p.role).toLowerCase().includes(searchQuery.toLowerCase()) ||
       (p.title && p.title.toLowerCase().includes(searchQuery.toLowerCase())) ||
       p.department.toLowerCase().includes(searchQuery.toLowerCase()) ||
       p.team.toLowerCase().includes(searchQuery.toLowerCase());
@@ -132,7 +128,8 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({
     return matchesSearch && matchesDept;
   });
 
-  const uniqueDepts = Array.from(new Set(people.map((p) => p.department).filter(Boolean)));
+  const narrowed = searchQuery.trim() !== '' || deptFilter !== 'all';
+  const uniqueDepts = Array.from(new Set(staff.map((p) => p.department).filter(Boolean)));
 
   // Profile View
   if (currentPerson) {
@@ -143,7 +140,7 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({
       <div className="page-container">
         <button
           className="btn btn-ghost btn-sm"
-          onClick={() => navigate('/people')}
+          onClick={() => navigate(addressOf(lastView))}
           style={{ marginBottom: 16, gap: 6 }}
         >
           <ArrowLeft size={14} />
@@ -183,8 +180,8 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({
             <div style={{ flex: 1, minWidth: 260 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4, flexWrap: 'wrap' }}>
                 <h1 style={{ fontSize: 24, margin: 0, color: 'var(--atlas-navy)' }}>{currentPerson.name}</h1>
-                <span className="badge badge-navy" style={{ textTransform: 'capitalize' }}>
-                  {currentPerson.role.replace('_', ' ')}
+                <span className="badge badge-navy">
+                  {roleName(currentPerson.role)}
                 </span>
                 {isMe && (
                   <span className="badge badge-yellow" style={{ fontSize: 10 }}>You</span>
@@ -328,33 +325,17 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
           <div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
-              <span className="badge badge-yellow">PEOPLE &amp; ORG STRUCTURE</span>
-              <span className="badge badge-indigo">{people.length} MEMBERS</span>
+              <span className="badge badge-yellow">Directory</span>
+              <span className="badge badge-indigo">{staff.length} people</span>
             </div>
             <h1 className="hero-title">Your <em>people</em></h1>
             <p className="hero-subtitle">
               Find anyone across teams and cities, see who they report to and how to reach them.
             </p>
           </div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className={`btn btn-sm ${activeTab === 'directory' ? 'btn-primary' : 'btn-outline'}`}
-              onClick={() => setActiveTab('directory')}
-              style={activeTab !== 'directory' ? { background: 'rgba(255,255,255,0.08)', color: '#FFFFFF', borderColor: 'rgba(255,255,255,0.22)' } : undefined}
-            >
-              <Users size={14} />
-              <span>Directory</span>
-            </button>
-            <button
-              type="button"
-              className={`btn btn-sm ${activeTab === 'org' ? 'btn-primary' : 'btn-outline'}`}
-              onClick={() => setActiveTab('org')}
-              style={activeTab !== 'org' ? { background: 'rgba(255,255,255,0.08)', color: '#FFFFFF', borderColor: 'rgba(255,255,255,0.22)' } : undefined}
-            >
-              <Network size={14} />
-              <span>Organisation Graph</span>
-            </button>
+          <div className="seg" role="group" aria-label="How to show people">
+            <button type="button" aria-pressed={view === 'list'} onClick={() => switchView('list')}><LayoutGrid size={14} /> List</button>
+            <button type="button" aria-pressed={view === 'chart'} onClick={() => switchView('chart')}><Network size={14} /> Organisation chart</button>
           </div>
         </div>
       </section>
@@ -367,190 +348,105 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({
         </div>
       )}
 
-      {activeTab === 'directory' ? (
-        <>
-          {/* Search & Dept Filters */}
-          <div style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap', alignItems: 'center' }}>
-            <div style={{ flex: 1, minWidth: 'min(100%, 260px)', position: 'relative' }}>
-              <Search size={16} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--atlas-text-secondary)' }} />
-              <input
-                type="text"
-                aria-label="Search directory"
-                className="atlas-input"
-                placeholder="Search by name, role, title, or department..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                style={{ paddingLeft: 36 }}
-              />
-            </div>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                onClick={() => setDeptFilter('all')}
-                className={`btn btn-sm ${deptFilter === 'all' ? 'btn-secondary' : 'btn-outline'}`}
-                style={{ fontSize: 11.5 }}
-              >
-                All Departments ({people.length})
-              </button>
-              {uniqueDepts.map((d) => (
-                <button
-                  type="button"
-                  key={d}
-                  onClick={() => setDeptFilter(d)}
-                  className={`btn btn-sm ${deptFilter === d ? 'btn-secondary' : 'btn-outline'}`}
-                  style={{ fontSize: 11.5 }}
-                >
-                  {d}
-                </button>
-              ))}
-            </div>
-          </div>
+      {/* Search & Dept Filters */}
+      <div style={{ display: 'flex', gap: 12, marginBottom: 14, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div style={{ flex: 1, minWidth: 'min(100%, 260px)', position: 'relative' }}>
+          <Search size={16} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--atlas-text-secondary)' }} />
+          <input
+            type="text"
+            aria-label="Search directory"
+            className="atlas-input"
+            placeholder="Search by name, role, title, or department..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            style={{ paddingLeft: 36 }}
+          />
+        </div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => setDeptFilter('all')}
+            className={`btn btn-sm ${deptFilter === 'all' ? 'btn-secondary' : 'btn-outline'}`}
+            style={{ fontSize: 11.5 }}
+          >
+            All departments ({staff.length})
+          </button>
+          {uniqueDepts.map((d) => (
+            <button
+              type="button"
+              key={d}
+              onClick={() => setDeptFilter(d)}
+              className={`btn btn-sm ${deptFilter === d ? 'btn-secondary' : 'btn-outline'}`}
+              style={{ fontSize: 11.5 }}
+            >
+              {d}
+            </button>
+          ))}
+        </div>
+      </div>
+      {narrowed && !loading && (
+        <p className="people-found" role="status">
+          {filteredPeople.length} of {staff.length} people match.{view === 'chart' && filteredPeople.length > 0 ? ' The rest are faded.' : ''}{' '}
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setSearchQuery(''); setDeptFilter('all'); }}>Show everyone</button>
+        </p>
+      )}
 
-          {/* People Grid */}
-          {loading ? (
-            <div style={{ textAlign: 'center', padding: 40 }}>
-              <Loader2 size={24} className="animate-spin" style={{ margin: '0 auto 8px', color: 'var(--atlas-navy)' }} />
-              <p style={{ color: 'var(--atlas-text-secondary)', fontSize: 13 }}>Loading directory…</p>
-            </div>
-          ) : filteredPeople.length === 0 ? (
-            <div className="atlas-card" style={{ padding: 48, textAlign: 'center', color: 'var(--atlas-text-secondary)' }}>
-              <Inbox size={32} style={{ margin: '0 auto 12px', color: 'var(--atlas-text-muted)' }} />
-              <h3 style={{ fontSize: 16, color: 'var(--atlas-navy)', marginBottom: 4 }}>No Teammates Found</h3>
-              <p style={{ fontSize: 13, color: 'var(--atlas-text-muted)' }}>No active team members match the selected filter.</p>
-            </div>
-          ) : (
-            <div className="bento-grid">
-              {filteredPeople.map((person) => (
-                <button
-                  type="button"
-                  key={person.id}
-                  onClick={() => navigate(`/person/${person.id}`)}
-                  className="atlas-card interactive-card-btn"
-                  style={{ padding: 20, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
-                >
-                  <div style={{ width: '100%' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 12 }}>
-                      <UserAvatar name={person.name} src={person.avatar} size={48} status={person.status} showStatus />
-                      <div>
-                        <h3 style={{ fontSize: 16, color: 'var(--atlas-navy)', margin: '0 0 2px' }}>{person.name}</h3>
-                        <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--atlas-navy)' }}>
-                          {person.title || 'Team Member'}
-                        </div>
-                        <div style={{ fontSize: 11, color: 'var(--atlas-text-secondary)', textTransform: 'capitalize' }}>
-                          {person.role.replace('_', ' ')}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div style={{ fontSize: 12, color: 'var(--atlas-text-body-muted)', display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 14 }}>
-                      <div>Dept: <strong>{person.department}</strong></div>
-                      <div>Team: <strong>{person.team}</strong></div>
-                      <div>📍 {person.location} · 🕒 {person.timezone}</div>
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', fontSize: 11, color: 'var(--atlas-text-secondary)', paddingTop: 8, borderTop: '1px solid var(--atlas-grey-light)' }}>
-                    <span>Status: <strong>{person.statusText}</strong></span>
-                    <span>View Profile →</span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-        </>
+      {loading ? (
+        <div style={{ textAlign: 'center', padding: 40 }}>
+          <Loader2 size={24} className="animate-spin" style={{ margin: '0 auto 8px', color: 'var(--atlas-navy)' }} />
+          <p style={{ color: 'var(--atlas-text-secondary)', fontSize: 13 }}>Loading directory…</p>
+        </div>
+      ) : filteredPeople.length === 0 ? (
+        <div className="atlas-card" style={{ padding: 48, textAlign: 'center', color: 'var(--atlas-text-secondary)' }}>
+          <Inbox size={32} style={{ margin: '0 auto 12px', color: 'var(--atlas-text-muted)' }} />
+          <h3 style={{ fontSize: 16, color: 'var(--atlas-navy)', marginBottom: 4 }}>Nobody found</h3>
+          <p style={{ fontSize: 13, color: 'var(--atlas-text-muted)' }}>Try another name or department.</p>
+        </div>
+      ) : view === 'chart' ? (
+        <OrgChart
+          people={staff}
+          matches={narrowed ? new Set(filteredPeople.map((p) => p.id)) : null}
+          meId={user?.id}
+          onOpen={(id) => navigate(`/person/${id}`)}
+          photoStyle={photoStyle}
+        />
       ) : (
-        /* ========================================================================= */
-        /* PREMIUM VISUAL TREE GRAPH (AVATAR FACES + CLEAN TEXT LABELS ABOVE EDGES)   */
-        /* ========================================================================= */
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* Controls Bar */}
-          <div className="atlas-card" style={{ padding: '12px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--atlas-text-secondary)', textTransform: 'uppercase' }}>Filter:</span>
-                <select
-                  value={deptFilter}
-                  onChange={(e) => setDeptFilter(e.target.value)}
-                  style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 12.5, background: 'var(--atlas-white)' }}
-                >
-                  <option value="all">Entire Organisation ({people.length} members)</option>
-                  {uniqueDepts.map(d => (
-                    <option key={d} value={d}>{d}</option>
-                  ))}
-                </select>
+        <div className="bento-grid">
+          {filteredPeople.map((person) => (
+            <button
+              type="button"
+              key={person.id}
+              onClick={() => navigate(`/person/${person.id}`)}
+              className="atlas-card interactive-card-btn"
+              style={{ padding: 20, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
+            >
+              <div style={{ width: '100%' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 12 }}>
+                  <span className="person-photo" style={photoStyle(person.id)}><UserAvatar name={person.name} src={person.avatar} size={48} status={person.status} showStatus /></span>
+                  <div>
+                    <h3 style={{ fontSize: 16, color: 'var(--atlas-navy)', margin: '0 0 2px' }}>{person.name}</h3>
+                    <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--atlas-navy)' }}>
+                      {person.title || 'Team Member'}
+                    </div>
+                    <div style={{ fontSize: 11, color: 'var(--atlas-text-secondary)', textTransform: 'capitalize' }}>
+                      {roleName(person.role)}
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ fontSize: 12, color: 'var(--atlas-text-body-muted)', display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 14 }}>
+                  <div>Dept: <strong>{person.department}</strong></div>
+                  <div>Team: <strong>{person.team}</strong></div>
+                  <div>📍 {person.location} · 🕒 {person.timezone}</div>
+                </div>
               </div>
 
-              {/* Legend */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 11.5, color: 'var(--atlas-text-body-muted)', flexWrap: 'wrap' }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: 'var(--accent-gold-bright)' }} />
-                  <span>Owner / CEO</span>
-                </span>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#1E3A8A' }} />
-                  <span>Managers</span>
-                </span>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0284C7' }} />
-                  <span>Team Leads</span>
-                </span>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: 'var(--atlas-success-strong)' }} />
-                  <span>Engineers</span>
-                </span>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: 'var(--accent-gold-hover)' }} />
-                  <span>Interns</span>
-                </span>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', fontSize: 11, color: 'var(--atlas-text-secondary)', paddingTop: 8, borderTop: '1px solid var(--atlas-grey-light)' }}>
+                <span>Status: <strong>{person.statusText}</strong></span>
+                <span>View Profile →</span>
               </div>
-            </div>
-
-            {/* Zoom Controls */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <button
-                className="btn btn-sm btn-outline"
-                onClick={() => setZoomLevel(Math.max(0.7, zoomLevel - 0.1))}
-                title="Zoom Out"
-                style={{ padding: '4px 8px' }}
-              >
-                <ZoomOut size={13} />
-              </button>
-              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--atlas-text-secondary)', minWidth: 40, textAlign: 'center' }}>
-                {Math.round(zoomLevel * 100)}%
-              </span>
-              <button
-                className="btn btn-sm btn-outline"
-                onClick={() => setZoomLevel(Math.min(1.3, zoomLevel + 0.1))}
-                title="Zoom In"
-                style={{ padding: '4px 8px' }}
-              >
-                <ZoomIn size={13} />
-              </button>
-              <button
-                className="btn btn-sm btn-ghost"
-                onClick={() => setZoomLevel(1)}
-                title="Reset Zoom"
-                style={{ padding: '4px 8px', fontSize: 11 }}
-              >
-                Reset
-              </button>
-            </div>
-          </div>
-
-          {loading ? (
-            <div style={{ textAlign: 'center', padding: 60 }}>
-              <Loader2 size={28} className="animate-spin" style={{ margin: '0 auto 10px', color: 'var(--atlas-navy)' }} />
-              <p style={{ color: 'var(--atlas-text-secondary)', fontSize: 13 }}>Rendering tree hierarchy graph…</p>
-            </div>
-          ) : (
-            <VisualOrgTreeCanvas
-              people={filteredPeople}
-              zoomLevel={zoomLevel}
-              navigate={navigate}
-              hoveredKey={hoveredNodeKey}
-              setHoveredKey={setHoveredNodeKey}
-            />
-          )}
+            </button>
+          ))}
         </div>
       )}
       </div>
@@ -558,389 +454,3 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({
   );
 };
 
-
-// ===========================================================================
-// VISUAL ORG TREE CANVAS (100% REAL DATABASE DATA)
-// Pure dynamic hierarchy: Groups real registered members by roles and connects tiers
-// ===========================================================================
-interface OrgNodeDef {
-  key: string;
-  x: number;
-  y: number;
-  person: Person;
-  tierRole: string;
-  tierLevel: 1 | 2 | 3 | 4 | 5;
-  badgeBg: string;
-  badgeBorder: string;
-  badgeColor: string;
-}
-
-const VisualOrgTreeCanvas: React.FC<{
-  people: Person[];
-  zoomLevel: number;
-  navigate: (path: string) => void;
-  hoveredKey: string | null;
-  setHoveredKey: (k: string | null) => void;
-}> = ({ people, zoomLevel, navigate, hoveredKey, setHoveredKey }) => {
-  if (!people || people.length === 0) {
-    return (
-      <div
-        className="atlas-card"
-        style={{
-          padding: '60px 20px',
-          textAlign: 'center',
-          background: 'var(--atlas-white)',
-          borderRadius: 12,
-          border: '1px solid var(--atlas-grey)'
-        }}
-      >
-        <div
-          style={{
-            width: 56,
-            height: 56,
-            borderRadius: '50%',
-            background: 'var(--atlas-surface-muted)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            margin: '0 auto 16px'
-          }}
-        >
-          <Network size={28} color="var(--atlas-navy)" />
-        </div>
-        <h3 style={{ fontSize: 18, color: 'var(--atlas-navy)', margin: '0 0 6px' }}>
-          No Organisation Members Registered Yet
-        </h3>
-        <p style={{ fontSize: 13.5, color: 'var(--atlas-text-secondary)', maxWidth: 480, margin: '0 auto 20px', lineHeight: 1.5 }}>
-          Once users register in your database and are assigned roles (Owner/CEO, Managers, Team Leads, Employees, Interns), they will be dynamically mapped into this hierarchy graph.
-        </p>
-        <button
-          className="btn btn-secondary btn-sm"
-          onClick={() => navigate('/admin')}
-          style={{ gap: 6 }}
-        >
-          <Users size={14} />
-          <span>Manage Users & Roles</span>
-        </button>
-      </div>
-    );
-  }
-
-  // Real reporting hierarchy derived strictly from profiles.manager_id (BUG-14 fix)
-  const byId = new Map(people.map((p) => [p.id, p]));
-  const childrenMap = new Map<string, Person[]>();
-  const roots: Person[] = [];
-
-  people.forEach((p) => {
-    const mid = p.managerId && p.managerId !== p.id && byId.has(p.managerId) ? p.managerId : null;
-    if (!mid) {
-      roots.push(p);
-    } else {
-      const list = childrenMap.get(mid) || [];
-      list.push(p);
-      childrenMap.set(mid, list);
-    }
-  });
-
-  // Fallback if circular data left zero roots
-  if (roots.length === 0 && people.length > 0) roots.push(people[0]);
-
-  // Cycle-safe BFS computing real depth levels
-  const tierColors = [
-    { bg: 'var(--accent-gold-soft)', border: 'var(--accent-gold)', color: 'var(--atlas-warning-strong)' },
-    { bg: 'var(--status-info-bg)', border: 'var(--status-info)', color: 'var(--atlas-info-strong)' },
-    { bg: 'var(--status-active-bg)', border: 'var(--status-active)', color: 'var(--atlas-success-strong)' },
-    { bg: 'var(--accent-indigo-soft)', border: 'var(--accent-indigo)', color: 'var(--accent-indigo)' },
-    { bg: 'var(--status-warning-bg)', border: 'var(--status-warning)', color: 'var(--atlas-warning-strong)' },
-  ];
-
-  const visited = new Set<string>();
-  const depthMap = new Map<string, number>();
-  const queue: { person: Person; depth: number }[] = roots.map((r) => ({ person: r, depth: 0 }));
-  roots.forEach((r) => visited.add(r.id));
-
-  while (queue.length > 0) {
-    const { person, depth } = queue.shift()!;
-    depthMap.set(person.id, depth);
-    const kids = childrenMap.get(person.id) || [];
-    kids.forEach((k) => {
-      if (!visited.has(k.id)) {
-        visited.add(k.id);
-        queue.push({ person: k, depth: depth + 1 });
-      }
-    });
-  }
-  // Attach any unreachable nodes (cycle residuals) cleanly at depth 0
-  people.forEach((p) => {
-    if (!depthMap.has(p.id)) depthMap.set(p.id, 0);
-  });
-
-  const maxDepth = Math.max(0, ...Array.from(depthMap.values()));
-  const nodes: OrgNodeDef[] = [];
-  const edges: { from: string; to: string }[] = [];
-  const tierYSpacing = 185;
-  const startY = 70;
-  let maxRowCount = 1;
-  const byDepth: Person[][] = Array.from({ length: maxDepth + 1 }, () => []);
-  people.forEach((p) => byDepth[depthMap.get(p.id) || 0].push(p));
-  byDepth.forEach((row) => {
-    if (row.length > maxRowCount) maxRowCount = row.length;
-  });
-  const canvasWidth = Math.max(1100, maxRowCount * 220);
-
-  byDepth.forEach((row, depth) => {
-    const y = startY + depth * tierYSpacing;
-    const style = tierColors[Math.min(depth, tierColors.length - 1)];
-    const level = (Math.min(depth + 1, 5) as 1 | 2 | 3 | 4 | 5);
-    row.forEach((person, idx) => {
-      const x = (canvasWidth / (row.length + 1)) * (idx + 1);
-      nodes.push({
-        key: person.id,
-        x,
-        y,
-        person,
-        tierRole: person.role.replace(/_/g, ' ').toUpperCase(),
-        tierLevel: level,
-        badgeBg: style.bg,
-        badgeBorder: style.border,
-        badgeColor: style.color,
-      });
-    });
-  });
-
-  // Connect strictly child -> actual manager_id
-  people.forEach((p) => {
-    if (p.managerId && p.managerId !== p.id && byId.has(p.managerId)) {
-      edges.push({ from: p.managerId, to: p.id });
-    }
-  });
-
-  const nodeMap = new Map(nodes.map((n) => [n.key, n]));
-  const getNodeAnchorTop = (n: OrgNodeDef) => ({ x: n.x, y: n.y - 36 });
-  const getNodeAnchorBottom = (n: OrgNodeDef) => ({ x: n.x, y: n.y + 60 });
-  const canvasHeight = Math.max(500, startY + (maxDepth + 1) * tierYSpacing);
-
-  return (
-    <div
-      className="atlas-card"
-      style={{
-        padding: '30px 10px 40px',
-        background: 'var(--atlas-white)',
-        borderRadius: 12,
-        boxShadow: '0 4px 20px rgba(0,0,0,0.04)',
-        border: '1px solid var(--atlas-grey)',
-        overflowX: 'auto',
-        position: 'relative',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center'
-      }}
-    >
-      <div
-        style={{
-          transform: `scale(${zoomLevel})`,
-          transformOrigin: 'top center',
-          transition: 'transform 0.2s ease',
-          width: canvasWidth,
-          minHeight: canvasHeight,
-          position: 'relative'
-        }}
-      >
-        {/* SVG Connector Edges Layer */}
-        <svg
-          width={canvasWidth}
-          height={canvasHeight}
-          style={{ position: 'absolute', top: 0, left: 0, zIndex: 1, pointerEvents: 'none' }}
-        >
-          <defs>
-            <linearGradient id="edgeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="var(--atlas-text-secondary)" />
-              <stop offset="100%" stopColor="var(--atlas-text-muted)" />
-            </linearGradient>
-            <filter id="edgeGlow" x="-20%" y="-20%" width="140%" height="140%">
-              <feDropShadow dx="0" dy="1" stdDeviation="2" floodColor="var(--atlas-text-primary)" floodOpacity="0.15" />
-            </filter>
-          </defs>
-
-          {edges.map(({ from, to }) => {
-            const nFrom = nodeMap.get(from);
-            const nTo = nodeMap.get(to);
-            if (!nFrom || !nTo) return null;
-
-            const start = getNodeAnchorBottom(nFrom);
-            const end = getNodeAnchorTop(nTo);
-            const isHighlighted = hoveredKey === from || hoveredKey === to;
-
-            return (
-              <g key={`${from}-${to}`}>
-                <line
-                  x1={start.x}
-                  y1={start.y}
-                  x2={end.x}
-                  y2={end.y}
-                  stroke={isHighlighted ? 'var(--accent-gold-bright)' : '#CBD5E1'}
-                  strokeWidth={isHighlighted ? 3 : 2}
-                  strokeLinecap="round"
-                  style={{ transition: 'stroke 0.2s ease, stroke-width 0.2s ease' }}
-                />
-                <circle
-                  cx={(start.x + end.x) / 2}
-                  cy={(start.y + end.y) / 2}
-                  r={isHighlighted ? 3.5 : 2.5}
-                  fill={isHighlighted ? 'var(--accent-gold-bright)' : 'var(--atlas-text-muted)'}
-                />
-              </g>
-            );
-          })}
-        </svg>
-
-        {/* Tree Nodes Layer */}
-        {nodes.map((node) => {
-          const isHovered = hoveredKey === node.key;
-          const statusColor =
-            node.person.status === 'available' ? 'var(--status-active)' :
-            node.person.status === 'focus' ? 'var(--accent-indigo)' :
-            node.person.status === 'meeting' ? 'var(--accent-gold-bright)' : 'var(--atlas-text-muted)';
-
-          return (
-            <div
-              key={node.key}
-              onClick={() => navigate(`/person/${node.person.id}`)}
-              onMouseEnter={() => setHoveredKey(node.key)}
-              onMouseLeave={() => setHoveredKey(null)}
-              style={{
-                position: 'absolute',
-                left: node.x - 90,
-                top: node.y - 36,
-                width: 180,
-                zIndex: 10,
-                cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                transition: 'transform 0.18s ease'
-              }}
-            >
-              {/* Top Avatar Circle */}
-              <div
-                style={{
-                  position: 'relative',
-                  width: 68,
-                  height: 68,
-                  marginBottom: -8,
-                  zIndex: 12,
-                  borderRadius: '50%',
-                  border: node.tierLevel === 1 ? '3.5px solid var(--accent-gold)' : node.tierLevel === 2 ? '3px solid var(--accent-indigo)' : '3px solid var(--accent-teal)',
-                  boxShadow: isHovered ? '0 8px 24px rgba(0,0,0,0.2)' : '0 4px 12px rgba(0,0,0,0.12)',
-                  transition: 'all 0.18s ease',
-                  transform: isHovered ? 'scale(1.08)' : 'scale(1)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  background: 'var(--atlas-white)',
-                }}
-              >
-                <UserAvatar name={node.person.name} src={node.person.avatar} size={61} />
-
-                {/* Status Dot */}
-                <div
-                  style={{
-                    position: 'absolute',
-                    bottom: 0,
-                    right: 0,
-                    width: 13,
-                    height: 13,
-                    borderRadius: '50%',
-                    background: statusColor,
-                    border: '2.5px solid var(--surface-card)',
-                    boxShadow: '0 1px 3px rgba(0,0,0,0.2)'
-                  }}
-                  title={`Status: ${node.person.status}`}
-                />
-
-                {/* Crown for Owner / CEO */}
-                {node.tierLevel === 1 && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: -12,
-                      left: '50%',
-                      transform: 'translateX(-50%)',
-                      background: '#0A101E',
-                      borderRadius: '50%',
-                      padding: 4,
-                      border: '1.5px solid var(--accent-gold)',
-                      boxShadow: '0 2px 6px rgba(0,0,0,0.25)',
-                      display: 'flex'
-                    }}
-                  >
-                    <Crown size={12} color="var(--accent-gold-bright)" />
-                  </div>
-                )}
-              </div>
-
-              {/* Name & Title Card */}
-              <div
-                style={{
-                  width: '100%',
-                  background: 'var(--atlas-white)',
-                  borderRadius: 10,
-                  padding: '12px 10px 8px',
-                  border: isHovered ? '1.5px solid var(--accent-gold-bright)' : '1px solid var(--atlas-grey)',
-                  boxShadow: isHovered ? '0 8px 24px rgba(0,0,0,0.12)' : '0 3px 10px rgba(0,0,0,0.06)',
-                  textAlign: 'center',
-                  zIndex: 11,
-                  transition: 'all 0.18s ease'
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: 13,
-                    fontWeight: 700,
-                    color: 'var(--atlas-navy)',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    marginBottom: 2
-                  }}
-                >
-                  {node.person.name}
-                </div>
-
-                <div
-                  style={{
-                    fontSize: 10.5,
-                    fontWeight: 600,
-                    color: 'var(--atlas-text-body-muted)',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    marginBottom: 6
-                  }}
-                >
-                  {node.person.title || node.tierRole}
-                </div>
-
-                <span
-                  style={{
-                    display: 'inline-block',
-                    fontSize: 9.5,
-                    fontWeight: 700,
-                    padding: '2px 8px',
-                    borderRadius: 10,
-                    background: node.badgeBg,
-                    border: `1px solid ${node.badgeBorder}`,
-                    color: node.badgeColor,
-                    letterSpacing: 0.2
-                  }}
-                >
-                  {node.tierRole}
-                </span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-};

@@ -93,6 +93,8 @@ export interface Project {
   connectedMeetings: string[];
   overdueTasksCount?: number;
   blockersCount?: number;
+  /** The day it was added to Atlas. */
+  createdAt?: string;
 }
 
 export interface ProjectDoubt {
@@ -205,11 +207,37 @@ export interface Announcement {
   connectedDocId?: string;
 }
 
+export interface PartnerRequirement {
+  id: string;
+  kind: 'requirement' | 'change';
+  title: string;
+  details: string;
+  status: 'open' | 'agreed' | 'done' | 'dropped';
+  dueDate: string | null;
+  createdBy: string | null;
+  createdByName: string;
+  createdAt: string;
+}
+
+export interface PartnerComment {
+  id: string;
+  kind: 'comment' | 'stage';
+  body: string;
+  authorId: string | null;
+  authorName: string;
+  createdAt: string;
+}
+
 export interface Partner {
   id: string;
   name: string;
   tier: string | null;
-  stage: 'Prospect' | 'Contacted' | 'Conversation' | 'Meeting' | 'Proposal' | 'Negotiation' | 'Active' | 'Closed' | 'Declined';
+  stage: 'Prospect' | 'Talking' | 'Proposal' | 'Negotiation' | 'Active' | 'Ended';
+  /** Why it is over. Empty unless the stage is Ended. */
+  endedReason: string;
+  requirements: PartnerRequirement[];
+  /** Newest first. Includes a line for every move to another stage. */
+  comments: PartnerComment[];
   domain: string;
   website: string;
   partnershipPriority: string;

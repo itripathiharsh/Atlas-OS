@@ -2,6 +2,7 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { KnowledgeDoc } from '../data/atlasData';
 import { KnowledgeCategoryRow } from '../types/database';
 import { auditService } from './auditService';
+import { nextCode } from './nextCode';
 
 export interface KnowledgeDocVersion {
   id: string;
@@ -51,7 +52,7 @@ export const knowledgeService = {
       status: d.status || 'approved',
       authorId: d.author_id || '',
       authorName: d.author?.name || 'Author',
-      lastUpdated: new Date(d.updated_at || d.created_at).toLocaleDateString(),
+      lastUpdated: new Date(d.updated_at || d.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
       tableOfContents: d.table_of_contents || ['Overview'],
       content: d.content || '',
       projectId: d.project_id || undefined,
@@ -92,7 +93,7 @@ export const knowledgeService = {
       status: data.status || 'approved',
       authorId: data.author_id || '',
       authorName: data.author?.name || 'Author',
-      lastUpdated: new Date(data.updated_at || data.created_at).toLocaleDateString(),
+      lastUpdated: new Date(data.updated_at || data.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
       tableOfContents: data.table_of_contents || ['Overview'],
       content: data.content || '',
       relatedDocIds: []
@@ -106,17 +107,15 @@ export const knowledgeService = {
       return { error: 'Not authenticated: cannot create document' };
     }
 
-    let categoryId: string | undefined = undefined;
     const { data: categories, error: catErr } = await supabase.from('knowledge_categories').select('id, name');
     if (catErr) return { error: catErr.message };
-    if (categories && categories.length > 0) {
-      const matched = categories.find((c: any) => c.name.toLowerCase() === (doc.category || '').toLowerCase());
-      categoryId = matched ? matched.id : categories[0].id;
-    }
+    const categoryId = categories?.find((c: any) => c.name.toLowerCase() === (doc.category || '').toLowerCase())?.id;
+    // Never guess: a policy used to end up under the first category, Engineering.
+    if (categories?.length && !categoryId) return { error: 'Choose a category for this document.' };
 
-    const code = doc.code || `SOP-${Math.floor(100 + Math.random() * 900)}`;
+    const code = doc.code || (await nextCode('knowledge_documents', 'SOP'));
     const version = doc.version || 'v1.0';
-    const content = doc.content || `# ${doc.title || 'Document'}\n\nInitial document content.`;
+    const content = doc.content || `# ${doc.title || 'Document'}\n`;
 
     const { data, error } = await supabase
       .from('knowledge_documents')

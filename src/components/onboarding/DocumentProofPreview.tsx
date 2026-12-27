@@ -20,6 +20,15 @@ export interface ProofPreviewTarget {
   reviewComment?: string | null;
 }
 
+/** What a document's state means to the person reading it. */
+export const DOC_STATUS_TEXT: Record<string, string> = {
+  pending: 'Needed',
+  submitted: 'HR is checking',
+  verified: 'Checked',
+  rejected: 'Not accepted',
+  resubmission_requested: 'Send again',
+};
+
 interface DocumentProofPreviewProps {
   proof: ProofPreviewTarget;
   onClose?: () => void;
@@ -86,7 +95,7 @@ export const DocumentProofPreview: React.FC<DocumentProofPreviewProps> = ({ proo
             <strong style={{ fontSize: '0.92rem' }}>{proof.title}</strong>
             {proof.status && (
               <span className={`badge ${proof.status === 'verified' ? 'badge-success' : proof.status === 'rejected' ? 'badge-danger' : 'badge-yellow'}`} style={{ fontSize: '0.62rem' }}>
-                {proof.status.replace(/_/g, ' ')}
+                {DOC_STATUS_TEXT[proof.status] || proof.status.replace(/_/g, ' ')}
               </span>
             )}
           </div>
@@ -120,13 +129,13 @@ export const DocumentProofPreview: React.FC<DocumentProofPreviewProps> = ({ proo
 
       {proof.proofNotes && (
         <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', padding: '6px 9px', borderRadius: 7, background: 'var(--surface-subtle)' }}>
-          <strong>Candidate / Submit note:</strong> {proof.proofNotes}
+          <strong>Note:</strong> {proof.proofNotes}
         </div>
       )}
 
       {loading ? (
         <div style={{ minHeight: 220, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--text-muted)', fontSize: '0.82rem' }}>
-          <Loader2 size={16} className="animate-spin" /> Loading encrypted document preview…
+          <Loader2 size={16} className="animate-spin" /> Opening the file…
         </div>
       ) : error ? (
         <div className="list-row tone-danger">
@@ -136,8 +145,8 @@ export const DocumentProofPreview: React.FC<DocumentProofPreviewProps> = ({ proo
       ) : !blobUrl ? (
         <div style={{ minHeight: 150, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 10, border: '1px dashed var(--border-subtle)', color: 'var(--text-muted)', fontSize: '0.8rem', padding: 16, textAlign: 'center' }}>
           <ShieldAlert size={20} />
-          <strong>No proof file uploaded yet</strong>
-          <span>Ask the employee or candidate to upload a clear PDF, JPG, PNG, or WEBP scan before verifying.</span>
+          <strong>No file yet</strong>
+          <span>Nothing has been uploaded for this document.</span>
         </div>
       ) : isImage ? (
         <div style={{ borderRadius: 10, overflow: 'hidden', border: '1px solid var(--border-subtle)', background: '#0e0d12', display: 'flex', justifyContent: 'center', maxHeight: 420 }}>

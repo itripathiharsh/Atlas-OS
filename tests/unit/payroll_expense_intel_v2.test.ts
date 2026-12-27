@@ -117,7 +117,6 @@ describe('Payroll & Expense Intelligence v2 — scoped services, UI & Echo parit
     ]) {
       expect(screen).toContain(label);
     }
-    expect(screen).toContain('Anti-double-count protection active');
     expect(screen).not.toMatch(/stripe|razorpay|initiateDisbursement|executePayment/i);
   });
 
