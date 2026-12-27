@@ -42,27 +42,25 @@ All tenant data is scoped by `organisation_id` with PostgreSQL `AS RESTRICTIVE` 
    ```bash
    supabase db push
    ```
-   Applies `001` through `036_phase4_helpdesk_api_webhooks_compliance.sql`.
+   Applies every file in `supabase/migrations`, in number order. Take a backup first if the database already has records.
    Then say who owns the product, once, in the SQL editor. This person (and nobody else) gets the messages from the public contact page:
    ```sql
    INSERT INTO public.product_owners (user_id) SELECT id FROM public.profiles WHERE email = '<your sign-in email>';
    ```
 2. **Deploy Edge Functions:**
    ```bash
-   supabase functions deploy notifications-worker
-   supabase functions deploy api-v1
-   supabase functions deploy webhooks-dispatcher
-   supabase functions deploy google-integration
+   # --no-verify-jwt: these check their callers themselves (an API key, an invite link or a server password)
+   supabase functions deploy notifications-worker --no-verify-jwt
+   supabase functions deploy api-v1 --no-verify-jwt
+   supabase functions deploy webhooks-dispatcher --no-verify-jwt
+   supabase functions deploy onboarding-invite --no-verify-jwt
+   supabase functions deploy google-integration --no-verify-jwt
    supabase functions deploy extensions
    supabase functions deploy hirewise --no-verify-jwt   # checks the session itself; the schedule has no session
    supabase functions deploy atlas-echo
    supabase functions deploy nexus-ai
    ```
-3. **Configure Scheduled Jobs (`pg_cron` or external scheduler):**
-   - Every 1–5 min: POST `notifications-worker` with `x-worker-secret`.
-   - Every 5 min: POST `webhooks-dispatcher` with `x-worker-secret`.
-   - Hourly: `SELECT public.escalate_overdue_workflow_steps();` and `SELECT public.escalate_overdue_hr_requests();`.
-   - Daily: `SELECT public.process_overdue_tasks();` (from `019`).
+3. **Turn on the background jobs:** save the three values named at the top of `supabase/schedule.sql` in Supabase Vault, then run that file once in the SQL editor. It sends notifications every 2 minutes and webhooks every 5, and checks overdue approvals, requests and tasks.
 4. **Configure Auth (Supabase Dashboard → Authentication):**
    - Enable **TOTP Multi-Factor Authentication (MFA)** for users to enroll via `/settings`.
    - Set **Site URL** and redirect URLs for `/reset`, `/invite`, and `/setup`.
@@ -78,7 +76,7 @@ All tenant data is scoped by `organisation_id` with PostgreSQL `AS RESTRICTIVE` 
    ```bash
    npm ci && npm run lint && npm run check-secrets && npm run build
    ```
-   Deploy `dist/` to Cloudflare Pages, Vercel, or Netlify with SPA fallback routing (`/* -> /index.html`).
+   Then `wrangler deploy` (settings in `wrangler.jsonc`). Any other static host works too, with SPA fallback routing (`/* -> /index.html`).
 
 ---
 

@@ -156,7 +156,8 @@ serve(async (req: Request) => {
         if (!profile || profile.account_status !== 'active') continue;
 
         const prefs = (profile.notification_preferences ?? {}) as Record<string, boolean>;
-        const vars = { ...payload, recipient_name: profile.name || profile.email };
+        // "leave_request" is written as "leave request" in the message.
+        const vars = { ...payload, entity_type: String(payload.entity_type ?? '').replace(/_/g, ' '), recipient_name: profile.name || profile.email };
 
         // In-app channel
         if (orgDefaults.in_app !== false && inAppTpl) {
