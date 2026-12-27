@@ -737,7 +737,10 @@ ALTER TABLE public.leave_requests
   ADD COLUMN IF NOT EXISTS working_days_count NUMERIC(5,2),
   ADD COLUMN IF NOT EXISTS workflow_instance_id UUID REFERENCES public.workflow_instances(id) ON DELETE SET NULL;
 
+-- The rules for people changing a request would refuse this: nobody is signed in while a migration runs.
+ALTER TABLE public.leave_requests DISABLE TRIGGER USER;
 UPDATE public.leave_requests SET leave_type_code = COALESCE(leave_type_code, leave_type::text) WHERE leave_type_code IS NULL;
+ALTER TABLE public.leave_requests ENABLE TRIGGER USER;
 
 -- Working-day calculation excluding weekly offs & branch holidays (sandwich toggle supported)
 CREATE OR REPLACE FUNCTION public.calculate_leave_working_days(

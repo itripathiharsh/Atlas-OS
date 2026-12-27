@@ -335,10 +335,13 @@ BEGIN
         'ALTER TABLE public.%I ADD COLUMN IF NOT EXISTS organisation_id UUID REFERENCES public.organisations(id)',
         v_table
       );
+      -- Old rows are only being given their company. The rules for people changing a row (leave, claims) would refuse this.
+      EXECUTE format('ALTER TABLE public.%I DISABLE TRIGGER USER', v_table);
       EXECUTE format(
         'UPDATE public.%I SET organisation_id = %L::uuid WHERE organisation_id IS NULL',
         v_table, '00000000-0000-4000-8000-000000000001'
       );
+      EXECUTE format('ALTER TABLE public.%I ENABLE TRIGGER USER', v_table);
       EXECUTE format(
         'ALTER TABLE public.%I ALTER COLUMN organisation_id SET DEFAULT public.current_org_id_or_default()',
         v_table
