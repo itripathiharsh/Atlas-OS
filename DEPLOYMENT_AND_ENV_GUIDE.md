@@ -60,7 +60,7 @@ All tenant data is scoped by `organisation_id` with PostgreSQL `AS RESTRICTIVE` 
    supabase functions deploy atlas-echo
    supabase functions deploy nexus-ai
    ```
-3. **Turn on the background jobs:** save the three values named at the top of `supabase/schedule.sql` in Supabase Vault, then run that file once in the SQL editor. It sends notifications every 2 minutes and webhooks every 5, and checks overdue approvals, requests and tasks.
+3. **Turn on the background jobs:** save the values named at the top of `supabase/schedule.sql` in Supabase Vault, then run that file once in the SQL editor. It sends notifications every 2 minutes and webhooks every 5, keeps Hirewise in step every minute, and checks overdue approvals, requests and tasks.
 4. **Configure Auth (Supabase Dashboard → Authentication):**
    - Enable **TOTP Multi-Factor Authentication (MFA)** for users to enroll via `/settings`.
    - Set **Site URL** and redirect URLs for `/reset`, `/invite`, and `/setup`.
