@@ -10,13 +10,13 @@ interface Props {
   signedIn?: boolean;
 }
 
-/** The scroll story. The colours are the ones the same pages wear inside Atlas. */
+/** The scroll story. In every scene the people the title asks about are the yellow ones. */
 const STEPS: { id: Formation; title: string; text: string; key?: [string, string][] }[] = [
   { id: 'today', title: 'Who’s\u00a0in today', text: 'People clock in from the office, from home or on the road. Leave and holidays sit on the same calendar, so nobody has to ask who is away.' },
   { id: 'org', title: 'Who looks after whom', text: 'One directory and one organisation chart. A request goes to the right person for approval because Atlas knows who reports to whom.' },
   {
     id: 'pay', title: 'What everyone takes home', text: 'A payslip shows every line of pay, tax and savings. Each person opens only their own. We check your country’s pay rules with you before the first run.',
-    key: [['#FFFFFF', 'Take-home'], ['#1B2D38', 'Tax'], ['#2F7FBC', 'Savings']],
+    key: [['#FFC20A', 'Take-home'], ['#3A3E47', 'Tax'], ['#B9BDC4', 'Savings']],
   },
   { id: 'hiring', title: 'Who joins next', text: 'With the Hirewise add-on, people move from applied to joined. Their joining tasks, documents and laptop are waiting on day one.' },
 ];
@@ -74,8 +74,8 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
   }, []);
 
   const focus = React.useMemo<Focus>(() => {
-    if (scene === 'crowd') return wide ? { x: 0.41, y: 0.04, w: 0.86, h: 1.16 } : { x: -0.35, y: 0.42, w: 1.7, h: 0.75 };
-    return wide ? { x: 0.36, y: 0.03, w: 0.63, h: 0.94 } : { x: 0.02, y: 0.34, w: 0.96, h: 0.58 };
+    if (scene === 'crowd') return wide ? { x: 0.24, y: -0.16, w: 1.5, h: 1.8 } : { x: -0.35, y: 0.42, w: 1.7, h: 0.75 };
+    return wide ? { x: 0.36, y: 0.03, w: scene === 'pay' ? 0.56 : 0.62, h: 0.94 } : { x: 0.03, y: 0.24, w: scene === 'pay' ? 0.88 : 0.94, h: 0.58 };
   }, [scene, wide]);
 
   const daysOn = week.filter(Boolean).length;
@@ -124,6 +124,7 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
           </div>
         </div>
 
+        <div className="lp-sheet">
         <section className="lp-block" id="your-rules">
           <h2>Atlas follows your rules</h2>
           <div className="lp-rules">
@@ -187,6 +188,7 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
             {SECURITY.map(([title, text]) => <div key={title}><dt>{title}</dt><dd>{text}</dd></div>)}
           </dl>
         </section>
+        </div>
       </main>
 
       <footer className="lp-foot">
@@ -198,7 +200,7 @@ export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
           </div>
         </div>
         <div className="lp-foot-links">
-          <div className="lp-foot-brand"><AtlasLogo size="md" theme="light" /><ByHVT height={34} /></div>
+          <div className="lp-foot-brand"><AtlasLogo size="md" theme="dark" /><ByHVT height={34} /></div>
           <nav aria-label="Footer">
             <a href="#product">Product</a>
             <a href="#your-rules">Your rules</a>

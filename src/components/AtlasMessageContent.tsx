@@ -147,10 +147,10 @@ function parseBlocks(raw: string): Block[] {
 }
 
 const HEADING_STYLES: Record<number, React.CSSProperties> = {
-  1: { fontSize: 16, fontWeight: 700, margin: '14px 0 6px' },
-  2: { fontSize: 15, fontWeight: 700, margin: '12px 0 5px' },
-  3: { fontSize: 14, fontWeight: 700, margin: '10px 0 4px' },
-  4: { fontSize: 13.5, fontWeight: 700, margin: '10px 0 4px' },
+  1: { fontSize: 16, fontWeight: 600, margin: '14px 0 6px' },
+  2: { fontSize: 15, fontWeight: 600, margin: '12px 0 5px' },
+  3: { fontSize: 14, fontWeight: 600, margin: '10px 0 4px' },
+  4: { fontSize: 13.5, fontWeight: 600, margin: '10px 0 4px' },
   5: { fontSize: 13, fontWeight: 600, margin: '8px 0 4px' },
   6: { fontSize: 12.5, fontWeight: 600, margin: '8px 0 4px' }
 };

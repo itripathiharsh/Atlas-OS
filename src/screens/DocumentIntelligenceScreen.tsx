@@ -193,7 +193,7 @@ export const DocumentIntelligenceScreen: React.FC<DocumentIntelligenceScreenProp
           </div>
         )}
 
-        <div className="list-row" style={{ borderLeft: '3px solid var(--kesar-500)' }}>
+        <div className="list-row">
           <span className="tone-icon"><ShieldAlert size={15} /></span>
           <span className="list-row-main" style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
             ID numbers are shown with most digits hidden. Atlas only reads the text; HR still has to check that a document is real.

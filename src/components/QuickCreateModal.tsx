@@ -264,7 +264,7 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
           >
             <Lock size={22} color="var(--accent-gold-bright)" />
           </div>
-          <h2 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: 6 }}>Project Membership Required</h2>
+          <h2 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: 6 }}>Project Membership Required</h2>
           <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', maxWidth: 360, margin: '0 auto 1.25rem' }}>
             You&apos;ll be able to create tasks, meetings, and documents once you&apos;re added to a project.
           </p>

@@ -85,10 +85,9 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 pointerEvents: 'auto',
                 background: config.bg,
                 border: `1px solid var(--atlas-grey)`,
-                borderLeft: `4px solid ${config.color}`,
-                borderRadius: 8,
+                borderRadius: 'var(--radius-lg)',
                 padding: '12px 14px',
-                boxShadow: '0 8px 24px -4px rgba(20, 33, 61, 0.15)',
+                boxShadow: 'var(--shadow-lg)',
                 display: 'flex',
                 alignItems: 'flex-start',
                 gap: 10,
@@ -97,7 +96,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             >
               <Icon size={18} color={config.color} style={{ flexShrink: 0, marginTop: 2 }} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-navy)' }}>
+                <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--atlas-navy)' }}>
                   {toast.title}
                 </div>
                 {toast.message && (

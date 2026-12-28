@@ -66,7 +66,7 @@ export const AtlasDialog: React.FC<AtlasDialogProps> = ({
             id={titleId}
             style={{
               fontSize: '1.08rem',
-              fontWeight: 700,
+              fontWeight: 600,
               margin: 0,
               color: 'var(--text-primary)',
             }}

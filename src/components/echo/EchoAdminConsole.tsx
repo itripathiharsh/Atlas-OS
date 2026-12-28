@@ -201,7 +201,7 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
                   ].map(([lbl, val]) => (
                     <div key={String(lbl)} style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border-subtle)', background: 'var(--surface-subtle)' }}>
                       <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{lbl}</div>
-                      <div className="tabular-nums" style={{ fontSize: '1.05rem', fontWeight: 700, marginTop: 2 }}>{val}</div>
+                      <div className="tabular-nums" style={{ fontSize: '1.05rem', fontWeight: 600, marginTop: 2 }}>{val}</div>
                     </div>
                   ))}
                 </div>
@@ -223,7 +223,7 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
                   <div style={{ border: '1px solid var(--border-subtle)', borderRadius: 10, padding: 10 }}>
-                    <div style={{ fontSize: '0.76rem', fontWeight: 650, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <div style={{ fontSize: '0.76rem', fontWeight: 600, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
                       <Activity size={13} color="var(--kesar-500)" /> What Echo looked up in 30 days
                     </div>
                     {analytics.top_tools.length === 0 ? (
@@ -243,7 +243,7 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
                   </div>
 
                   <div style={{ border: '1px solid var(--border-subtle)', borderRadius: 10, padding: 10 }}>
-                    <div style={{ fontSize: '0.76rem', fontWeight: 650, marginBottom: 8 }}>Day by day</div>
+                    <div style={{ fontSize: '0.76rem', fontWeight: 600, marginBottom: 8 }}>Day by day</div>
                     {analytics.daily.length === 0 ? (
                       <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>No chats recorded yet.</div>
                     ) : (
@@ -316,7 +316,7 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
                 </label>
 
                 <div>
-                  <div style={{ fontSize: '0.76rem', fontWeight: 650, marginBottom: 8 }}>What Echo may do</div>
+                  <div style={{ fontSize: '0.76rem', fontWeight: 600, marginBottom: 8 }}>What Echo may do</div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
                     {ECHO_CAPABILITY_LIST.map((cap) => {
                       const on = settings.enabled_capabilities?.[cap.key] !== false;
@@ -341,7 +341,7 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
                 </div>
 
                 <div>
-                  <div style={{ fontSize: '0.76rem', fontWeight: 650, marginBottom: 8 }}>Who may use Echo</div>
+                  <div style={{ fontSize: '0.76rem', fontWeight: 600, marginBottom: 8 }}>Who may use Echo</div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                     {ECHO_ROLE_LIST.map((r) => {
                       const locked = r === 'super_admin';
@@ -380,7 +380,7 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
                 </div>
 
                 <form onSubmit={handleCreatePrompt} style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 12, borderRadius: 10, border: '1px solid var(--border-subtle)' }}>
-                  <div style={{ fontSize: '0.78rem', fontWeight: 650 }}>New Prompt Version</div>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 600 }}>New Prompt Version</div>
                   <input className="atlas-input" placeholder="Label (e.g. Executive concise tone)" value={newLabel} onChange={(e) => setNewLabel(e.target.value)} />
                   <textarea className="atlas-input" rows={3} placeholder="Enter system guidance appended ahead of Echo’s locked security rules…" value={newPrompt} onChange={(e) => setNewPrompt(e.target.value)} />
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -398,7 +398,7 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
                     <div key={pv.id} style={{ padding: 10, borderRadius: 10, border: `1px solid ${pv.is_active ? 'var(--kesar-500)' : 'var(--border-subtle)'}`, background: 'var(--surface-subtle)' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{ fontWeight: 700, fontSize: '0.82rem' }}>v{pv.version} · {pv.label}</span>
+                          <span style={{ fontWeight: 600, fontSize: '0.82rem' }}>v{pv.version} · {pv.label}</span>
                           {pv.is_active && <span className="badge badge-success" style={{ fontSize: '0.64rem' }}>Active</span>}
                         </div>
                         {!pv.is_active && (
@@ -417,7 +417,7 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
             {tab === 'feedback' && analytics && (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 12 }}>
                 <div style={{ border: '1px solid var(--border-subtle)', borderRadius: 10, padding: 12 }}>
-                  <div style={{ fontSize: '0.78rem', fontWeight: 650, marginBottom: 8 }}>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 600, marginBottom: 8 }}>
                     Recent Ratings ({fbPos} helpful · {fbNeg} not helpful)
                   </div>
                   <div style={{ fontSize: '0.69rem', color: 'var(--text-muted)', marginBottom: 8 }}>
@@ -441,14 +441,14 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
                 </div>
 
                 <div style={{ border: '1px solid var(--border-subtle)', borderRadius: 10, padding: 12 }}>
-                  <div style={{ fontSize: '0.78rem', fontWeight: 650, marginBottom: 8 }}>Recent Runtime Errors</div>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 600, marginBottom: 8 }}>Recent Runtime Errors</div>
                   {analytics.recent_errors.length === 0 ? (
                     <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>No errors logged in this window.</div>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                       {analytics.recent_errors.map((er, i) => (
                         <div key={i} style={{ padding: 8, borderRadius: 8, background: 'var(--surface-subtle)', fontSize: '0.75rem' }}>
-                          <div style={{ fontWeight: 650, color: 'var(--status-danger)' }}>{er.error_code}</div>
+                          <div style={{ fontWeight: 600, color: 'var(--status-danger)' }}>{er.error_code}</div>
                           <div style={{ color: 'var(--text-secondary)', marginTop: 2 }}>{er.error_message}</div>
                           <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)', marginTop: 2 }}>{new Date(er.created_at).toLocaleString('en-IN')}</div>
                         </div>

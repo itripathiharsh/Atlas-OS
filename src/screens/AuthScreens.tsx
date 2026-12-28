@@ -561,7 +561,7 @@ const ToastContainer: React.FC<{ toasts: ToastMessage[]; removeToast: (id: strin
       {toasts.map((toast) => {
         const isSuccess = toast.type === 'success';
         const isError = toast.type === 'error';
-        const bgColor = isSuccess ? '#14593A' : isError ? '#962020' : '#14222B';
+        const bgColor = isSuccess ? '#14593A' : isError ? '#962020' : '#16181D';
         const Icon = isSuccess ? CheckCircle2 : isError ? AlertCircle : Info;
 
         return (
@@ -582,7 +582,7 @@ const ToastContainer: React.FC<{ toasts: ToastMessage[]; removeToast: (id: strin
           >
             <Icon size={18} style={{ flexShrink: 0, marginTop: 2 }} />
             <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 2 }}>
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 2 }}>
                 {toast.title}
               </div>
               <div style={{ fontSize: 12, opacity: 0.9, lineHeight: 1.4 }}>

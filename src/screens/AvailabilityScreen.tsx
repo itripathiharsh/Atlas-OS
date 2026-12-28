@@ -412,7 +412,7 @@ export const AvailabilityScreen: React.FC<AvailabilityScreenProps> = ({
               <tbody>
                 {people.map((p) => (
                   <tr key={p.id} onClick={() => navigate(`/person/${p.id}`)} style={{ cursor: 'pointer' }}>
-                    <td style={{ fontWeight: 700, color: 'var(--atlas-navy)' }}>
+                    <td style={{ fontWeight: 600, color: 'var(--atlas-navy)' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <UserAvatar name={p.name} src={p.avatar} size={28} />
                         <span>{p.name}</span>

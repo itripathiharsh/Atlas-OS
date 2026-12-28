@@ -23,7 +23,7 @@ export function navGroupFor(path: string): NavGroupTitle | undefined {
   return NAV_GROUPS.find((g) => (g.paths as readonly string[]).includes(path))?.title;
 }
 
-/** The heading's name for styling: "Pay & Benefits" is pay-benefits. Each one has a map colour in tokens.css. */
+/** The heading's name for styling: "Pay & Benefits" is pay-benefits. */
 export const sectionSlug = (title: string) => title.toLowerCase().replace(/[^a-z]+/g, '-');
 
 /** Puts menu items under their headings, in the order above. An add-on nobody has placed yet goes at the end of Organisation. */
@@ -47,7 +47,7 @@ export function activeNavPath(currentPath: string, menuPaths: string[]): string 
   return menuPaths.filter((p) => path === p || path.startsWith(`${p}/`)).sort((a, b) => b.length - a.length)[0];
 }
 
-/** Which part of the map a page is on, so its header can wear that colour. Pages outside the menu count as Work. */
+/** Which part of the menu a page is under. Pages outside the menu count as Work. */
 export function sectionOf(currentPath: string): string {
   const known = NAV_GROUPS.flatMap((g) => g.paths as readonly string[]);
   const page = activeNavPath(currentPath, known);

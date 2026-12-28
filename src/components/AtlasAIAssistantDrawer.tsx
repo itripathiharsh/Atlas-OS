@@ -97,7 +97,7 @@ export const AtlasAIAssistantDrawer: React.FC<AIAssistantProps> = ({
           >
             <Sparkles size={16} color="var(--accent-gold-bright)" />
           </div>
-          <span style={{ fontSize: '0.9rem', fontWeight: 700, fontFamily: 'var(--font-ui)', color: '#FFFFFF' }}>
+          <span style={{ fontSize: '0.9rem', fontWeight: 600, fontFamily: 'var(--font-ui)', color: '#FFFFFF' }}>
             Atlas AI Assistant
           </span>
         </div>

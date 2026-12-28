@@ -210,7 +210,7 @@ export const CandidateOnboardingPortal: React.FC<CandidateOnboardingPortalProps>
           </div>
         )}
         {invite.status === 'changes_requested' && invite.hr_review_notes && (
-          <div className="list-row" style={{ borderLeft: '3px solid var(--kesar-500)' }}>
+          <div className="list-row">
             <AlertCircle size={15} color="var(--kesar-500)" />
             <span className="list-row-main"><strong>HR requested an update:</strong> {invite.hr_review_notes}</span>
           </div>

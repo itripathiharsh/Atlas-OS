@@ -477,7 +477,7 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
         )}
 
         {lastInviteUrl && (
-          <div className="atlas-card card-body" style={{ marginBottom: 14, borderLeft: '3px solid var(--kesar-500)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div className="atlas-card card-body" style={{ marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <div style={{ fontSize: '0.8rem' }}>
               <strong>Candidate Pre-Joining Link (shown once — copy &amp; send):</strong>
               <div style={{ marginTop: 4, fontFamily: 'monospace', fontSize: '0.75rem', wordBreak: 'break-all' }}>{lastInviteUrl}</div>

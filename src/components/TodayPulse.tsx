@@ -73,7 +73,7 @@ export const TodayPulse: React.FC<{ navigate: (path: string) => void }> = ({ nav
 
   const line = clockedIn ? `On shift since ${log?.clock_in}` : log ? `Shift done at ${log.clock_out}` : holiday?.daysAway === 0 ? 'Holiday today' : 'Not clocked in yet';
   return (
-    <div className="today">
+    <div className="today-card">
       <div className="today-clock">
         <span className="today-time">{formatISTTime(now)}</span>
         <span className="today-line">{line}</span>

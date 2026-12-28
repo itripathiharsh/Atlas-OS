@@ -409,7 +409,7 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
             </div>
           </div>
 
-          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-text-secondary)', marginBottom: 4 }}>
+          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--atlas-text-secondary)', marginBottom: 4 }}>
             {currentDoc.code} · {currentDoc.id.slice(0, 8)}…
           </div>
 
@@ -440,7 +440,7 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
                   background: 'var(--atlas-bg)',
                   color: 'var(--atlas-text-primary)',
                   fontSize: 18,
-                  fontWeight: 700
+                  fontWeight: 600
                 }}
               />
 
@@ -463,7 +463,7 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
                       type="button"
                       className={`btn btn-sm ${editTab === 'write' ? 'btn-secondary' : 'btn-ghost'}`}
                       onClick={() => setEditTab('write')}
-                      style={{ padding: '4px 10px', fontSize: 12, fontWeight: 700 }}
+                      style={{ padding: '4px 10px', fontSize: 12, fontWeight: 600 }}
                     >
                       <Edit3 size={12} style={{ marginRight: 4 }} /> Write
                     </button>
@@ -471,7 +471,7 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
                       type="button"
                       className={`btn btn-sm ${editTab === 'preview' ? 'btn-secondary' : 'btn-ghost'}`}
                       onClick={() => setEditTab('preview')}
-                      style={{ padding: '4px 10px', fontSize: 12, fontWeight: 700 }}
+                      style={{ padding: '4px 10px', fontSize: 12, fontWeight: 600 }}
                     >
                       <Eye size={12} style={{ marginRight: 4 }} /> Preview
                     </button>
@@ -486,13 +486,13 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
                         <Italic size={13} />
                       </button>
                       <div style={{ width: 1, height: 16, background: 'var(--atlas-border)', margin: '0 2px' }} />
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => insertFormatting('# ')} title="Heading 1" style={{ padding: '4px 6px', fontSize: 11, fontWeight: 700 }}>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => insertFormatting('# ')} title="Heading 1" style={{ padding: '4px 6px', fontSize: 11, fontWeight: 600 }}>
                         H1
                       </button>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => insertFormatting('## ')} title="Heading 2" style={{ padding: '4px 6px', fontSize: 11, fontWeight: 700 }}>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => insertFormatting('## ')} title="Heading 2" style={{ padding: '4px 6px', fontSize: 11, fontWeight: 600 }}>
                         H2
                       </button>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => insertFormatting('### ')} title="Heading 3" style={{ padding: '4px 6px', fontSize: 11, fontWeight: 700 }}>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => insertFormatting('### ')} title="Heading 3" style={{ padding: '4px 6px', fontSize: 11, fontWeight: 600 }}>
                         H3
                       </button>
                       <div style={{ width: 1, height: 16, background: 'var(--atlas-border)', margin: '0 2px' }} />
@@ -555,7 +555,7 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
             </div>
           ) : (
             <>
-              <h1 style={{ fontSize: 24, marginBottom: 12, color: 'var(--atlas-navy)', fontWeight: 700 }}>
+              <h1 style={{ fontSize: 24, marginBottom: 12, color: 'var(--atlas-navy)', fontWeight: 600 }}>
                 {currentDoc.title}
               </h1>
 
@@ -576,7 +576,7 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           {/* Document Outline Card */}
           <div className="atlas-card" style={{ padding: 20 }}>
-            <h3 style={{ fontSize: 13, color: 'var(--atlas-text-secondary)', marginBottom: 12, fontWeight: 700 }}>
+            <h3 style={{ fontSize: 13, color: 'var(--atlas-text-secondary)', marginBottom: 12, fontWeight: 600 }}>
               On this page
             </h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
@@ -600,7 +600,7 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
 
           {/* Related Documents Card */}
           <div className="atlas-card" style={{ padding: 20 }}>
-            <h3 style={{ fontSize: 13, color: 'var(--atlas-text-secondary)', marginBottom: 12, fontWeight: 700 }}>
+            <h3 style={{ fontSize: 13, color: 'var(--atlas-text-secondary)', marginBottom: 12, fontWeight: 600 }}>
               Related documents ({relatedDocs.length})
             </h3>
             {relatedDocs.length === 0 ? (
@@ -623,7 +623,7 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 }}>
-                      <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--atlas-navy)' }}>{rd.code}</span>
+                      <span style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--atlas-navy)' }}>{rd.code}</span>
                       <span className="badge badge-navy" style={{ fontSize: 9.5 }}>{rd.category}</span>
                     </div>
                     <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--atlas-navy)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -680,7 +680,7 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <History size={20} color="var(--atlas-yellow)" />
                 <div>
-                  <h3 style={{ fontSize: 16, fontWeight: 700, color: 'var(--atlas-navy)', margin: 0 }}>
+                  <h3 style={{ fontSize: 16, fontWeight: 600, color: 'var(--atlas-navy)', margin: 0 }}>
                     Version History & Revision Timeline
                   </h3>
                   <p style={{ fontSize: 12, color: 'var(--atlas-text-secondary)', margin: 0 }}>
@@ -728,7 +728,7 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
                               {ver.version}
                             </span>
                             {idx === 0 && (
-                              <span style={{ fontSize: 10, color: 'var(--status-active)', fontWeight: 700 }}>
+                              <span style={{ fontSize: 10, color: 'var(--status-active)', fontWeight: 600 }}>
                                 Latest
                               </span>
                             )}

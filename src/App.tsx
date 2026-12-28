@@ -246,7 +246,7 @@ function AppContent() {
 
   if (currentPath === '/welcome' || (!user && currentPath === '/')) {
     return (
-      <Suspense fallback={<div style={{ minHeight: '100dvh', background: 'var(--sea)' }} />}>
+      <Suspense fallback={<div style={{ minHeight: '100dvh', background: 'var(--surface-canvas)' }} />}>
         <LandingScreen navigate={navigate} signedIn={accessGranted} />
       </Suspense>
     );
@@ -254,7 +254,7 @@ function AppContent() {
 
   if (currentPath === '/terms') {
     return (
-      <Suspense fallback={<div style={{ minHeight: '100dvh', background: 'var(--sea)' }} />}>
+      <Suspense fallback={<div style={{ minHeight: '100dvh', background: 'var(--surface-canvas)' }} />}>
         <TermsScreen navigate={navigate} signedIn={accessGranted} />
       </Suspense>
     );
@@ -262,7 +262,7 @@ function AppContent() {
 
   if (currentPath === '/contact') {
     return (
-      <Suspense fallback={<div style={{ minHeight: '100dvh', background: 'var(--sea)' }} />}>
+      <Suspense fallback={<div style={{ minHeight: '100dvh', background: 'var(--surface-canvas)' }} />}>
         <ContactScreen navigate={navigate} signedIn={accessGranted} />
       </Suspense>
     );

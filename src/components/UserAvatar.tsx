@@ -9,8 +9,8 @@ interface UserAvatarProps {
   className?: string;
 }
 
-/** The map colours, so a crowd of people looks like the map. Initials are always ink on top. */
-const AVATAR_COLOURS = ['#FFD54A', '#A9CFEA', '#B9DDA4', '#F7B9C6', '#FBBF8E', '#CFC1EC', '#A8DCD6'];
+/** Quiet tints of one strength, so a list of people stays calm. Initials are always ink on top. */
+const AVATAR_COLOURS = ['#F6E3A8', '#CFDDEB', '#D3E2CC', '#EBD3D6', '#EFD9C6', '#DCD6E8', '#CDE1DE'];
 
 function hashName(name: string): number {
   let h = 0;

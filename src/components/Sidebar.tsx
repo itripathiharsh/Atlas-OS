@@ -60,7 +60,7 @@ import { waitsFor } from '../lib/approvalText';
 import { AddonCatalogItem, addonsService, onAddonsChange } from '../services/addonsService';
 import { BrandNavMark } from './extensions/ExtensionLogo';
 import { AddonGlyph } from './extensions/AddonGlyph';
-import { activeNavPath, groupNav, sectionSlug } from '../lib/navGroups';
+import { activeNavPath, groupNav, NavGroupTitle, sectionSlug } from '../lib/navGroups';
 import { canOpenPage, roleName, showInMenu } from '../lib/pageAccess';
 import { organisationService } from '../services/organisationService';
 import { onboardingAddonService } from '../services/onboardingAddonService';
@@ -80,6 +80,10 @@ const ADDON_NAV_LOGOS: Record<string, React.FC> = {
   pulse: () => <BrandNavMark id="pulse" />,
   deskly: () => <BrandNavMark id="deskly" />,
   standup: () => <BrandNavMark id="standup" />,
+};
+
+const SECTION_ICONS: Record<NavGroupTitle, React.ComponentType<{ size?: number; className?: string }>> = {
+  Work: CheckSquare, Organisation: Building2, HR: UserCheck, 'Pay & Benefits': Wallet, 'Hiring & Growth': GraduationCap, Reports: BarChart3, Settings,
 };
 
 interface SidebarProps {
@@ -290,7 +294,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const isActive = (item: NavItemDef) => item.path === activePath;
 
-  const renderSection = (title: string, items: NavItemDef[]) => {
+  const renderSection = (title: NavGroupTitle, items: NavItemDef[]) => {
+    const SectionIcon = SECTION_ICONS[title];
     // In the icon-only rail every section stays expanded; dropdowns only make sense with labels.
     // A heading over a single page of the same name says nothing, so that page stands alone.
     const plain = items.length === 1 && items[0].label === title;
@@ -309,7 +314,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             aria-controls={listId}
             onClick={() => setOpenSection(open ? null : title)}
           >
-            <span className="nav-swatch" aria-hidden="true" />
+            <SectionIcon size={16} className="nav-section-icon" />
             <span className="nav-section-title">{title}</span>
             {!open && (hasActive || badgeTotal > 0) && (
               <span className={badgeTotal > 0 ? 'nav-badge' : 'nav-section-dot'} title={waiting || undefined} aria-label={waiting || 'Contains current page'}>
@@ -335,7 +340,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 >
                   {/* Words are enough in the open menu. An add-on keeps its own logo, and the narrow rail needs the icon. */}
                   <span className="nav-icon">
-                    {collapsed || Object.values(ADDON_NAV_LOGOS).includes(Icon as React.FC) ? <Icon size={18} /> : plain ? <span className="nav-swatch" aria-hidden="true" /> : null}
+                    {collapsed || Object.values(ADDON_NAV_LOGOS).includes(Icon as React.FC) ? <Icon size={18} /> : plain ? <SectionIcon size={16} /> : null}
                   </span>
                   {!collapsed && (
                     <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.label}</span>
@@ -393,7 +398,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <button type="button" className="sidebar-holiday" onClick={() => handleNav('/calendar')}>
                   <b>{nextHoliday.name}</b>
                   <span>
-                    {nextHoliday.daysAway === 0 ? 'Holiday today' : `${new Date(nextHoliday.date).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}, ${nextHoliday.daysAway === 1 ? 'tomorrow' : `in ${nextHoliday.daysAway} days`}`}
+                    {nextHoliday.daysAway === 0 ? 'Holiday today' : `${new Date(nextHoliday.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}, ${nextHoliday.daysAway === 1 ? 'tomorrow' : `in ${nextHoliday.daysAway} days`}`}
                   </span>
                 </button>
               )}

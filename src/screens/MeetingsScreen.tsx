@@ -960,7 +960,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
           {isEditingNotes ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div>
-                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: 'var(--atlas-navy)', marginBottom: 6 }}>
+                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--atlas-navy)', marginBottom: 6 }}>
                   Session Summary & Discussion Notes
                 </label>
                 <textarea
@@ -973,7 +973,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: 'var(--atlas-navy)', marginBottom: 6 }}>
+                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--atlas-navy)', marginBottom: 6 }}>
                   Agenda & Topic Points
                 </label>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 10 }}>
@@ -1049,7 +1049,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
               <div>
-                <h4 style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-text-secondary)', marginBottom: 8 }}>
+                <h4 style={{ fontSize: 13, fontWeight: 600, color: 'var(--atlas-text-secondary)', marginBottom: 8 }}>
                   Summary
                 </h4>
                 {currentMeeting.summary ? (
@@ -1064,7 +1064,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
               </div>
 
               <div>
-                <h4 style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-text-secondary)', marginBottom: 8 }}>
+                <h4 style={{ fontSize: 13, fontWeight: 600, color: 'var(--atlas-text-secondary)', marginBottom: 8 }}>
                   Agenda
                 </h4>
                 {currentMeeting.agenda && currentMeeting.agenda.length > 0 ? (
@@ -1119,7 +1119,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
 
           {showAddDecision && (
             <div style={{ padding: 16, border: '1px solid var(--atlas-yellow)', borderRadius: 8, background: 'color-mix(in oklab, var(--accent-gold-bright) 4%, transparent)', marginBottom: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-navy)' }}>New decision</div>
+              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--atlas-navy)' }}>New decision</div>
               <input
                 type="text"
                 placeholder="What was decided? *"
@@ -1203,7 +1203,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span className="badge badge-navy" style={{ fontWeight: 700 }}>{dec.code}</span>
+                          <span className="badge badge-navy" style={{ fontWeight: 600 }}>{dec.code}</span>
                           <h4 style={{ fontSize: 14.5, margin: 0, color: 'var(--atlas-navy)' }}>{dec.title}</h4>
                         </div>
                         {canManageDecisions && (
@@ -1289,7 +1289,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
 
           {showAddAction && (
             <div style={{ padding: 16, border: '1px solid var(--atlas-yellow)', borderRadius: 8, background: 'color-mix(in oklab, var(--accent-gold-bright) 4%, transparent)', marginBottom: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-navy)' }}>New Action Item</div>
+              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--atlas-navy)' }}>New Action Item</div>
               <input
                 type="text"
                 placeholder="Action item description / task title *"
@@ -1501,7 +1501,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
                       <span aria-hidden style={{
                         width: 30, height: 30, borderRadius: '50%', flexShrink: 0,
                         display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                        background: 'var(--atlas-navy)', color: 'var(--atlas-white)', fontSize: 11, fontWeight: 700
+                        background: 'var(--atlas-navy)', color: 'var(--atlas-white)', fontSize: 11, fontWeight: 600
                       }}>
                         {p.name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase()}
                       </span>

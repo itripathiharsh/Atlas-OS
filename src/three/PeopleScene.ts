@@ -1,16 +1,18 @@
 /**
- * People as game pawns on a flat map. They walk from one arrangement to the next:
+ * People as porcelain figures in a photo studio. They walk from one arrangement to the next:
  * a crowd, who is in today, the organisation, payday, a hiring pipeline, or real groups from the app.
  *
  * Plain Three.js, loaded only when a page shows it (see PeopleStage.tsx). It draws only while something
  * moves, stops when off screen, and jumps straight to the end for people who prefer less motion.
  */
 import {
-  BoxGeometry, Color, CylinderGeometry, DirectionalLight, DynamicDrawUsage, Group, HemisphereLight, InstancedMesh, LatheGeometry, Matrix4, Mesh,
-  MeshStandardMaterial, PCFSoftShadowMap, PerspectiveCamera, Plane, PlaneGeometry, Quaternion, Raycaster, Scene, ShadowMaterial, SRGBColorSpace,
-  Vector2, Vector3, WebGLRenderer,
+  BoxGeometry, CanvasTexture, Color, CylinderGeometry, DirectionalLight, DynamicDrawUsage, Fog, Group, HemisphereLight, InstancedMesh, LatheGeometry, Matrix4, Mesh,
+  MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry, PMREMGenerator, Quaternion,
+  Raycaster, Scene, ShadowMaterial, SphereGeometry, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
 } from 'three';
-import { PAWN_COLOURS } from '../lib/pawnColours';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { PAWN, PAWN_COLOURS } from '../lib/pawnColours';
 
 export type Formation = 'crowd' | 'join' | 'today' | 'org' | 'pay' | 'hiring' | 'groups';
 export interface PeopleGroup { label: string; count: number; colour?: string }
@@ -19,8 +21,8 @@ export interface Focus { x: number; y: number; w: number; h: number }
 export interface PeopleOptions { formation: Formation; groups?: PeopleGroup[]; focus?: Focus; count?: number; still?: boolean }
 export interface PeopleHandle { set(next: Partial<PeopleOptions>): void; dispose(): void }
 
-/** Deeper versions of the map colours, strong enough to stand on the pale ones. */
-
+/** Places in PAWN_COLOURS. */
+const PLAIN = 0, LIT = 1, DARK = 2, GREY = 3;
 
 interface Spot { x: number; z: number; c: number; s: number }
 interface Plan { spots: Spot[]; labels: { text: string; x: number; z: number }[]; lines: [number, number, number, number][]; stacks: number[][]; tilt: number }
@@ -58,55 +60,56 @@ function sideBySide(groups: { label: string; count: number; colour: (i: number) 
 }
 
 export function planFor(formation: Formation, n: number, groups: PeopleGroup[] = []): Plan {
-  const plan: Plan = { spots: [], labels: [], lines: [], stacks: [], tilt: 0.6 };
-  const dept = (i: number) => i % PAWN_COLOURS.length;
+  const plan: Plan = { spots: [], labels: [], lines: [], stacks: [], tilt: 0.42 };
+  const mixed = (v: number) => (v < 0.1 ? LIT : v < 0.18 ? DARK : v < 0.28 ? GREY : PLAIN);
 
   if (formation === 'crowd' || formation === 'join') {
     // One place is kept free for whoever joins next.
     const joining = formation === 'join';
     for (let i = 0; i < n; i++) {
       const r = 0.74 * Math.sqrt(i + (joining ? 4.5 : 0.6)); const a = i * 2.39996 + noise(i, 1) * 0.35;
-      plan.spots.push({ x: Math.cos(a) * r * 1.18 + (noise(i, 2) - 0.5) * 0.28, z: Math.sin(a) * r + (noise(i, 3) - 0.5) * 0.28, c: dept(Math.floor(noise(i, 4) * 97)), s: 0.92 + noise(i, 5) * 0.2 });
+      plan.spots.push({ x: Math.cos(a) * r * 1.18 + (noise(i, 2) - 0.5) * 0.28, z: Math.sin(a) * r + (noise(i, 3) - 0.5) * 0.28, c: joining ? PLAIN : mixed(noise(i, 4)), s: 0.92 + noise(i, 5) * 0.2 });
     }
-    if (joining) plan.spots[n - 1] = { x: 0, z: 0, c: 0, s: 1.35 };
+    if (joining) plan.spots[n - 1] = { x: 0, z: 0, c: LIT, s: 1.35 };
     return plan;
   }
   if (formation === 'today') {
     const home = Math.round(n * 0.2); const away = Math.round(n * 0.1);
     return sideBySide([
-      { label: 'In the office', count: n - home - away, colour: () => 2 },
-      { label: 'At home', count: home, colour: () => 1 },
-      { label: 'On leave', count: away, colour: () => 0 },
+      { label: 'In the office', count: n - home - away, colour: () => PLAIN },
+      { label: 'At home', count: home, colour: () => DARK },
+      { label: 'On leave', count: away, colour: () => LIT },
     ], 0.86, 10);
   }
   if (formation === 'hiring') {
     const parts = [0.52, 0.27, 0.14].map((p) => Math.round(n * p)); const joined = n - parts.reduce((a, b) => a + b, 0);
     return sideBySide([
-      { label: 'Applied', count: parts[0], colour: () => 6 }, { label: 'Interview', count: parts[1], colour: () => 1 },
-      { label: 'Offer', count: parts[2], colour: () => 4 }, { label: 'Joined', count: joined, colour: () => 2 },
+      { label: 'Applied', count: parts[0], colour: () => GREY }, { label: 'Interview', count: parts[1], colour: () => PLAIN },
+      { label: 'Offer', count: parts[2], colour: () => DARK }, { label: 'Joined', count: joined, colour: () => LIT },
     ], 0.86, 9);
   }
   if (formation === 'groups') {
-    return sideBySide(groups.map((g, k) => ({ label: `${g.label} ${g.count}`, count: g.count, colour: () => (g.colour ? Math.max(0, PAWN_COLOURS.indexOf(g.colour)) : k % PAWN_COLOURS.length) })), 0.86, wantedRows(n), 0.105);
+    return sideBySide(groups.map((g) => ({ label: `${g.label} ${g.count}`, count: g.count, colour: () => (g.colour ? Math.max(0, PAWN_COLOURS.indexOf(g.colour)) : PLAIN) })), 0.86, wantedRows(n), 0.105);
   }
   if (formation === 'org') {
+    // One line of people is lit from top to bottom: that is the way a request travels.
     plan.tilt = 0.72;
     const heads = 5; const teams = 3; const wide = 4.1;
     const rest = n - 1 - heads - heads * teams;
-    plan.spots.push({ x: 0, z: -6.2, c: 6, s: 1.9 });
+    plan.spots.push({ x: 0, z: -6.2, c: LIT, s: 1.9 });
     for (let h = 0; h < heads; h++) {
       const hx = (h - (heads - 1) / 2) * wide;
-      plan.spots.push({ x: hx, z: -2.9, c: h, s: 1.45 });
+      plan.spots.push({ x: hx, z: -2.9, c: h === 3 ? LIT : DARK, s: 1.45 });
       plan.lines.push([0, -4.6, hx, -4.6], [hx, -4.6, hx, -2.9]);
     }
     plan.lines.push([0, -6.2, 0, -4.6]);
     for (let h = 0; h < heads; h++) for (let t = 0; t < teams; t++) {
       const hx = (h - (heads - 1) / 2) * wide; const tx = hx + (t - (teams - 1) / 2) * 1.2;
-      plan.spots.push({ x: tx, z: 0.1, c: h, s: 1.12 });
+      plan.spots.push({ x: tx, z: 0.1, c: h === 3 && t === 1 ? LIT : PLAIN, s: 1.12 });
       plan.lines.push([hx, -1.4, tx, -1.4], [tx, -1.4, tx, 0.1]);
       if (t === 0) plan.lines.push([hx, -2.9, hx, -1.4]);
       const k = h * teams + t; const per = Math.floor(rest / (heads * teams)) + (k < rest % (heads * teams) ? 1 : 0);
-      block(per, 2, tx, 0, 0.52).forEach((p, i) => plan.spots.push({ x: p.x, z: 1.15 + Math.floor(i / 2) * 0.62, c: h, s: 0.82 }));
+      block(per, 2, tx, 0, 0.52).forEach((p, i) => plan.spots.push({ x: p.x, z: 1.15 + Math.floor(i / 2) * 0.62, c: h === 3 && t === 1 && i === 0 ? LIT : PLAIN, s: 0.82 }));
     }
     return plan;
   }
@@ -115,20 +118,30 @@ export function planFor(formation: Formation, n: number, groups: PeopleGroup[] =
   const cols = 9;
   const shown = Math.min(n, 45);
   block(shown, cols, 0, 0, 1.75).forEach((p, i) => {
-    plan.spots.push({ x: p.x - 0.36, z: p.z, c: dept(i), s: 1.12 });
+    plan.spots.push({ x: p.x - 0.36, z: p.z, c: PLAIN, s: 1.12 });
     const pay = 0.7 + noise(i, 7) * 1.5;
     plan.stacks.push([p.x + 0.42, p.z, pay * 0.76, pay * 0.14, pay * 0.1]);
   });
   // The rest wait their turn behind.
-  for (let i = shown; i < n; i++) { const k = i - shown; plan.spots.push({ x: ((k % 24) - 11.5) * 0.72, z: -5.9 - Math.floor(k / 24) * 0.72, c: dept(i), s: 0.9 }); }
+  for (let i = shown; i < n; i++) { const k = i - shown; plan.spots.push({ x: ((k % 24) - 11.5) * 0.72, z: -5.9 - Math.floor(k / 24) * 0.72, c: PLAIN, s: 0.9 }); }
   return plan;
 }
 
-function pawnGeometry() {
-  const p: [number, number][] = [[0, 0], [0.29, 0], [0.31, 0.03], [0.31, 0.09], [0.27, 0.14], [0.2, 0.22], [0.145, 0.36], [0.12, 0.52], [0.115, 0.6], [0.185, 0.63], [0.19, 0.665], [0.12, 0.69]];
-  const head = 0.185; const cy = 0.835;
-  for (let i = 0; i <= 12; i++) { const a = -0.88 + (i / 12) * (Math.PI / 2 + 0.88); p.push([Math.max(0, Math.cos(a) * head), cy + Math.sin(a) * head]); }
-  return new LatheGeometry(p.map(([x, y]) => new Vector2(x, y)), 26);
+/** A rounded body and, a hair above it, a round head. */
+function figureGeometry() {
+  const p: [number, number][] = [[0, 0], [0.17, 0], [0.196, 0.012], [0.208, 0.04], [0.212, 0.1], [0.206, 0.3]];
+  const shoulder = 0.196; const top = 0.52;
+  for (let i = 0; i <= 14; i++) { const a = (i / 14) * (Math.PI / 2); p.push([Math.max(0, Math.cos(a) ** 0.82 * shoulder), top + Math.sin(a) * 0.185]); }
+  return mergeGeometries([new LatheGeometry(p.map(([x, y]) => new Vector2(x, y)), 32), new SphereGeometry(0.15, 32, 24).translate(0, 0.885, 0)]);
+}
+
+/** The soft dark patch where something touches the floor. */
+function contactTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d')!; const r = g.createRadialGradient(32, 32, 6, 32, 32, 32);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.45, 'rgba(255,255,255,0.5)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+  return new CanvasTexture(c);
 }
 
 export function createPeople(host: HTMLElement, options: PeopleOptions): PeopleHandle {
@@ -139,9 +152,10 @@ export function createPeople(host: HTMLElement, options: PeopleOptions): PeopleH
 
   const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
   renderer.outputColorSpace = SRGBColorSpace;
+  renderer.toneMapping = NeutralToneMapping;
   renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.75 : 2));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = PCFSoftShadowMap;
+  renderer.shadowMap.type = PCFShadowMap;
   const canvas = renderer.domElement;
   canvas.setAttribute('aria-hidden', 'true');
   host.appendChild(canvas);
@@ -149,29 +163,39 @@ export function createPeople(host: HTMLElement, options: PeopleOptions): PeopleH
 
   const scene = new Scene();
   const camera = new PerspectiveCamera(options.formation === 'groups' ? 11 : 26, 1, 0.1, 200);
-  const sun = new DirectionalLight('#FFF6E4', 2.5);
-  sun.position.set(-7, 13, 6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
+  const studio = new PMREMGenerator(renderer); const room = new RoomEnvironment();
+  const surroundings = studio.fromScene(room, 0.05); room.dispose(); studio.dispose();
+  scene.environment = surroundings.texture; scene.environmentIntensity = 0.42;
+  // Far people melt into the backdrop, the way a studio sweep does.
+  const fog = new Fog('#ECEDEF', 10, 60); scene.fog = fog;
+  const readBackdrop = () => fog.color.set(getComputedStyle(host).getPropertyValue('--studio').trim() || '#ECEDEF');
+  const sun = new DirectionalLight('#FFFAF2', 2.15);
+  sun.position.set(-10, 9, 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 6; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
   Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 42 });
-  scene.add(sun, new HemisphereLight('#FFFFFF', '#B9CBD3', 1.75));
+  scene.add(sun, new HemisphereLight('#FFFFFF', '#C9CCD3', 0.3));
 
-  const ground = new Mesh(new PlaneGeometry(120, 120), new ShadowMaterial({ color: '#14222B', opacity: 0.24 }));
+  const ground = new Mesh(new PlaneGeometry(120, 120), new ShadowMaterial({ color: '#16181D', opacity: 0.2 }));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 
   const most = Math.max(total, 260);
   const palette = PAWN_COLOURS.map((c) => new Color(c));
-  const pawns = new InstancedMesh(pawnGeometry(), new MeshStandardMaterial({ roughness: 0.62, metalness: 0 }), most);
+  const pawns = new InstancedMesh(figureGeometry(), new MeshPhysicalMaterial({ roughness: 0.5, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.35 }), most);
   pawns.castShadow = pawns.receiveShadow = true; pawns.frustumCulled = false; pawns.instanceMatrix.setUsage(DynamicDrawUsage);
   for (let i = 0; i < most; i++) pawns.setColorAt(i, palette[0]);
   scene.add(pawns);
 
-  const coins = new InstancedMesh(new CylinderGeometry(0.3, 0.3, 1, 28).translate(0, 0.5, 0), new MeshStandardMaterial({ roughness: 0.55 }), 45 * 3);
+  const patch = contactTexture();
+  const contacts = new InstancedMesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: '#16181D', map: patch, transparent: true, opacity: 0.34, depthWrite: false }), most + 45);
+  contacts.frustumCulled = false; contacts.renderOrder = -1; scene.add(contacts);
+
+  const coins = new InstancedMesh(new CylinderGeometry(0.3, 0.3, 1, 28).translate(0, 0.5, 0), new MeshPhysicalMaterial({ roughness: 0.4, clearcoat: 0.5, clearcoatRoughness: 0.3 }), 45 * 3);
   coins.castShadow = coins.receiveShadow = true; coins.frustumCulled = false;
-  const coinColours = ['#FFFFFF', '#1B2D38', '#2F7FBC'].map((c) => new Color(c));
+  const coinColours = [PAWN.yellow, PAWN.graphite, PAWN.stone].map((c) => new Color(c));
   for (let i = 0; i < 45 * 3; i++) coins.setColorAt(i, coinColours[i % 3]);
   scene.add(coins);
 
   const lines = new Group(); scene.add(lines);
-  const lineMaterial = new MeshStandardMaterial({ color: '#14222B', roughness: 1 });
+  const lineMaterial = new MeshStandardMaterial({ color: '#B9BDC4', roughness: 1 });
   const lineBox = new BoxGeometry(1, 1, 1);
 
   // x, z, colour (r,g,b), size, for every pawn: where it is and where it is going.
@@ -225,6 +249,7 @@ export function createPeople(host: HTMLElement, options: PeopleOptions): PeopleH
     const tall = view.d * Math.sin(view.tilt) + 0.75 * Math.cos(view.tilt);
     const dist = Math.max(tall / (half * f.h), view.w / (half * (W / H) * f.w)) * 1.06 + view.d * Math.cos(view.tilt) * 0.5;
     const yaw = lean.x * 0.09; const tilt = view.tilt + lean.y * 0.04;
+    fog.near = dist + view.d * 0.15; fog.far = dist + view.d * 2.1 + 2;
     camera.aspect = W / H;
     camera.position.set(view.cx + Math.sin(yaw) * Math.cos(tilt) * dist, Math.sin(tilt) * dist + 0.4, view.cz + Math.cos(yaw) * Math.cos(tilt) * dist);
     camera.lookAt(view.cx, 0.4, view.cz);
@@ -256,7 +281,11 @@ export function createPeople(host: HTMLElement, options: PeopleOptions): PeopleH
       const s = now[o + 5]; scl.set(s, s, s);
       pawns.setMatrixAt(i, m.compose(pos, q, scl));
       pawns.setColorAt(i, tint.setRGB(now[o + 2], now[o + 3], now[o + 4]));
+      // The patch shrinks as the feet leave the floor.
+      const w = s * 0.86 * (1 - hop * 1.2); pos.set(now[o], 0.004, now[o + 1]); scl.set(w, 1, w); q.identity();
+      contacts.setMatrixAt(i, m.compose(pos, q, scl));
     }
+    contacts.count = count;
     pawns.count = count; pawns.instanceMatrix.needsUpdate = true; if (pawns.instanceColor) pawns.instanceColor.needsUpdate = true;
 
     coins.visible = coinUp > 0.01 && stacks.length > 0;
@@ -265,9 +294,12 @@ export function createPeople(host: HTMLElement, options: PeopleOptions): PeopleH
       stacks.forEach(([x, z, ...parts], i) => {
         const up = Math.min(1, Math.max(0, coinUp * 1.7 - (i / stacks.length) * 0.7)); let y = 0;
         parts.forEach((h, k) => { const tall = Math.max(0.0001, h * up); pos.set(x, y, z); scl.set(up || 0.0001, tall, up || 0.0001); coins.setMatrixAt(i * 3 + k, m.compose(pos, q, scl)); y += tall; });
+        pos.set(x, 0.004, z); scl.set(up * 0.95 || 0.0001, 1, up * 0.95 || 0.0001); contacts.setMatrixAt(count + i, m.compose(pos, q, scl));
       });
+      contacts.count = count + stacks.length;
       coins.instanceMatrix.needsUpdate = true;
     }
+    contacts.instanceMatrix.needsUpdate = true;
     lines.visible = lineUp > 0.01; lines.scale.set(lineUp, 1, 1);
 
     place(); camera.updateMatrixWorld(); renderer.render(scene, camera);
@@ -286,6 +318,7 @@ export function createPeople(host: HTMLElement, options: PeopleOptions): PeopleH
 
   const resize = () => { renderer.setSize(host.clientWidth || 1, host.clientHeight || 1, false); wake(); };
   const watchSize = new ResizeObserver(resize); watchSize.observe(host);
+  const watchTheme = new MutationObserver(() => { readBackdrop(); wake(); }); watchTheme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   const watchView = new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; if (onScreen) wake(); }); watchView.observe(host);
 
   const ray = new Raycaster(); const floor = new Plane(new Vector3(0, 1, 0), 0); const hit = new Vector3(); const mouse = new Vector2();
@@ -301,13 +334,13 @@ export function createPeople(host: HTMLElement, options: PeopleOptions): PeopleH
   };
   if (!still) window.addEventListener('pointermove', move, { passive: true });
 
-  resize(); arrange(true);
+  readBackdrop(); resize(); arrange(true);
   return {
     set(next) { const again = (next.formation && next.formation !== state.formation) || (next.groups && next.groups !== state.groups); Object.assign(state, next); if (again) arrange(); else wake(); },
     dispose() {
-      gone = true; cancelAnimationFrame(raf); watchSize.disconnect(); watchView.disconnect(); window.removeEventListener('pointermove', move);
-      for (const mesh of [pawns, coins, ground]) { mesh.geometry.dispose(); (mesh.material as MeshStandardMaterial).dispose(); }
-      lineBox.dispose(); lineMaterial.dispose(); pawns.dispose(); coins.dispose(); renderer.dispose(); renderer.forceContextLoss(); canvas.remove(); tags.remove();
+      gone = true; cancelAnimationFrame(raf); watchSize.disconnect(); watchView.disconnect(); watchTheme.disconnect(); window.removeEventListener('pointermove', move);
+      for (const mesh of [pawns, coins, contacts, ground]) { mesh.geometry.dispose(); (mesh.material as MeshStandardMaterial).dispose(); }
+      patch.dispose(); surroundings.dispose(); lineBox.dispose(); lineMaterial.dispose(); pawns.dispose(); coins.dispose(); contacts.dispose(); renderer.dispose(); renderer.forceContextLoss(); canvas.remove(); tags.remove();
     },
   };
 }

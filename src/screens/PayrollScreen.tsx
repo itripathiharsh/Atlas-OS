@@ -230,7 +230,7 @@ export const PayrollScreen: React.FC<PayrollScreenProps> = () => {
               <div style={{ fontSize: '0.75rem', color: 'var(--band-ink-2)' }}>
                 Take-home · {latestSlip.period} {latestSlip.status === 'paid' ? '· credited' : '· scheduled'}
               </div>
-              <div className="tabular-nums" style={{ fontSize: 'clamp(2.2rem, 1.6rem + 2vw, 3.1rem)', fontWeight: 760, letterSpacing: '-0.02em', lineHeight: 1.05, margin: '4px 0 12px' }}>
+              <div className="tabular-nums" style={{ fontSize: 'clamp(2.2rem, 1.6rem + 2vw, 3.1rem)', fontWeight: 600, letterSpacing: '-0.02em', lineHeight: 1.05, margin: '4px 0 12px' }}>
                 <CountUp value={latestSlip.net_pay} format={formatINR} />
               </div>
               {/* Where the money went, in three shades of the header's ink. */}
@@ -575,7 +575,7 @@ export const PayrollScreen: React.FC<PayrollScreenProps> = () => {
 
                 <div style={{ paddingTop: '0.9rem', borderTop: '2px solid var(--text-primary)' }}>
                   <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>Net pay</div>
-                  <div className="tabular-nums" style={{ fontSize: '2.1rem', fontWeight: 760, letterSpacing: '-0.02em', lineHeight: 1.15 }}>
+                  <div className="tabular-nums" style={{ fontSize: '2.1rem', fontWeight: 600, letterSpacing: '-0.02em', lineHeight: 1.15 }}>
                     {formatINR(selectedSlip.net_pay)}
                   </div>
                   <div style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>

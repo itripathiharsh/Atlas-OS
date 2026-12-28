@@ -415,7 +415,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
             >
               <ChevronLeft size={15} />
             </button>
-            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-navy)', minWidth: 130, textAlign: 'center' }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--atlas-navy)', minWidth: 130, textAlign: 'center' }}>
               {monthLabel}
             </span>
             <button
@@ -442,7 +442,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
           {/* Weekday header — Monday first */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6, marginBottom: 6 }}>
             {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
-              <div key={d} style={{ textAlign: 'center', fontSize: 11, fontWeight: 700, color: 'var(--atlas-text-secondary)' }}>
+              <div key={d} style={{ textAlign: 'center', fontSize: 11, fontWeight: 600, color: 'var(--atlas-text-secondary)' }}>
                 {d}
               </div>
             ))}
@@ -500,7 +500,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
                 >
                   <span>{d.getDate()}</span>
                   {isToday && (
-                    <span style={{ fontSize: 9, fontWeight: 800, color: 'var(--atlas-navy)' }}>
+                    <span style={{ fontSize: 9, fontWeight: 600, color: 'var(--atlas-navy)' }}>
                       Today
                     </span>
                   )}
@@ -513,7 +513,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
           {selectedDayIso && requestsOnDay.length > 0 && (
             <div style={{ marginTop: 12, padding: '12px 14px', borderRadius: 8, border: '1px solid color-mix(in oklab, var(--accent-gold-bright) 40%, transparent)', background: 'color-mix(in oklab, var(--accent-gold-bright) 5%, transparent)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--atlas-navy)' }}>
+                <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--atlas-navy)' }}>
                   Leave on {new Date(selectedDayIso + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
                 </div>
                 <button className="btn btn-ghost btn-sm" onClick={() => setSelectedDayIso(null)} title="Close">
@@ -525,7 +525,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
                 return (
                   <div key={r.id} style={{ padding: '10px 12px', borderRadius: 6, background: 'var(--atlas-white)', border: '1px solid var(--atlas-grey)', marginBottom: requestsOnDay.length > 1 ? 8 : 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
-                      <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-navy)' }}>{leaveName(r.leave_type)}</span>
+                      <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--atlas-navy)' }}>{leaveName(r.leave_type)}</span>
                       <span className={`badge ${STATUS_BADGE[r.status]}`} >{STATUS_WORD[r.status]}</span>
                       <span style={{ fontSize: 11.5, color: 'var(--atlas-text-secondary)' }}>
                         {datesText(r)} · {wd} working day{wd === 1 ? '' : 's'}
@@ -594,7 +594,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
           ) : requests.length === 0 ? (
             <div style={{ padding: 32, textAlign: 'center' }}>
               <Inbox size={32} style={{ margin: '0 auto 12px', opacity: 0.55 }} />
-              <p style={{ fontSize: 14, fontWeight: 700, color: 'var(--atlas-navy)', margin: '0 0 4px' }}>
+              <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--atlas-navy)', margin: '0 0 4px' }}>
                 No leave requests yet.
               </p>
               <p style={{ fontSize: 12.5, color: 'var(--atlas-text-muted)', margin: '0 0 16px' }}>
@@ -612,7 +612,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
                 return (
                   <div key={r.id} style={{ padding: '12px 14px', borderRadius: 8, border: '1px solid var(--atlas-grey)', background: 'var(--atlas-bg)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
-                      <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--atlas-navy)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--atlas-navy)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <span>{leaveName(r.leave_type)}</span>
                         <span className={`badge ${STATUS_BADGE[r.status]}`} >{STATUS_WORD[r.status]}</span>
                       </div>
@@ -717,7 +717,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
 
           {fStart && fEnd && (
             calendarDays > 0 ? (
-              <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--atlas-navy)', background: 'var(--accent-gold-soft)', border: '1px solid color-mix(in oklab, var(--accent-gold-bright) 35%, transparent)', borderRadius: 8, padding: '8px 12px' }}>
+              <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--atlas-navy)', background: 'var(--accent-gold-soft)', border: '1px solid color-mix(in oklab, var(--accent-gold-bright) 35%, transparent)', borderRadius: 8, padding: '8px 12px' }}>
                 {workingDays} working day{workingDays === 1 ? '' : 's'} requested
                 <span style={{ fontWeight: 500, color: 'var(--atlas-text-secondary)' }}> · {calendarDays} calendar day{calendarDays === 1 ? '' : 's'} (days off and holidays are not counted)</span>
               </div>

@@ -140,7 +140,7 @@ export const IntegrationHubScreen: React.FC<IntegrationHubScreenProps> = ({ navi
           </div>
         )}
 
-        <div className="list-row" style={{ borderLeft: '3px solid var(--kesar-500)' }}>
+        <div className="list-row">
           <span className="tone-icon"><ShieldCheck size={15} /></span>
           <span className="list-row-main" style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
             Keys are encrypted and never sent back to the browser. The activity log never shows them.

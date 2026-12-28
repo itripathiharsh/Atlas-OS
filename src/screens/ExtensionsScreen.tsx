@@ -396,7 +396,7 @@ export const ExtensionsScreen: React.FC<ExtensionsScreenProps> = ({ navigate }) 
             {([['Built-in', builtInOn, builtIn.length, loadingCatalog], ['External', externalOn, externalTotal, loadingCatalog]] as Array<[string, number, number, boolean]>).map(([label, on, total, loading]) => (
               <div key={label} className="hero-stat" style={{ minWidth: 128 }}>
                 <div className="hero-stat-label">{label}</div>
-                <div className="tabular-nums" style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 2 }}>{loading ? '–' : `${on} of ${total}`}</div>
+                <div className="tabular-nums" style={{ fontSize: '1.35rem', fontWeight: 600, marginTop: 2 }}>{loading ? '–' : `${on} of ${total}`}</div>
                 <div className="hero-stat-meta">in use</div>
               </div>
             ))}

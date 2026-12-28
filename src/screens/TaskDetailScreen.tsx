@@ -545,7 +545,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
             {/* Status Selector */}
             {rights.edit && <>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--atlas-text-secondary)' }}>Status:</span>
+              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--atlas-text-secondary)' }}>Status:</span>
               {(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'completed'] as Task['status'][]).map((s) => (
                 <button
                   key={s}
@@ -568,7 +568,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
 
             {/* Assignment Controls */}
             <div style={{ borderTop: '1px solid var(--atlas-grey)', paddingTop: 16, marginBottom: 20 }}>
-              <h3 style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-navy)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <h3 style={{ fontSize: 13, fontWeight: 600, color: 'var(--atlas-navy)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <UserPlus size={14} />Owner
               </h3>
               {assignError && <div role="alert" style={{ color: 'var(--atlas-danger-strong)', fontSize: 12, marginBottom: 6 }}>{assignError}</div>}
@@ -587,7 +587,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <CheckSquare size={16} color="var(--atlas-navy)" />
-                  <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--atlas-navy)' }}>
+                  <h3 style={{ fontSize: 14, fontWeight: 600, color: 'var(--atlas-navy)' }}>
                     Subtasks{totalSubtasks > 0 && ` · ${completedSubtasks} of ${totalSubtasks} done`}
                   </h3>
                 </div>
@@ -712,7 +712,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
             <div style={{ borderTop: '1px solid var(--atlas-grey)', paddingTop: 18, marginBottom: 24 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
                 <GitCommit size={16} color="var(--atlas-navy)" />
-                <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--atlas-navy)' }}>
+                <h3 style={{ fontSize: 14, fontWeight: 600, color: 'var(--atlas-navy)' }}>
                   Waiting for other tasks
                 </h3>
               </div>
@@ -775,7 +775,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
               {/* Tasks Blocked By This */}
               {dependencies.blockedTasks.length > 0 && (
                 <div style={{ marginBottom: 16 }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--atlas-text-secondary)', marginBottom: 6 }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--atlas-text-secondary)', marginBottom: 6 }}>
                     These tasks wait for this one
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -840,7 +840,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Paperclip size={16} color="var(--atlas-navy)" />
-                  <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--atlas-navy)' }}>
+                  <h3 style={{ fontSize: 14, fontWeight: 600, color: 'var(--atlas-navy)' }}>
                     Files{taskFiles.length > 0 && ` · ${taskFiles.length}`}
                   </h3>
                 </div>
@@ -947,7 +947,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
             <div style={{ borderTop: '1px solid var(--atlas-grey)', paddingTop: 18 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
                 <MessageSquare size={16} color="var(--atlas-navy)" />
-                <h3 style={{ fontSize: 14, color: 'var(--atlas-navy)', fontWeight: 700 }}>
+                <h3 style={{ fontSize: 14, color: 'var(--atlas-navy)', fontWeight: 600 }}>
                   Comments{comments.length > 0 && ` · ${comments.length}`}
                 </h3>
               </div>
@@ -970,7 +970,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-                        <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--atlas-navy)' }}>
+                        <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--atlas-navy)' }}>
                           {comm.authorName}
                         </span>
                         <span style={{ fontSize: 11, color: 'var(--atlas-text-muted)' }}>
@@ -1010,7 +1010,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {/* Metadata Card */}
           <div className="atlas-card" style={{ padding: 18 }}>
-            <h3 style={{ fontSize: 12.5, color: 'var(--atlas-navy)', marginBottom: 12, fontWeight: 700 }}>
+            <h3 style={{ fontSize: 12.5, color: 'var(--atlas-navy)', marginBottom: 12, fontWeight: 600 }}>
               Details
             </h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13 }}>
@@ -1043,7 +1043,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
           {seesHistory && <div className="atlas-card" style={{ padding: 18 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 14 }}>
               <History size={16} color="var(--atlas-navy)" />
-              <h3 style={{ fontSize: 12.5, color: 'var(--atlas-navy)', fontWeight: 700 }}>
+              <h3 style={{ fontSize: 12.5, color: 'var(--atlas-navy)', fontWeight: 600 }}>
                 History
               </h3>
             </div>

@@ -296,7 +296,7 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     {!['normal', 'low'].includes(String(ann.priority).toLowerCase()) && <span className="badge badge-danger" style={{ textTransform: 'capitalize' }}>{ann.priority}</span>}
-                    <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--atlas-navy)' }}>{ann.category}</span>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--atlas-navy)' }}>{ann.category}</span>
                   </div>
                   <span style={{ fontSize: 12, color: 'var(--atlas-text-secondary)' }}>{ann.date}</span>
                 </div>
@@ -309,7 +309,7 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
 
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 14, borderTop: '1px solid var(--atlas-border)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <img src={ann.authorAvatar} alt="" style={{ width: 28, height: 28, borderRadius: '50%', border: '1px solid var(--atlas-border)' }} />
+                    <UserAvatar name={ann.authorName} src={ann.authorAvatar} size={28} />
                     <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--atlas-navy)' }}>{ann.authorName}</span>
                   </div>
                 </div>
@@ -382,8 +382,8 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
                         border: 'none',
                         padding: '10px 12px',
                         borderRadius: 8,
-                        background: isSelected ? 'var(--zone)' : 'transparent',
-                        color: isSelected ? 'var(--band-ink)' : 'var(--atlas-navy)',
+                        background: isSelected ? 'var(--surface-hover)' : 'transparent',
+                        color: isSelected ? 'var(--text-primary)' : 'var(--atlas-navy)',
                         cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
@@ -407,7 +407,7 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Hash size={18} color="var(--accent-gold-bright)" />
-                  <h3 style={{ fontSize: 16, color: 'var(--atlas-navy)', fontWeight: 700, margin: 0 }}>
+                  <h3 style={{ fontSize: 16, color: 'var(--atlas-navy)', fontWeight: 600, margin: 0 }}>
                     #{currentChannel?.name || 'select-a-channel'}
                   </h3>
                 </div>
@@ -464,7 +464,7 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
                       <div style={{ flex: 1 }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--atlas-navy)' }}>
+                            <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--atlas-navy)' }}>
                               {msg.authorName}
                             </span>
                             <span style={{ fontSize: 11, color: 'var(--atlas-text-muted)' }}>

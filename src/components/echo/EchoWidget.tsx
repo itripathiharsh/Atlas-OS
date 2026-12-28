@@ -581,7 +581,7 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onClose, current
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
               <div>
-                <div style={{ fontWeight: 700, fontSize: '0.94rem', lineHeight: 1.2 }}>Atlas Echo</div>
+                <div style={{ fontWeight: 600, fontSize: '0.94rem', lineHeight: 1.2 }}>Atlas Echo</div>
                 <div style={{ fontSize: '0.68rem', opacity: 0.72 }}>Your AI helper in Atlas</div>
               </div>
             </div>
@@ -623,7 +623,7 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onClose, current
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                  <span style={{ fontSize: '0.7rem', fontWeight: 700, letterSpacing: '0.04em', color: 'var(--text-muted)' }}>MY CHATS</span>
+                  <span style={{ fontSize: '0.7rem', fontWeight: 600, letterSpacing: '0.04em', color: 'var(--text-muted)' }}>MY CHATS</span>
                   <div style={{ display: 'flex', gap: 4 }}>
                     <button type="button" className="icon-btn" aria-label="Clear all Echo history" title="Clear all" onClick={clearMyHistory}>
                       <Trash2 size={12} />
@@ -706,7 +706,7 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onClose, current
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
+                  <span style={{ fontSize: '0.72rem', fontWeight: 600, letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
                     MEMORY &amp; PREFERENCES
                   </span>
                   {!expanded && (
@@ -759,7 +759,7 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onClose, current
             <div style={{ flex: 1, overflowY: 'auto', padding: '1rem', display: 'flex', flexDirection: 'column', gap: 12 }}>
               {messages.length === 0 && (
                 <div style={{ margin: 'auto 0', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <div style={{ fontSize: '0.94rem', fontWeight: 650 }}>How can I help you today?</div>
+                  <div style={{ fontSize: '0.94rem', fontWeight: 600 }}>How can I help you today?</div>
                   <div style={{ fontSize: '0.77rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
                     Echo accesses only data permitted for your role ({user?.role?.replace(/_/g, ' ')}) and asks for confirmation before submitting changes.
                   </div>
@@ -911,7 +911,7 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onClose, current
                           border: '1px solid var(--border-subtle)',
                         }}
                       >
-                        <div style={{ fontWeight: 650, fontSize: '0.81rem' }}>{m.pending_action.title}</div>
+                        <div style={{ fontWeight: 600, fontSize: '0.81rem' }}>{m.pending_action.title}</div>
                         <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: 2 }}>{m.pending_action.summary}</div>
 
                         {m.pending_action.type === 'draft_communication' ? (

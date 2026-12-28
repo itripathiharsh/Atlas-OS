@@ -496,7 +496,7 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
             {periodA !== periodB && comparison?.deltas && <ComparisonCharts comparison={comparison} asTable={asTable} />}
 
             <div className="atlas-card card-body">
-              <div style={{ fontWeight: 700, fontSize: '0.9rem', marginBottom: 8 }}>Every payroll in figures, whole company</div>
+              <div style={{ fontWeight: 600, fontSize: '0.9rem', marginBottom: 8 }}>Every payroll in figures, whole company</div>
               <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.79rem' }}>
                   <thead>
@@ -516,7 +516,7 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
                         <td className="tabular-nums" style={{ textAlign: 'right' }}>{inr(r.ot_total)}</td>
                         <td className="tabular-nums" style={{ textAlign: 'right' }}>{inr(r.reimb_total)}</td>
                         <td className="tabular-nums" style={{ textAlign: 'right' }}>{inr(r.employer_contrib_total)}</td>
-                        <td className="tabular-nums" style={{ textAlign: 'right', fontWeight: 700 }}>{inr(r.net_total)}</td>
+                        <td className="tabular-nums" style={{ textAlign: 'right', fontWeight: 600 }}>{inr(r.net_total)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -528,7 +528,7 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <ExpenseCharts {...panel} ageing={ageingBuckets} />
               <div className="atlas-card card-body">
-                <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>Limits for each kind of claim</div>
+                <div style={{ fontWeight: 600, fontSize: '0.88rem', marginBottom: 8 }}>Limits for each kind of claim</div>
                 {dash.policy_rules.length === 0 ? (
                   <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>No claim categories set up yet.</div>
                 ) : (
@@ -556,7 +556,7 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
 
             <div className="atlas-card card-body">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
-                <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
+                <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>
                   Every claim ({dash.reimbursement_details.length})
                 </div>
                 {reimbSummary && (
@@ -725,7 +725,7 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
                   </form>
 
                   <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 10 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 650, fontSize: '0.8rem', marginBottom: 6 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 600, fontSize: '0.8rem', marginBottom: 6 }}>
                       <History size={13} /> Immutable Review History ({reviewHistory.length})
                     </div>
                     {reviewHistory.length === 0 ? (
@@ -793,15 +793,15 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
                 <div className="atlas-card" style={{ padding: 12 }}>
                   <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Next-Month Payroll Estimate</div>
-                  <div className="tabular-nums" style={{ fontSize: '1.2rem', fontWeight: 700 }}>{inr(dash.forecast.next_month_payroll_est)}</div>
+                  <div className="tabular-nums" style={{ fontSize: '1.2rem', fontWeight: 600 }}>{inr(dash.forecast.next_month_payroll_est)}</div>
                 </div>
                 <div className="atlas-card" style={{ padding: 12 }}>
                   <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Next-Month Expense Estimate</div>
-                  <div className="tabular-nums" style={{ fontSize: '1.2rem', fontWeight: 700 }}>{inr(dash.forecast.next_month_expense_est)}</div>
+                  <div className="tabular-nums" style={{ fontSize: '1.2rem', fontWeight: 600 }}>{inr(dash.forecast.next_month_expense_est)}</div>
                 </div>
                 <div className="atlas-card" style={{ padding: 12 }}>
                   <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Next-Quarter Total Estimate</div>
-                  <div className="tabular-nums" style={{ fontSize: '1.2rem', fontWeight: 700 }}>{inr(dash.forecast.next_quarter_total_est)}</div>
+                  <div className="tabular-nums" style={{ fontSize: '1.2rem', fontWeight: 600 }}>{inr(dash.forecast.next_quarter_total_est)}</div>
                 </div>
               </div>
               <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
@@ -821,7 +821,7 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
             </div>
 
             <div className="atlas-card card-body">
-              <div style={{ fontWeight: 700, fontSize: '0.9rem', marginBottom: 8 }}>Actual vs Forecast Variance History</div>
+              <div style={{ fontWeight: 600, fontSize: '0.9rem', marginBottom: 8 }}>Actual vs Forecast Variance History</div>
               {forecastComparisons.length === 0 ? (
                 <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>No forecast snapshots saved yet. Save one above to compare against actuals once the cycle closes.</div>
               ) : (
@@ -838,7 +838,7 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
                           <td style={{ padding: 6, fontWeight: 600 }}>{fc.target_period}</td>
                           <td className="tabular-nums" style={{ textAlign: 'right' }}>{inr(fc.totalForecast)}</td>
                           <td className="tabular-nums" style={{ textAlign: 'right' }}>{fc.totalActual !== null ? inr(fc.totalActual) : 'Pending'}</td>
-                          <td className="tabular-nums" style={{ textAlign: 'right', fontWeight: 650 }}>{fc.variance !== null ? `${fc.variance >= 0 ? '+' : ''}${inr(fc.variance)}` : '—'}</td>
+                          <td className="tabular-nums" style={{ textAlign: 'right', fontWeight: 600 }}>{fc.variance !== null ? `${fc.variance >= 0 ? '+' : ''}${inr(fc.variance)}` : '—'}</td>
                           <td><span className="badge badge-outline">{fc.confidence}</span></td>
                         </tr>
                       ))}
@@ -860,7 +860,7 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
               { title: 'Reimbursement Ageing Export', desc: 'Claim status, payment reference, receipt metadata & ageing days.', disabled: false, action: () => intelReportsService.exportReimbursements(dash) },
             ].map((rp) => (
               <div key={rp.title} className="atlas-card card-body" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>{rp.title}</div>
+                <div style={{ fontWeight: 600, fontSize: '0.88rem' }}>{rp.title}</div>
                 <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', flex: 1 }}>{rp.desc}</div>
                 <button type="button" className="btn btn-outline btn-sm" disabled={rp.disabled} onClick={() => reportErrorGuard(rp.action)}>
                   <Download size={13} /> Export CSV
@@ -872,7 +872,7 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
           <form onSubmit={(e) => void handleSaveRules(e)} className="atlas-card card-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <div>
-                <div style={{ fontWeight: 700, fontSize: '0.94rem' }}>Configurable Anomaly Rules &amp; Alert Thresholds</div>
+                <div style={{ fontWeight: 600, fontSize: '0.94rem' }}>Configurable Anomaly Rules &amp; Alert Thresholds</div>
                 <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Stored per organisation in PostgreSQL (`intel_rules_config`). Zero hardcoded thresholds.</div>
               </div>
               {canEditRules && (

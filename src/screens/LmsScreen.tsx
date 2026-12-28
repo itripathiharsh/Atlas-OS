@@ -149,7 +149,7 @@ export const LmsScreen: React.FC<LmsScreenProps> = () => {
         </div>
 
         {suggested.length > 0 && (
-          <div className="atlas-card card-body stack" style={{ borderLeft: '3px solid var(--kesar-500)' }}>
+          <div className="atlas-card card-body stack">
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <strong>Suggested for you</strong>
             </div>
@@ -237,7 +237,7 @@ export const LmsScreen: React.FC<LmsScreenProps> = () => {
                   ].map(([l, v]) => (
                     <div key={String(l)} className="atlas-card" style={{ padding: 10 }}>
                       <div className="card-sub" style={{ fontSize: '0.7rem' }}>{l}</div>
-                      <div className="tabular-nums" style={{ fontWeight: 700, fontSize: '1.15rem' }}>{v}</div>
+                      <div className="tabular-nums" style={{ fontWeight: 600, fontSize: '1.15rem' }}>{v}</div>
                     </div>
                   ))}
                 </div>

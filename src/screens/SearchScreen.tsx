@@ -162,7 +162,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ navigate }) => {
         {/* Results */}
         {!error && !loading && totalResults > 0 && (
           <>
-            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-text-secondary)', textAlign: 'center' }}>
+            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--atlas-text-secondary)', textAlign: 'center' }}>
               {totalResults} result{totalResults === 1 ? '' : 's'} for "{query}"
             </div>
 

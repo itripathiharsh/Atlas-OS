@@ -36,7 +36,7 @@ export const AddonUnavailableScreen: React.FC<AddonUnavailableScreenProps> = ({ 
       >
         <Lock size={20} />
       </div>
-      <h2 style={{ fontSize: '1.2rem', fontWeight: 700, margin: 0 }}>{name} is not enabled</h2>
+      <h2 style={{ fontSize: '1.2rem', fontWeight: 600, margin: 0 }}>{name} is not enabled</h2>
       <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.55, maxWidth: 420 }}>
         {isAdmin
           ? `This optional add-on is currently deactivated for your organisation. Existing data is safely preserved and will reappear as soon as you re-enable ${name}.`

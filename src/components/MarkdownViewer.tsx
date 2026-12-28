@@ -58,19 +58,19 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({ content, classNa
     // Headings
     if (line.startsWith('# ')) {
       elements.push(
-        <h1 key={`h1-${i}`} style={{ fontSize: 24, margin: '24px 0 12px', fontWeight: 700, color: 'var(--atlas-navy)' }}>
+        <h1 key={`h1-${i}`} style={{ fontSize: 24, margin: '24px 0 12px', fontWeight: 600, color: 'var(--atlas-navy)' }}>
           {renderInline(line.substring(2))}
         </h1>
       );
     } else if (line.startsWith('## ')) {
       elements.push(
-        <h2 key={`h2-${i}`} style={{ fontSize: 20, margin: '20px 0 10px', fontWeight: 700, color: 'var(--atlas-navy)' }}>
+        <h2 key={`h2-${i}`} style={{ fontSize: 20, margin: '20px 0 10px', fontWeight: 600, color: 'var(--atlas-navy)' }}>
           {renderInline(line.substring(3))}
         </h2>
       );
     } else if (line.startsWith('### ')) {
       elements.push(
-        <h3 key={`h3-${i}`} style={{ fontSize: 16, margin: '16px 0 8px', fontWeight: 700, color: 'var(--atlas-navy)' }}>
+        <h3 key={`h3-${i}`} style={{ fontSize: 16, margin: '16px 0 8px', fontWeight: 600, color: 'var(--atlas-navy)' }}>
           {renderInline(line.substring(4))}
         </h3>
       );

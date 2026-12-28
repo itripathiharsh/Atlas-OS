@@ -65,9 +65,9 @@ export const MyTeamScreen: React.FC<MyTeamScreenProps> = ({ navigate }) => {
     const inToday = reports.filter((p) => todayAtt.some((a) => a.user_id === p.id)).length;
     const away = reports.filter((p) => !todayAtt.some((a) => a.user_id === p.id) && teamLeaves.some((l) => l.user_id === p.id && l.status === 'approved' && l.start_date <= today && l.end_date >= today)).length;
     return [
-      { label: 'In today', count: inToday, colour: PAWN.green },
-      { label: 'On leave', count: away, colour: PAWN.blue },
-      { label: dayOff ?? 'Not in yet', count: reports.length - inToday - away, colour: PAWN.yellow },
+      { label: 'In today', count: inToday, colour: PAWN.porcelain },
+      { label: 'On leave', count: away, colour: PAWN.yellow },
+      { label: dayOff ?? 'Not in yet', count: reports.length - inToday - away, colour: PAWN.stone },
     ];
   }, [reports, todayAtt, teamLeaves, dayOff]);
 

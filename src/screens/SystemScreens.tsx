@@ -392,7 +392,7 @@ export const SystemScreens: React.FC<SystemScreensProps> = ({ type, navigate }) 
           Onboarding Verification Required
         </div>
 
-        <h1 style={{ fontSize: 26, color: 'var(--atlas-navy)', fontWeight: 700, marginBottom: 8 }}>
+        <h1 style={{ fontSize: 26, color: 'var(--atlas-navy)', fontWeight: 600, marginBottom: 8 }}>
           Account Pending Admin Approval
         </h1>
 
@@ -401,7 +401,7 @@ export const SystemScreens: React.FC<SystemScreensProps> = ({ type, navigate }) 
         </p>
 
         <div className="atlas-card" style={{ maxWidth: 440, width: '100%', padding: '16px 20px', textAlign: 'left', marginBottom: 24 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--atlas-text-muted)', marginBottom: 8 }}>
+          <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--atlas-text-muted)', marginBottom: 8 }}>
             Your details
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 6 }}>

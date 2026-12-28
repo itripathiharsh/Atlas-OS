@@ -1162,8 +1162,8 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
           <div>
             <div style={{ marginBottom: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', marginBottom: 6 }}>
-                <span style={{ fontWeight: 700 }}>Completion Progress</span>
-                <span className="font-mono" style={{ fontWeight: 700, color: 'var(--atlas-success-strong)' }}>
+                <span style={{ fontWeight: 600 }}>Completion Progress</span>
+                <span className="font-mono" style={{ fontWeight: 600, color: 'var(--atlas-success-strong)' }}>
                   {selectedOnboarding.progressPct}%
                 </span>
               </div>
@@ -1223,8 +1223,8 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
           <div>
             <div style={{ marginBottom: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', marginBottom: 6 }}>
-                <span style={{ fontWeight: 700 }}>Handover Progress</span>
-                <span className="font-mono" style={{ fontWeight: 700, color: 'var(--accent-gold-bright)' }}>
+                <span style={{ fontWeight: 600 }}>Handover Progress</span>
+                <span className="font-mono" style={{ fontWeight: 600, color: 'var(--accent-gold-bright)' }}>
                   {selectedOffboarding.progressPct}%
                 </span>
               </div>

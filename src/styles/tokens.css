@@ -1,7 +1,7 @@
 /* ==========================================================================
-   ATLAS · the school atlas
-   Sea around the outside, white land in the middle, and one flat map colour
-   for each part of the menu. Ink does the work; nothing glows or fades.
+   ATLAS · the studio
+   Quiet greys, white paper, near-black ink, and one yellow. The yellow marks
+   the thing you are being asked to look at, and nothing else.
    The older names (--kesar-*, --atlas-*, --accent-gold-*) point here, so
    styles written inside components follow along.
    ========================================================================== */
@@ -9,38 +9,29 @@
 :root {
   color-scheme: light;
 
-  /* ---- Map colours: one per menu heading (see lib/navGroups.ts) ---- */
-  --map-work: #FFD54A;
-  --map-organisation: #A9CFEA;
-  --map-hr: #B9DDA4;
-  --map-pay: #F7B9C6;
-  --map-growth: #FBBF8E;
-  --map-reports: #CFC1EC;
-  --map-settings: #D3DBD9;
+  --yellow: #FFCB2D;
+  --yellow-soft: #FFF3CC;
+  --ink: #16181D;
+  --studio: #ECEDEF;   /* the backdrop the 3D people stand on */
 
-  --sea: #DCE9ED;
-  --sea-deep: #C7DBE1;
-  --ink: #14222B;
+  /* A page header sits straight on the canvas. */
+  --band-bg: var(--surface-canvas);
+  --band-ink: var(--text-primary);
+  --band-ink-2: var(--text-secondary);
+  --band-line: var(--border-subtle);
+  --band-wash: var(--surface-hover);
 
-  /* The page you are on. main-wrapper sets it from the menu heading. */
-  --zone: var(--map-work);
-  --band-bg: var(--zone);
-  --band-ink: var(--ink);
-  --band-ink-2: color-mix(in oklab, var(--ink) 76%, var(--band-bg));
-  --band-line: color-mix(in oklab, var(--ink) 24%, transparent);
-  --band-wash: color-mix(in oklab, var(--ink) 9%, transparent);
-
-  /* ---- Accent: deep sea. Links, progress, chosen things ---- */
-  --kesar-50: #E8F2F4;
-  --kesar-100: #CFE3E8;
-  --kesar-300: #7DB7C4;
-  --kesar-500: #0A6478;
-  --kesar-600: #084F5F;
-  --kesar-700: #063E4A;
-  --peacock-500: #0A6478;
-  --peacock-600: #084F5F;
-  --neel-500: #4557B8;
-  --neel-600: #35459A;
+  /* ---- Emphasis is ink: progress, chosen things, focus ---- */
+  --kesar-50: #F4F5F6;
+  --kesar-100: #E8EAED;
+  --kesar-300: #9BA1AB;
+  --kesar-500: #24272E;
+  --kesar-600: #16181D;
+  --kesar-700: #0E1013;
+  --peacock-500: #1C7F76;
+  --peacock-600: #14625B;
+  --neel-500: #3F5BC4;
+  --neel-600: #30479F;
   --haldi-500: #B87400;
   --gulabi-500: #BF3A6B;
 
@@ -56,55 +47,55 @@
 
   /* ---- The main button ---- */
   --action: var(--ink);
-  --action-hover: #2A3F4B;
+  --action-hover: #30343C;
   --on-action: #FFFFFF;
 
   --on-accent-text: #FFFFFF;
   --on-status-text: #FFFFFF;
 
   /* ---- Surfaces ---- */
-  --surface-canvas: var(--sea);
+  --surface-canvas: #F5F6F7;
   --surface-card: #FFFFFF;
   --surface-elevated: #FFFFFF;
-  --surface-subtle: #F1F5F6;
-  --surface-hover: #E7EEF0;
-  --surface-sunken: #E9EFF1;
-  --surface-topbar: var(--band-bg);
-  --surface-stage: #14222B;
-  --surface-stage-2: #20323D;
+  --surface-subtle: #F7F8F9;
+  --surface-hover: #EEF0F2;
+  --surface-sunken: #F0F1F3;
+  --surface-topbar: var(--surface-canvas);
+  --surface-stage: #1C1F25;
+  --surface-stage-2: #2A2E36;
 
   /* ---- Sidebar ---- */
-  --sidebar-bg: var(--sea);
+  --sidebar-bg: var(--surface-canvas);
   --sidebar-elevated: #FFFFFF;
-  --sidebar-border: color-mix(in oklab, var(--ink) 13%, transparent);
-  --sidebar-text: #263742;
-  --sidebar-text-muted: #51636D;
-  --sidebar-hover-bg: color-mix(in oklab, var(--ink) 7%, transparent);
-  --sidebar-active-bg: var(--zone);
+  --sidebar-border: var(--border-subtle);
+  --sidebar-text: #3E434D;
+  --sidebar-text-muted: #6A707C;
+  --sidebar-hover-bg: rgba(22, 24, 29, 0.05);
+  --sidebar-active-bg: #FFFFFF;
   --sidebar-active-text: var(--ink);
 
   /* ---- Ink ---- */
-  --text-primary: #14222B;
-  --text-secondary: #42535D;
-  --text-muted: #5D6E78;
+  --text-primary: #16181D;
+  --text-secondary: #4B505A;
+  --text-muted: #676D79;
 
   /* ---- Lines ---- */
-  --border-subtle: #DCE4E7;
-  --border-strong: #B4C2C8;
-  --hairline: #E6ECEE;
+  --border-subtle: #E6E8EB;
+  --border-strong: #D2D6DB;
+  --hairline: #EEF0F2;
 
   /* ---- Neutral buttons ---- */
   --btn-secondary-bg: var(--ink);
-  --btn-secondary-hover: #2A3F4B;
+  --btn-secondary-hover: #30343C;
   --btn-secondary-text: #FFFFFF;
-  --badge-neutral-bg: #E7EDEF;
-  --badge-neutral-text: #263742;
+  --badge-neutral-bg: #EEF0F2;
+  --badge-neutral-text: #3E434D;
   --badge-neutral-border: transparent;
 
   /* ---- Legacy aliases ---- */
   --atlas-navy: var(--text-primary);
-  --atlas-navy-dark: #14222B;
-  --atlas-navy-light: #2A3F4B;
+  --atlas-navy-dark: #16181D;
+  --atlas-navy-light: #30343C;
   --atlas-yellow: var(--accent-gold-bright);
   --atlas-yellow-hover: var(--accent-gold-hover);
   --atlas-yellow-light: var(--accent-gold-soft);
@@ -121,8 +112,8 @@
   --atlas-text-primary: var(--text-primary);
   --atlas-text-secondary: var(--text-secondary);
   --atlas-text-muted: var(--text-muted);
-  --atlas-text-body: #263742;
-  --atlas-text-body-muted: #42535D;
+  --atlas-text-body: #33373F;
+  --atlas-text-body-muted: #4B505A;
   --atlas-border: var(--border-subtle);
   --atlas-auth-bg: var(--surface-card);
 
@@ -143,30 +134,29 @@
   --atlas-success-badge-text: #125E37;
   --atlas-danger-badge-text: #962020;
 
-  /* ---- Type: one family. Wide for headings, normal for reading ---- */
-  --font-ui: 'Archivo', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  /* ---- Type: one family ---- */
+  --font-ui: 'Host Grotesk', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-sans: var(--font-ui);
   --font-display: var(--font-ui);
   --font-editorial: var(--font-ui);
   --font-mono: var(--font-ui);          /* numbers that line up, not code */
   --font-code: ui-monospace, 'Cascadia Code', SFMono-Regular, Consolas, monospace;
-  --wide: 114%;
 
-  /* ---- Elevation: only things that float above the page ---- */
-  --shadow-xs: none;
-  --shadow-sm: none;
-  --shadow-md: 0 6px 18px -8px rgba(20, 34, 43, 0.28);
-  --shadow-lg: 0 14px 36px -12px rgba(20, 34, 43, 0.34);
-  --shadow-glass: 0 18px 50px -14px rgba(20, 34, 43, 0.42);
+  /* ---- Depth: soft and low, as if lit from above ---- */
+  --shadow-xs: 0 1px 2px rgba(22, 24, 29, 0.05);
+  --shadow-sm: 0 1px 2px rgba(22, 24, 29, 0.04), 0 4px 14px -6px rgba(22, 24, 29, 0.07);
+  --shadow-md: 0 2px 6px rgba(22, 24, 29, 0.05), 0 14px 30px -14px rgba(22, 24, 29, 0.18);
+  --shadow-lg: 0 4px 10px rgba(22, 24, 29, 0.05), 0 26px 54px -22px rgba(22, 24, 29, 0.28);
+  --shadow-glass: 0 6px 16px rgba(22, 24, 29, 0.06), 0 36px 80px -28px rgba(22, 24, 29, 0.4);
   --shadow-glow: none;
-  --ring: 0 0 0 3px color-mix(in oklab, var(--kesar-500) 24%, transparent);
+  --ring: 0 0 0 3px rgba(22, 24, 29, 0.1);
 
   --glass-bg: var(--surface-card);
-  --glass-border: 1px solid var(--border-strong);
+  --glass-border: 1px solid var(--border-subtle);
   --glass-blur: none;
 
   --color-scrollbar-track: transparent;
-  --color-scrollbar-thumb: rgba(20, 34, 43, 0.26);
+  --color-scrollbar-thumb: rgba(22, 24, 29, 0.2);
   scrollbar-color: var(--color-scrollbar-thumb) var(--color-scrollbar-track);
   accent-color: var(--kesar-500);
 
@@ -181,81 +171,75 @@
   --transition-smooth: var(--dur-base) var(--ease-out);
 
   /* ---- Shape ---- */
-  --radius-xs: 3px;
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 10px;
-  --radius-2xl: 12px;
+  --radius-xs: 5px;
+  --radius-sm: 7px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-2xl: 22px;
   --radius-pill: 9999px;
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --sea: #0B151B;
-  --sea-deep: #16262F;
+  --studio: #16181C;
+  --yellow-soft: rgba(255, 203, 45, 0.16);
 
-  /* The same map at night. */
-  --band-bg: color-mix(in oklab, var(--zone) 24%, #101D25);
-  --band-ink: #F1F6F7;
-  --band-ink-2: color-mix(in oklab, #F1F6F7 78%, var(--band-bg));
-  --band-line: rgba(241, 246, 247, 0.24);
-  --band-wash: rgba(241, 246, 247, 0.1);
-
-  --kesar-50: #12262D;
-  --kesar-100: #17333C;
-  --kesar-300: #9CD5E1;
-  --kesar-500: #67BDD0;
-  --kesar-600: #86CCDB;
-  --kesar-700: #A8DBE6;
-  --peacock-500: #67BDD0;
-  --neel-500: #97A5EE;
-  --neel-600: #B0BBF3;
+  --kesar-50: #1D2025;
+  --kesar-100: #262A31;
+  --kesar-300: #8B919C;
+  --kesar-500: #E4E6EA;
+  --kesar-600: #F3F4F6;
+  --kesar-700: #FFFFFF;
+  --peacock-500: #4DB6AB;
+  --neel-500: #94A6F2;
+  --neel-600: #AEBCF6;
   --accent-gold-soft: color-mix(in oklab, var(--kesar-500) 17%, transparent);
   --accent-indigo-soft: color-mix(in oklab, var(--neel-500) 17%, transparent);
   --accent-teal-soft: color-mix(in oklab, var(--peacock-500) 17%, transparent);
 
-  --action: #FFD54A;
-  --action-hover: #FFE07A;
-  --on-action: #14222B;
-  --on-accent-text: #0B151B;
-  --on-status-text: #0B151B;
+  --action: #F3F4F6;
+  --action-hover: #FFFFFF;
+  --on-action: #16181D;
+  --on-accent-text: #16181D;
+  --on-status-text: #16181D;
 
-  --surface-card: #121F27;
-  --surface-elevated: #182831;
-  --surface-subtle: #182831;
-  --surface-hover: #20343F;
-  --surface-sunken: #0D181F;
-  --surface-stage: #1B2D37;
-  --surface-stage-2: #243A46;
+  --surface-canvas: #101215;
+  --surface-card: #191B20;
+  --surface-elevated: #212429;
+  --surface-subtle: #1F2227;
+  --surface-hover: #272B31;
+  --surface-sunken: #23262C;
+  --surface-stage: #23262C;
+  --surface-stage-2: #2D3138;
 
-  --sidebar-elevated: #182831;
-  --sidebar-border: rgba(241, 246, 247, 0.12);
-  --sidebar-text: #C9D6DB;
-  --sidebar-text-muted: #93A5AE;
-  --sidebar-hover-bg: rgba(241, 246, 247, 0.07);
-  --sidebar-active-bg: color-mix(in oklab, var(--zone) 30%, #101D25);
+  --sidebar-elevated: #212429;
+  --sidebar-border: var(--border-subtle);
+  --sidebar-text: #C3C7CE;
+  --sidebar-text-muted: #90969F;
+  --sidebar-hover-bg: rgba(255, 255, 255, 0.05);
+  --sidebar-active-bg: #262A30;
   --sidebar-active-text: #FFFFFF;
 
-  --text-primary: #EEF4F6;
-  --text-secondary: #B3C2C9;
-  --text-muted: #92A4AD;
+  --text-primary: #F1F2F4;
+  --text-secondary: #B4B9C2;
+  --text-muted: #9298A3;
 
-  --border-subtle: #22343E;
-  --border-strong: #3B515C;
-  --hairline: #1D2E37;
+  --border-subtle: #282C32;
+  --border-strong: #3B4048;
+  --hairline: #23262C;
 
-  --btn-secondary-bg: #EEF4F6;
+  --btn-secondary-bg: #F1F2F4;
   --btn-secondary-hover: #FFFFFF;
-  --btn-secondary-text: #14222B;
-  --badge-neutral-bg: #223640;
-  --badge-neutral-text: #DCE6EA;
+  --btn-secondary-text: #16181D;
+  --badge-neutral-bg: #2A2E35;
+  --badge-neutral-text: #D6D9DE;
 
-  --atlas-navy-dark: #0B151B;
+  --atlas-navy-dark: #101215;
   --atlas-black: #FFFFFF;
-  --atlas-text-body: #D3DEE3;
-  --atlas-text-body-muted: #B3C2C9;
+  --atlas-text-body: #D2D5DB;
+  --atlas-text-body-muted: #B4B9C2;
 
   --status-active: #57C68B;
   --status-active-bg: color-mix(in oklab, #57C68B 16%, transparent);
@@ -273,26 +257,12 @@
   --atlas-success-badge-text: #94E0B7;
   --atlas-danger-badge-text: #FAB0AD;
 
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --ring: 0 0 0 3px rgba(255, 255, 255, 0.14);
   --shadow-md: 0 8px 22px -8px rgba(0, 0, 0, 0.7);
   --shadow-lg: 0 16px 40px -12px rgba(0, 0, 0, 0.8);
   --shadow-glass: 0 20px 56px -14px rgba(0, 0, 0, 0.85);
 
-  --color-scrollbar-thumb: rgba(241, 246, 247, 0.2);
-}
-
-/* Which map colour a page wears. */
-[data-section="organisation"] { --zone: var(--map-organisation); }
-[data-section="hr"] { --zone: var(--map-hr); }
-[data-section="pay-benefits"] { --zone: var(--map-pay); }
-[data-section="hiring-growth"] { --zone: var(--map-growth); }
-[data-section="reports"] { --zone: var(--map-reports); }
-[data-section="settings"] { --zone: var(--map-settings); }
-[data-section] {
-  --band-bg: var(--zone);
-  --band-ink-2: color-mix(in oklab, var(--band-ink) 76%, var(--band-bg));
-  --sidebar-active-bg: var(--zone);
-}
-[data-theme="dark"] [data-section] {
-  --band-bg: color-mix(in oklab, var(--zone) 24%, #101D25);
-  --sidebar-active-bg: color-mix(in oklab, var(--zone) 30%, #101D25);
+  --color-scrollbar-thumb: rgba(255, 255, 255, 0.18);
 }

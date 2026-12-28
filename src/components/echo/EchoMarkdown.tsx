@@ -24,7 +24,7 @@ function renderInline(text: string): React.ReactNode[] {
     if (/^<br\s*\/?>$/i.test(token)) {
       nodes.push(<br key={key++} />);
     } else if (token.startsWith('**') && token.endsWith('**')) {
-      nodes.push(<strong key={key++} style={{ fontWeight: 650, color: 'var(--text-primary)' }}>{token.slice(2, -2)}</strong>);
+      nodes.push(<strong key={key++} style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{token.slice(2, -2)}</strong>);
     } else if (token.startsWith('*') && token.endsWith('*')) {
       nodes.push(<em key={key++} style={{ fontStyle: 'italic', opacity: 0.9 }}>{token.slice(1, -1)}</em>);
     } else if (token.startsWith('`') && token.endsWith('`')) {
@@ -186,7 +186,7 @@ export const EchoMarkdown: React.FC<EchoMarkdownProps> = ({ content }) => {
         <div
           key={`h-${i}`}
           style={{
-            fontWeight: 680,
+            fontWeight: 600,
             fontSize: level <= 2 ? '0.92rem' : '0.84rem',
             letterSpacing: '-0.01em',
             margin: blocks.length ? '10px 0 4px' : '0 0 4px',

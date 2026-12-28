@@ -146,7 +146,7 @@ export const PeopleIntelligenceScreen: React.FC<PeopleIntelligenceScreenProps> =
               <button type="submit" className="btn btn-primary btn-sm"><Save size={13} /> Save Plan</button>
             </form>
             <div className="atlas-card card-body">
-              <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>Configured Workforce Plans</div>
+              <div style={{ fontWeight: 600, fontSize: '0.88rem', marginBottom: 8 }}>Configured Workforce Plans</div>
               {dash.workforce_plans.length === 0 ? <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>No workforce plans saved yet.</div> : dash.workforce_plans.map((wp) => (
                 <div key={wp.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border-subtle)', fontSize: '0.8rem', flexWrap: 'wrap', gap: 6 }}>
                   <span><strong>{wp.target_quarter}</strong> · {wp.department_name} {wp.assumptions ? `— ${wp.assumptions}` : ''}</span>
@@ -158,7 +158,7 @@ export const PeopleIntelligenceScreen: React.FC<PeopleIntelligenceScreenProps> =
         ) : tab === 'ecosystem' ? (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
             <div className="atlas-card card-body">
-              <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>Performance &amp; OKRs (Aggregate)</div>
+              <div style={{ fontWeight: 600, fontSize: '0.88rem', marginBottom: 8 }}>Performance &amp; OKRs (Aggregate)</div>
               {!dash.performance_okrs_enabled || !dash.okr_summary ? (
                 <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Performance &amp; OKRs add-on is disabled.</div>
               ) : (
@@ -170,7 +170,7 @@ export const PeopleIntelligenceScreen: React.FC<PeopleIntelligenceScreenProps> =
               )}
             </div>
             <div className="atlas-card card-body">
-              <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>LMS Mandatory Training (Aggregate)</div>
+              <div style={{ fontWeight: 600, fontSize: '0.88rem', marginBottom: 8 }}>LMS Mandatory Training (Aggregate)</div>
               {!dash.lms_enabled || !dash.lms_summary ? (
                 <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>LMS add-on is disabled.</div>
               ) : (
@@ -186,7 +186,7 @@ export const PeopleIntelligenceScreen: React.FC<PeopleIntelligenceScreenProps> =
               )}
             </div>
             <div className="atlas-card card-body">
-              <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>Document Compliance &amp; Cost</div>
+              <div style={{ fontWeight: 600, fontSize: '0.88rem', marginBottom: 8 }}>Document Compliance &amp; Cost</div>
               {dash.doc_intel_enabled && dash.doc_compliance ? (
                 <div style={{ fontSize: '0.8rem', marginBottom: 10 }}>
                   Pending verification: <strong>{dash.doc_compliance.pending_verification}</strong> · Expiring (30d): <strong>{dash.doc_compliance.expiring_30d}</strong> · Expired: <strong>{dash.doc_compliance.expired}</strong>
@@ -235,7 +235,7 @@ export const PeopleIntelligenceScreen: React.FC<PeopleIntelligenceScreenProps> =
             </div>
 
             <div className="atlas-card card-body" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ fontWeight: 700, fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ fontWeight: 600, fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: 6 }}>
                 What stands out
               </div>
               {dash.insights.map((ins, i) => (
@@ -248,7 +248,7 @@ export const PeopleIntelligenceScreen: React.FC<PeopleIntelligenceScreenProps> =
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 12 }}>
               <div className="atlas-card card-body">
-                <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>Department Headcount</div>
+                <div style={{ fontWeight: 600, fontSize: '0.88rem', marginBottom: 8 }}>Department Headcount</div>
                 {dash.by_department.map((d) => (
                   <div key={d.department} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px solid var(--border-subtle)', fontSize: '0.8rem' }}>
                     <span>{d.department}</span><span className="tabular-nums"><strong>{d.headcount}</strong> ({d.exits} exit)</span>
@@ -256,7 +256,7 @@ export const PeopleIntelligenceScreen: React.FC<PeopleIntelligenceScreenProps> =
                 ))}
               </div>
               <div className="atlas-card card-body">
-                <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>Branch Distribution</div>
+                <div style={{ fontWeight: 600, fontSize: '0.88rem', marginBottom: 8 }}>Branch Distribution</div>
                 {dash.by_branch.map((b) => (
                   <div key={b.branch} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px solid var(--border-subtle)', fontSize: '0.8rem' }}>
                     <span>{b.branch}</span><strong className="tabular-nums">{b.headcount}</strong>
@@ -264,7 +264,7 @@ export const PeopleIntelligenceScreen: React.FC<PeopleIntelligenceScreenProps> =
                 ))}
               </div>
               <div className="atlas-card card-body">
-                <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>Tenure &amp; Employment Type</div>
+                <div style={{ fontWeight: 600, fontSize: '0.88rem', marginBottom: 8 }}>Tenure &amp; Employment Type</div>
                 {dash.tenure_distribution.map((t) => (
                   <div key={t.bucket} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px solid var(--border-subtle)', fontSize: '0.8rem' }}>
                     <span>{t.bucket}</span><strong className="tabular-nums">{t.count}</strong>
@@ -272,7 +272,7 @@ export const PeopleIntelligenceScreen: React.FC<PeopleIntelligenceScreenProps> =
                 ))}
               </div>
               <div className="atlas-card card-body">
-                <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>Approved leave</div>
+                <div style={{ fontWeight: 600, fontSize: '0.88rem', marginBottom: 8 }}>Approved leave</div>
                 {dash.leave_utilisation.length === 0 ? <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>No approved leaves in range.</div> : dash.leave_utilisation.map((l) => (
                   <div key={l.leave_type} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px solid var(--border-subtle)', fontSize: '0.8rem' }}>
                     <span>{leaveName(l.leave_type)}, {l.requests} {l.requests === 1 ? 'request' : 'requests'}</span><strong className="tabular-nums">{daysText(l.days)}</strong>
@@ -282,7 +282,7 @@ export const PeopleIntelligenceScreen: React.FC<PeopleIntelligenceScreenProps> =
             </div>
 
             <div className="atlas-card card-body" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.9rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: '0.9rem' }}>
                 Workforce Forecast (6 months) <span className="badge badge-yellow" style={{ fontSize: '0.62rem' }}>ESTIMATE</span>
               </div>
               <div style={{ fontSize: '0.82rem' }}>

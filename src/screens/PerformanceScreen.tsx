@@ -258,7 +258,7 @@ const GoalCard: React.FC<{ goal: PerformanceGoal; owner?: Person; editable: bool
                   <span className={`badge ${state.badge}`}>{state.text}</span>
                   {isShared(goal) && <span className="badge badge-outline">{goal.scope && !['organisation', 'department', 'team'].includes(goal.scope) ? goal.scope : GOAL_LEVEL_LABEL[goal.goal_level!]}</span>}
                 </span>
-                <span className="tabular-nums" style={{ fontSize: '1.1rem', fontWeight: 700 }}>{value}%</span>
+                <span className="tabular-nums" style={{ fontSize: '1.1rem', fontWeight: 600 }}>{value}%</span>
               </div>
               <h3 style={{ fontSize: '0.96rem', margin: 0 }}>{goal.title}</h3>
             </>

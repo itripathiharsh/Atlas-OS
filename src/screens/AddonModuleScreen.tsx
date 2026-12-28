@@ -64,7 +64,7 @@ export const AddonModuleScreen: React.FC<AddonModuleScreenProps> = ({ addon, nav
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
         <section className="atlas-card card-body" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ fontWeight: 700, fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontWeight: 600, fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: 6 }}>
             <ShieldCheck size={15} color="var(--kesar-500)" /> Entitlement &amp; Runtime Status
           </div>
           <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', display: 'grid', gap: 5 }}>
@@ -77,7 +77,7 @@ export const AddonModuleScreen: React.FC<AddonModuleScreenProps> = ({ addon, nav
         </section>
 
         <section className="atlas-card card-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>Organisation Configuration</div>
+          <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>Organisation Configuration</div>
           {savedMsg && <div className="badge badge-success" style={{ alignSelf: 'flex-start', gap: 4 }}><CheckCircle2 size={12} /> {savedMsg}</div>}
           {err && <div style={{ color: 'var(--status-danger)', fontSize: '0.78rem' }}>{err}</div>}
           <form onSubmit={saveConfig} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
