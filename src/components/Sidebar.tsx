@@ -18,7 +18,6 @@ import {
   Shield,
   PanelLeftClose,
   PanelLeftOpen,
-  Search,
   LogOut,
   Sun,
   Moon,
@@ -61,7 +60,7 @@ import { waitsFor } from '../lib/approvalText';
 import { AddonCatalogItem, addonsService, onAddonsChange } from '../services/addonsService';
 import { BrandNavMark } from './extensions/ExtensionLogo';
 import { AddonGlyph } from './extensions/AddonGlyph';
-import { activeNavPath, groupNav } from '../lib/navGroups';
+import { activeNavPath, groupNav, sectionSlug } from '../lib/navGroups';
 import { canOpenPage, roleName, showInMenu } from '../lib/pageAccess';
 import { organisationService } from '../services/organisationService';
 import { onboardingAddonService } from '../services/onboardingAddonService';
@@ -69,13 +68,13 @@ import { upcomingHolidays } from '../lib/indiaLocale';
 
 /** Add-ons with their own logo show it in the nav instead of a generic icon. */
 const ADDON_NAV_LOGOS: Record<string, React.FC> = {
-  employee_onboarding: () => <AddonGlyph id="employee_onboarding" size={20} bare />,
-  document_intelligence: () => <AddonGlyph id="document_intelligence" size={20} bare />,
-  performance_okrs: () => <AddonGlyph id="performance_okrs" size={20} bare />,
-  payroll_expense_intel: () => <AddonGlyph id="payroll_expense_intel" size={20} bare />,
-  integration_hub: () => <AddonGlyph id="integration_hub" size={20} bare />,
-  people_intelligence: () => <AddonGlyph id="people_intelligence" size={20} bare />,
-  atlas_learn: () => <AddonGlyph id="atlas_learn" size={20} bare />,
+  employee_onboarding: () => <AddonGlyph id="employee_onboarding" size={18} bare />,
+  document_intelligence: () => <AddonGlyph id="document_intelligence" size={18} bare />,
+  performance_okrs: () => <AddonGlyph id="performance_okrs" size={18} bare />,
+  payroll_expense_intel: () => <AddonGlyph id="payroll_expense_intel" size={18} bare />,
+  integration_hub: () => <AddonGlyph id="integration_hub" size={18} bare />,
+  people_intelligence: () => <AddonGlyph id="people_intelligence" size={18} bare />,
+  atlas_learn: () => <AddonGlyph id="atlas_learn" size={18} bare />,
   duedate: () => <BrandNavMark id="duedate" />,
   hirewise: () => <BrandNavMark id="hirewise" />,
   pulse: () => <BrandNavMark id="pulse" />,
@@ -90,7 +89,6 @@ interface SidebarProps {
   setCollapsed: (collapsed: boolean) => void;
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
-  onOpenSearch?: () => void;
 }
 
 interface NavItemDef {
@@ -107,7 +105,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setCollapsed,
   mobileOpen = false,
   onCloseMobile,
-  onOpenSearch,
 }) => {
   const { user, signOut } = useAuth();
   const { theme, setTheme } = useTheme();
@@ -300,10 +297,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
     const open = collapsed || plain || openSection === title;
     const hasActive = items.some(isActive);
     const badgeTotal = items.reduce((sum, i) => sum + (Number(i.badge) || 0), 0);
-    const listId = `nav-section-${title.toLowerCase().replace(/[^a-z]+/g, '-')}`;
+    const listId = `nav-section-${sectionSlug(title)}`;
     const waiting = items.filter((i) => i.badge).map((i) => `${i.label}: ${i.badge}`).join(', ');
     return (
-      <div key={title} className={`nav-section ${open ? 'open' : ''}`}>
+      <div key={title} className={`nav-section ${open ? 'open' : ''}`} data-section={sectionSlug(title)}>
         {!collapsed && !plain && (
           <button
             type="button"
@@ -312,6 +309,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             aria-controls={listId}
             onClick={() => setOpenSection(open ? null : title)}
           >
+            <span className="nav-swatch" aria-hidden="true" />
             <span className="nav-section-title">{title}</span>
             {!open && (hasActive || badgeTotal > 0) && (
               <span className={badgeTotal > 0 ? 'nav-badge' : 'nav-section-dot'} title={waiting || undefined} aria-label={waiting || 'Contains current page'}>
@@ -335,7 +333,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   aria-current={active ? 'page' : undefined}
                   title={collapsed ? item.label : undefined}
                 >
-                  <span className="nav-icon"><Icon size={17} /></span>
+                  {/* Words are enough in the open menu. An add-on keeps its own logo, and the narrow rail needs the icon. */}
+                  <span className="nav-icon">
+                    {collapsed || Object.values(ADDON_NAV_LOGOS).includes(Icon as React.FC) ? <Icon size={18} /> : plain ? <span className="nav-swatch" aria-hidden="true" /> : null}
+                  </span>
                   {!collapsed && (
                     <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.label}</span>
                   )}
@@ -362,7 +363,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         aria-label="Workspace sidebar"
       >
         <div className="sidebar-header">
-          <AtlasLogo size="sm" theme="auto" showWordmark={!collapsed} showBadge={!collapsed} onClick={() => handleNav('/my-work')} />
+          <AtlasLogo size="sm" theme="auto" showWordmark={!collapsed} onClick={() => handleNav('/my-work')} />
 
           <button
             type="button"
@@ -381,53 +382,32 @@ export const Sidebar: React.FC<SidebarProps> = ({
           )}
         </div>
 
-        {!collapsed && onOpenSearch && (
-          <button type="button" className="sidebar-search" onClick={onOpenSearch} aria-label="Search Atlas (Ctrl+K)">
-            <Search size={15} />
-            <span>Search people, tasks…</span>
-            <span className="kbd-badge">⌘K</span>
-          </button>
-        )}
-
         <nav className="sidebar-nav" aria-label="Primary">
           {sections.map((g) => renderSection(g.title, g.items))}
         </nav>
 
         <div className="sidebar-footer">
-          {!collapsed && nextHoliday && (
-            <button type="button" className="sidebar-promo" onClick={() => handleNav('/calendar')} style={{ border: 'none', textAlign: 'left', cursor: 'pointer' }}>
-              <span style={{ display: 'block', fontSize: '0.7rem', color: 'rgba(255,255,255,0.6)', marginBottom: 4 }}>
-                Next holiday · {nextHoliday.daysAway === 0 ? 'Today' : `in ${nextHoliday.daysAway} day${nextHoliday.daysAway === 1 ? '' : 's'}`}
-              </span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.92rem', fontWeight: 600, letterSpacing: '-0.02em' }}>
-                <span aria-hidden="true" style={{ fontSize: '1.1rem' }}>{nextHoliday.emoji}</span>
-                {nextHoliday.name}
-              </span>
-              <span style={{ display: 'block', fontSize: '0.72rem', color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>
-                {new Date(nextHoliday.date).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}
-              </span>
-            </button>
-          )}
-
           {!collapsed && (
-            <div className="sidebar-theme-row" role="group" aria-label="Colour theme">
-              {([
-                { key: 'light', label: 'Light', Icon: Sun },
-                { key: 'dark', label: 'Dark', Icon: Moon },
-                { key: 'system', label: 'Auto', Icon: Laptop },
-              ] as const).map(({ key, label, Icon }) => (
-                <button
-                  key={key}
-                  type="button"
-                  className="sidebar-theme-btn"
-                  aria-pressed={theme === key}
-                  aria-label={`${label} theme`}
-                  onClick={() => setTheme(key)}
-                >
-                  <Icon size={13} />
-                  {label}
+            <div className="sidebar-foot-row">
+              {nextHoliday && (
+                <button type="button" className="sidebar-holiday" onClick={() => handleNav('/calendar')}>
+                  <b>{nextHoliday.name}</b>
+                  <span>
+                    {nextHoliday.daysAway === 0 ? 'Holiday today' : `${new Date(nextHoliday.date).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}, ${nextHoliday.daysAway === 1 ? 'tomorrow' : `in ${nextHoliday.daysAway} days`}`}
+                  </span>
                 </button>
-              ))}
+              )}
+              <div className="sidebar-theme-row" role="group" aria-label="Colour theme">
+                {([
+                  { key: 'light', label: 'Light', Icon: Sun },
+                  { key: 'dark', label: 'Dark', Icon: Moon },
+                  { key: 'system', label: 'Auto', Icon: Laptop },
+                ] as const).map(({ key, label, Icon }) => (
+                  <button key={key} type="button" className="sidebar-theme-btn" aria-pressed={theme === key} aria-label={`${label} theme`} title={`${label} theme`} onClick={() => setTheme(key)}>
+                    <Icon size={14} />
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 

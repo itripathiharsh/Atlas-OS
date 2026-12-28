@@ -326,10 +326,9 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({ navigate, openCr
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 28 }}>
           <div style={{ flex: '1 1 380px' }}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <span className="badge badge-yellow">Calendar</span>
               <span className="badge">{financialYear()}</span>
             </div>
-            <h1 className="hero-title">Your <em>calendar</em></h1>
+            <h1 className="hero-title">Calendar</h1>
             <p className="hero-subtitle">{user?.role === 'guest' ? 'Meetings you are invited to, and Indian public holidays.' : 'Your meetings and events, company dates, holidays and who is on leave.'}</p>
             <div style={{ display: 'flex', gap: 8, marginTop: 18, flexWrap: 'wrap' }}>
               {canCreateMeeting && (

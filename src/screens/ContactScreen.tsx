@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { AtlasLogo } from '../components/AtlasLogo';
 import { HVT_SITE } from '../components/ByHVT';
 import { accessRequestsService, PRODUCTS, TEAM_SIZES, type AccessForm } from '../services/accessRequestsService';
@@ -48,15 +48,15 @@ const ContactScreen: React.FC<{ navigate: (path: string) => void; signedIn?: boo
 
   return (
     <div className="lp">
-      <main className="lp-contact">
+      <main className="lp-page">
         <header>
-          <button type="button" className="lp-logo" onClick={() => navigate('/welcome')} aria-label="Atlas home"><AtlasLogo size="md" theme="dark" /></button>
-          <button type="button" className="lp-btn glass sm" onClick={() => navigate(signedIn ? '/my-work' : '/login')}>{signedIn && <ArrowLeft size={14} />} {signedIn ? 'Back to Atlas' : 'Sign in'}</button>
+          <button type="button" className="lp-logo" onClick={() => navigate('/welcome')} aria-label="Atlas home"><AtlasLogo size="sm" theme="light" /></button>
+          <button type="button" className="lp-btn plain" onClick={() => navigate(signedIn ? '/my-work' : '/login')}>{signedIn ? 'Back to Atlas' : 'Sign in'}</button>
         </header>
 
         <div className="lp-contact-grid">
           <div className="lp-contact-copy">
-            <h1>Ask for <em>access</em></h1>
+            <h1>Ask for access</h1>
             <p className="lead">Atlas and its add-ons are used by agreement only. Tell us about your team and we’ll take it from there.</p>
             <ol>
               {STEPS.map(([title, text]) => <li key={title}><b>{title}</b><span>{text}</span></li>)}
@@ -66,12 +66,11 @@ const ContactScreen: React.FC<{ navigate: (path: string) => void; signedIn?: boo
 
           {sentTo ? (
             <section className="lp-contact-card done">
-              <span className="tick"><Check size={22} /></span>
               <h2 ref={doneRef} tabIndex={-1}>Your request has arrived</h2>
               <p>The reply will come to <b>{sentTo}</b>. Until an agreement is signed, please don’t use or share Atlas.</p>
               <div className="row">
-                <button type="button" className="lp-btn glass sm" onClick={() => navigate('/welcome')}>Back to the home page</button>
-                <button type="button" className="lp-btn ghost sm" onClick={() => setSentTo('')}>Send another</button>
+                <button type="button" className="lp-btn" onClick={() => navigate('/welcome')}>Back to the home page</button>
+                <button type="button" className="lp-btn plain" onClick={() => setSentTo('')}>Send another</button>
               </div>
             </section>
           ) : (
@@ -101,7 +100,7 @@ const ContactScreen: React.FC<{ navigate: (path: string) => void; signedIn?: boo
                 <span>I understand that nobody may use or share Atlas before an agreement is signed. <a href="/terms" onClick={(e) => { e.preventDefault(); navigate('/terms'); }}>Read the terms</a></span>
               </label>
               {error && <p className="error" role="alert">{error} You can also write through <a href={HVT_SITE} target="_blank" rel="noreferrer">harshdev.pages.dev</a>.</p>}
-              <button type="submit" className="lp-btn primary lg" disabled={busy}>{busy ? <><Loader2 size={16} className="animate-spin" /> Sending</> : <>Send request <ArrowRight size={16} /></>}</button>
+              <button type="submit" className="lp-btn big" disabled={busy}>{busy ? <><Loader2 size={16} className="animate-spin" /> Sending</> : 'Send request'}</button>
               <p className="small">Your details are used only to answer this request.</p>
             </form>
           )}

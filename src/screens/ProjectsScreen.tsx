@@ -212,10 +212,9 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
           <div className="projects-hero">
             <div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <span className="badge badge-yellow">Projects</span>
                 <span className="badge">{projectsList.length} active</span>
               </div>
-              <h1 className="hero-title">Projects in <em>motion</em></h1>
+              <h1 className="hero-title">Projects</h1>
               <p className="hero-subtitle">
                 {atRisk + needsAttention > 0
                   ? `${atRisk + needsAttention} project${atRisk + needsAttention === 1 ? ' needs' : 's need'} attention. The most urgent ones come first.`
@@ -226,9 +225,9 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
               )}
             </div>
             <div className="projects-hero-numbers">
-              <ProgressRing value={avgProgress} size={112} stroke={8} track="rgba(255,255,255,0.1)">
+              <ProgressRing value={avgProgress} size={112} stroke={8}>
                 <span className="tabular-nums" style={{ display: 'block', fontSize: '1.55rem', fontWeight: 600, letterSpacing: '-0.04em' }}><CountUp value={avgProgress} />%</span>
-                <span style={{ display: 'block', fontSize: '0.68rem', color: 'rgba(255,255,255,0.62)' }}>avg. progress</span>
+                <span style={{ display: 'block', fontSize: '0.68rem', color: 'var(--band-ink-2)' }}>avg. progress</span>
               </ProgressRing>
               <div className="projects-hero-stats">
                 <div className={`hero-stat ${atRisk ? 'alert' : ''}`}>
@@ -370,7 +369,7 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
           <div style={{ minWidth: 0 }}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <span className="badge badge-yellow">{categoryName(currentProject.category)}</span>
-              <span className={`health-pill ${detailTone}`} style={{ background: 'rgba(255,255,255,0.08)' }}>{healthResult.label}</span>
+              <span className={`health-pill ${detailTone}`}>{healthResult.label}</span>
             </div>
             <h1 className="hero-title">{currentProject.name}</h1>
             {currentProject.description && <p className="hero-subtitle">{currentProject.description}</p>}
@@ -380,9 +379,9 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
             </div>
           </div>
           <div className="projects-hero-numbers">
-            <ProgressRing value={dynamicProgress} size={112} stroke={8} track="rgba(255,255,255,0.1)">
+            <ProgressRing value={dynamicProgress} size={112} stroke={8}>
               <span className="tabular-nums" style={{ display: 'block', fontSize: '1.55rem', fontWeight: 600, letterSpacing: '-0.04em' }}><CountUp value={dynamicProgress} />%</span>
-              <span style={{ display: 'block', fontSize: '0.68rem', color: 'rgba(255,255,255,0.62)' }}>{completedTasks.length} of {projectTasks.length} done</span>
+              <span style={{ display: 'block', fontSize: '0.68rem', color: 'var(--band-ink-2)' }}>{completedTasks.length} of {projectTasks.length} done</span>
             </ProgressRing>
             <div className="projects-hero-stats">
               <div className={`hero-stat ${projectOverdueTasks.length ? 'alert' : ''}`}>

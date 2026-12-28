@@ -259,7 +259,7 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
       <div>
         <section className="hero-band knowledge-hero">
           <div>
-            <h1 className="hero-title">Policies &amp; <em>playbooks</em></h1>
+            <h1 className="hero-title">Knowledge</h1>
             <p className="hero-subtitle">Leave, salary, POSH and how-to guides. The answers your team keeps asking for.</p>
           </div>
           <div className="knowledge-search">
@@ -576,8 +576,8 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           {/* Document Outline Card */}
           <div className="atlas-card" style={{ padding: 20 }}>
-            <h3 style={{ fontSize: 13, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 12, fontWeight: 700 }}>
-              Document Outline
+            <h3 style={{ fontSize: 13, color: 'var(--atlas-text-secondary)', marginBottom: 12, fontWeight: 700 }}>
+              On this page
             </h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
               {(currentDoc.tableOfContents || []).map((section, idx) => (
@@ -600,8 +600,8 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
 
           {/* Related Documents Card */}
           <div className="atlas-card" style={{ padding: 20 }}>
-            <h3 style={{ fontSize: 13, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', marginBottom: 12, fontWeight: 700 }}>
-              Related Documents ({relatedDocs.length})
+            <h3 style={{ fontSize: 13, color: 'var(--atlas-text-secondary)', marginBottom: 12, fontWeight: 700 }}>
+              Related documents ({relatedDocs.length})
             </h3>
             {relatedDocs.length === 0 ? (
               <p style={{ fontSize: 12, color: 'var(--atlas-text-muted)', fontStyle: 'italic', margin: 0 }}>
@@ -643,8 +643,7 @@ export const KnowledgeScreen: React.FC<KnowledgeScreenProps> = ({
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(0, 0, 0, 0.65)',
-            backdropFilter: 'blur(4px)',
+            background: 'rgba(20, 34, 43, 0.45)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',

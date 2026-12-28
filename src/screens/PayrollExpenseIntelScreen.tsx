@@ -383,7 +383,6 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
           <div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <span className="badge badge-yellow"><ShieldAlert size={11} /> {isFullAccess ? 'Pay and expenses' : 'Team spending'}</span>
               <span className="badge">Only reads, never changes payroll</span>
               {dash && (
                 <span className={`badge ${isFullAccess ? 'badge-outline' : 'badge-yellow'}`}>
@@ -391,7 +390,7 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
                 </span>
               )}
             </div>
-            <h1 className="hero-title">{isFullAccess ? <>Where the <em>money goes</em></> : <>What your team <em>spends</em></>}</h1>
+            <h1 className="hero-title">{isFullAccess ? 'Pay and spending' : 'Team spending'}</h1>
             <p className="hero-subtitle">
               {isFullAccess ? 'Payroll and expense totals, duplicate or unusual claims, money still owed to people, and a forecast from past months.' : 'Expense claims from your department: totals, unusual claims and money still owed to people. Salaries are not shown.'}
             </p>
@@ -411,14 +410,12 @@ export const PayrollExpenseIntelScreen: React.FC<PayrollExpenseIntelScreenProps>
 
       <div className="page-container" style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingBottom: 96 }}>
         {/* Role-scoped 8-section navigation */}
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} role="tablist" aria-label="Payroll and Expense Intelligence sections">
+        <div className="atlas-tabs" role="tablist" aria-label="Payroll and Expense Intelligence sections">
           {navItems.filter((n) => n.show).map((n) => (
             <button
               key={n.key}
               type="button"
-              role="tab"
-              aria-selected={tab === n.key}
-              className={`btn btn-sm ${tab === n.key ? 'btn-primary' : 'btn-outline'}`}
+              role="tab" aria-selected={tab === n.key} className="atlas-tab"
               onClick={() => setTab(n.key)}
             >
               {n.icon} {n.label}

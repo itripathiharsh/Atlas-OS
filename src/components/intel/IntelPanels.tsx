@@ -96,7 +96,7 @@ export const ExpensesOverTime: React.FC<PanelProps & { by?: 'stage' | 'category'
   );
 };
 
-const SEVERITY = [['critical', 'Critical', 'var(--status-danger)'], ['high', 'High', '#F18A59'], ['medium', 'Medium', 'var(--status-warning)'], ['low', 'Low', 'var(--chart-other)']] as const;
+const SEVERITY = [['critical', 'Critical', 'var(--status-danger)'], ['high', 'High', 'var(--chart-5)'], ['medium', 'Medium', 'var(--status-warning)'], ['low', 'Low', 'var(--chart-other)']] as const;
 
 const AlertsCard: React.FC<{ dash: PayrollExpenseIntelV2Dashboard; counts: Record<string, number>; asTable: boolean; onOpen: () => void; onScan?: () => void; scanning: boolean }> = ({ dash, counts, asTable, onOpen, onScan, scanning }) => {
   const open = SEVERITY.reduce((s, [k]) => s + (counts[k] || 0), 0);

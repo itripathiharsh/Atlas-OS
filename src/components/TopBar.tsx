@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bell, Menu, Plus, Search, Sparkles } from 'lucide-react';
+import { Bell, Menu, MessageCircle, Plus, Search } from 'lucide-react';
 import { ALL_ROUTES } from '../data/routeDirectory';
 import { useAuth } from '../context/AuthContext';
 import { useCurrentPageLabel } from '../lib/pageLabel';
@@ -30,6 +30,8 @@ const PARENT: Record<string, [string, string]> = {
   document: ['Knowledge', '/knowledge'], file: ['Files', '/files'], announcement: ['Announcements', '/announcements'], partner: ['Partnerships', '/partnerships'],
   'performance-okrs': ['Performance & OKRs', '/performance-okrs'], lms: ['Learning', '/lms'],
 };
+/** The search shortcut, written the way this computer's keyboard says it. */
+const SEARCH_KEY = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K';
 const isId = (part: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(part);
 
 /** Strips the long marketing suffix from route titles: "My Work — Personal Workspace" → "My Work". */
@@ -115,7 +117,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button type="button" className="topbar-search-btn" onClick={openSearch} aria-label="Open global search (Ctrl+K)">
           <Search size={15} />
           <span className="topbar-search-label">Search Atlas</span>
-          <span className="kbd-badge">⌘K</span>
+          <span className="kbd-badge">{SEARCH_KEY}</span>
         </button>
 
         <button
@@ -131,8 +133,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <button
           type="button"
-          className="icon-btn"
-          style={{ width: 36, height: 36, border: '1px solid var(--border-subtle)', background: 'var(--surface-card)' }}
+          className="topbar-btn"
           onClick={() => navigate('/notifications')}
           aria-label="Notifications"
           title="Notifications"
@@ -140,17 +141,17 @@ export const TopBar: React.FC<TopBarProps> = ({
           <Bell size={16} />
         </button>
 
-        {openCreate && (
-          <button type="button" className="btn btn-outline" style={{ minHeight: 36 }} onClick={openCreate} aria-label="Quick create">
-            <Plus size={15} />
-            <span className="topbar-search-label">New</span>
+        {echoEnabled && openAI && (
+          <button type="button" className="topbar-ai-btn" onClick={openAI} aria-label="Open Atlas Echo">
+            <MessageCircle size={16} />
+            <span>Echo</span>
           </button>
         )}
 
-        {echoEnabled && openAI && (
-          <button type="button" className="topbar-ai-btn" onClick={openAI} aria-label="Open Atlas Echo">
-            <Sparkles size={14} color="#FFB070" />
-            <span>Atlas Echo</span>
+        {openCreate && (
+          <button type="button" className="topbar-btn topbar-new" onClick={openCreate} aria-label="Quick create">
+            <Plus size={15} />
+            <span className="topbar-search-label">New</span>
           </button>
         )}
       </div>

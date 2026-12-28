@@ -1,10 +1,5 @@
 import React, { useState, useEffect, useId } from 'react';
 import {
-  CheckSquare,
-  FolderKanban,
-  Video,
-  BookOpen,
-  Radio,
   Plus,
   Loader2,
   Lock,
@@ -96,11 +91,11 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
 
   const hasAssignedProjects = projects.length > 0;
   const availableTypes = [
-    { id: 'task', label: 'Task', icon: CheckSquare, allowed: isAdminOrLead || hasAssignedProjects },
-    { id: 'project', label: 'Project', icon: FolderKanban, allowed: canCreateProjects },
-    { id: 'meeting', label: 'Meeting', icon: Video, allowed: isAdminOrLead || hasAssignedProjects },
-    { id: 'doc', label: 'Doc / SOP', icon: BookOpen, allowed: accessControlService.canCreateDoc(user, projects.length) },
-    { id: 'announcement', label: 'Broadcast', icon: Radio, allowed: canCreateAnnouncements },
+    { id: 'task', label: 'Task', allowed: isAdminOrLead || hasAssignedProjects },
+    { id: 'project', label: 'Project', allowed: canCreateProjects },
+    { id: 'meeting', label: 'Meeting', allowed: isAdminOrLead || hasAssignedProjects },
+    { id: 'doc', label: 'Document', allowed: accessControlService.canCreateDoc(user, projects.length) },
+    { id: 'announcement', label: 'Announcement', allowed: canCreateAnnouncements },
   ].filter((t) => t.allowed);
   const isCreationBlocked = availableTypes.length === 0;
   // HR without a project cannot add a task, so they start on the first thing they can add.
@@ -279,9 +274,8 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
         </div>
       ) : (
         <>
-          <div style={{ display: 'flex', gap: 6, marginBottom: '1.1rem', overflowX: 'auto', paddingBottom: 4 }} role="tablist" aria-label="Item type">
+          <div className="atlas-tabs" style={{ marginBottom: '1.1rem' }} role="tablist" aria-label="Item type">
             {availableTypes.map((t) => {
-              const Icon = t.icon;
               const active = createType === t.id;
               return (
                 <button
@@ -293,9 +287,8 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
                     setCreateType(t.id as any);
                     setSubmitError(null);
                   }}
-                  className={`btn btn-sm ${active ? 'btn-secondary' : 'btn-outline'}`}
+                  className="atlas-tab"
                 >
-                  <Icon size={14} color={active ? 'var(--accent-gold-bright)' : 'currentColor'} />
                   <span>{t.label}</span>
                 </button>
               );
@@ -333,7 +326,7 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
                   : createType === 'meeting'
                   ? 'Meeting Title / Reason'
                   : createType === 'announcement'
-                  ? 'Broadcast Headline'
+                  ? 'Headline'
                   : 'Document Title'}{' '}
                 <span style={{ color: 'var(--status-danger)' }}>*</span>
               </label>
@@ -578,7 +571,7 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
                   required={createType === 'announcement'}
                   rows={createType === 'doc' ? 8 : 4}
                   className="atlas-textarea"
-                  placeholder={createType === 'doc' ? 'Write it here. You can add headings and lists later with Edit.' : 'Broadcast message for the organization…'}
+                  placeholder={createType === 'doc' ? 'Write it here. You can add headings and lists later with Edit.' : 'What do you want everyone to know…'}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                 />

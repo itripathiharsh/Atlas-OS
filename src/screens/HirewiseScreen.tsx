@@ -139,7 +139,7 @@ export const HirewiseScreen: React.FC<HirewiseScreenProps> = ({ navigate, onboar
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 18 }}>
           <ExtensionLogo id="hirewise" />
           <div style={{ flex: '1 1 360px' }}>
-            <h1 className="hero-title" style={{ marginTop: 0 }}>Hire<em>wise</em></h1>
+            <h1 className="hero-title" style={{ marginTop: 0 }}>Hirewise</h1>
             <p className="hero-subtitle">See who we are hiring. Refer someone good, or put your own hand up.</p>
           </div>
         </div>

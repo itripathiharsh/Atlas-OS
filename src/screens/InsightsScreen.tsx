@@ -145,8 +145,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({ navigate }) => {
       <section className="hero-band">
         <div className="ins-hero">
           <div>
-            <span className="badge badge-yellow">Insights</span>
-            <h1 className="hero-title">{teamOnly ? 'How your team is' : 'How the company is'} <em>doing</em></h1>
+            <h1 className="hero-title">{teamOnly ? 'Team insights' : 'Insights'}</h1>
             <p className="hero-subtitle">{loading ? 'Adding up the numbers…' : error ? 'The numbers did not load.' : headline(t, late, open.length, period)}</p>
             <div className="ins-actions no-print">
               <button type="button" className="btn btn-primary" onClick={exportCsv} disabled={loading || Boolean(error)}><FileSpreadsheet size={15} /> Export CSV</button>

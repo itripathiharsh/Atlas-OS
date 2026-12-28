@@ -182,10 +182,9 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({ navigate }) 
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 28 }}>
           <div style={{ flex: '1 1 340px' }}>
             <div style={{ display: 'flex', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
-              <span className="badge badge-yellow">Attendance</span>
               <span className="badge">{now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
             </div>
-            <h1 className="hero-title">{onShift ? <>You’re <em>on shift</em></> : log ? <>Done for <em>today</em></> : freeToday ? <>Enjoy your <em>day off</em></> : <>Ready when <em>you are</em></>}</h1>
+            <h1 className="hero-title">Attendance</h1>
             <p className="hero-subtitle">
               {log ? `In at ${log.clock_in}${log.clock_out ? `, out at ${log.clock_out}` : ''}. ` : ''}{freeToday ? `${freeToday} ${log ? '' : 'Clock in only if you are working.'}` : `Your shift is ${start} to ${end}. You are late after ${fromMinutes(toMinutes(start) + (shift?.grace_minutes ?? 15))}.`}
             </p>
@@ -197,14 +196,14 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({ navigate }) 
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 22, flexWrap: 'wrap' }}>
-            <ProgressRing value={((log ? hoursOf(log) : 0) / shiftHours) * 100} size={132} stroke={9} track="rgba(255,255,255,0.1)">
+            <ProgressRing value={((log ? hoursOf(log) : 0) / shiftHours) * 100} size={124} stroke={12}>
               <span className="tabular-nums" style={{ display: 'block', fontSize: '1.45rem', fontWeight: 600, letterSpacing: '-0.03em' }}>{hoursText(log ? hoursOf(log) : 0)}</span>
-              <span style={{ display: 'block', fontSize: '0.7rem', color: 'rgba(255,255,255,0.6)' }}>of {hoursText(shiftHours)}</span>
+              <span style={{ display: 'block', fontSize: '0.7rem', color: 'var(--band-ink-2)' }}>of {hoursText(shiftHours)}</span>
             </ProgressRing>
             <div style={{ display: 'grid', gap: 10 }}>
               <div>
-                <div style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.6)' }}>India time</div>
-                <div className="tabular-nums" style={{ fontSize: '2.1rem', fontWeight: 600, letterSpacing: '-0.045em', lineHeight: 1.1 }}>{formatISTTime(now, true)}</div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--band-ink-2)' }}>India time</div>
+                <div className="tabular-nums" style={{ fontSize: '2.1rem', fontWeight: 600, letterSpacing: '-0.045em', lineHeight: 1.1 }}>{formatISTTime(now)}</div>
               </div>
               {log && !onShift ? (
                 <button type="button" className="btn btn-lg btn-outline" disabled={waitingFixes.has(today)} onClick={() => openFix(today, log)}><PencilLine size={16} /> {waitingFixes.has(today) ? 'Fix requested' : 'Fix today’s times'}</button>
@@ -224,10 +223,10 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({ navigate }) 
         {err && <div role="alert" className="list-row tone-danger" style={{ marginBottom: 12 }}><span className="tone-icon danger"><AlertCircle size={14} /></span><span>{err}</span></div>}
 
         {(teamPeople.length > 0 || isHR) && (
-          <div className="seg" role="tablist" aria-label="Attendance views" style={{ marginBottom: 14 }}>
-            <button type="button" role="tab" aria-selected={tab === 'mine'} onClick={() => setTab('mine')}><CalendarDays size={14} /> My attendance</button>
-            {teamPeople.length > 0 && <button type="button" role="tab" aria-selected={tab === 'team'} onClick={() => setTab('team')}><Users size={14} /> {isHR || user?.role === 'ceo' ? 'Everyone' : 'My team'} ({teamPeople.length})</button>}
-            {isHR && <button type="button" role="tab" aria-selected={tab === 'shifts'} onClick={() => setTab('shifts')}><Settings2 size={14} /> Shifts and days</button>}
+          <div className="atlas-tabs" role="tablist" aria-label="Attendance views">
+            <button type="button" role="tab" className="atlas-tab" aria-selected={tab === 'mine'} onClick={() => setTab('mine')}><CalendarDays size={14} /> My attendance</button>
+            {teamPeople.length > 0 && <button type="button" role="tab" className="atlas-tab" aria-selected={tab === 'team'} onClick={() => setTab('team')}><Users size={14} /> {isHR || user?.role === 'ceo' ? 'Everyone' : 'My team'} ({teamPeople.length})</button>}
+            {isHR && <button type="button" role="tab" className="atlas-tab" aria-selected={tab === 'shifts'} onClick={() => setTab('shifts')}><Settings2 size={14} /> Shifts and days</button>}
           </div>
         )}
 

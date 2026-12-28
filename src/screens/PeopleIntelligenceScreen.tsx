@@ -6,7 +6,6 @@ import {
   RefreshCw,
   Save,
   ShieldCheck,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -71,10 +70,9 @@ export const PeopleIntelligenceScreen: React.FC<PeopleIntelligenceScreenProps> =
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 20 }}>
           <div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <span className="badge badge-yellow"><LineChart size={11} /> People Intelligence Add-on</span>
               <span className="badge">{dash?.pulse_enabled ? 'Includes Pulse surveys' : 'Pulse surveys are off'}</span>
             </div>
-            <h1 className="hero-title">People <em>Intelligence</em></h1>
+            <h1 className="hero-title">People intelligence</h1>
             <p className="hero-subtitle">Company totals for headcount, people leaving, absence and hiring plans. It never shows one person’s data.</p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -93,14 +91,14 @@ export const PeopleIntelligenceScreen: React.FC<PeopleIntelligenceScreenProps> =
       </section>
 
       <div className="page-container" style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingBottom: 92 }}>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <div className="atlas-tabs" role="tablist" aria-label="Sections">
           {([
             ['overview', 'Workforce Overview'],
             ['planning', 'Workforce Planning'],
             ['ecosystem', 'OKR, LMS & Compliance Signals'],
             ['insights', 'Structured Insights'],
           ] as const).map(([k, lbl]) => (
-            <button key={k} type="button" className={`btn btn-sm ${tab === k ? 'btn-primary' : 'btn-outline'}`} onClick={() => setTab(k)}>{lbl}</button>
+            <button key={k} type="button" role="tab" aria-selected={tab === k} className="atlas-tab" onClick={() => setTab(k)}>{lbl}</button>
           ))}
         </div>
 
@@ -219,7 +217,7 @@ export const PeopleIntelligenceScreen: React.FC<PeopleIntelligenceScreenProps> =
               <ShieldCheck size={13} color="var(--kesar-500)" /> {dash.privacy_note}
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: 10 }}>
+            <div className="kpi-grid tight">
               {[
                 ['Worked here in this period', ov.total_workforce],
                 ['Work here now', ov.active_employees],
@@ -229,16 +227,16 @@ export const PeopleIntelligenceScreen: React.FC<PeopleIntelligenceScreenProps> =
                 ['Days lost to sick, casual or unpaid leave', `${ov.absenteeism_rate_pct}%`],
                 ['People per manager', ov.manager_to_employee_ratio],
               ].map(([lbl, val]) => (
-                <div key={String(lbl)} className="atlas-card" style={{ padding: '12px 14px' }}>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{lbl}</div>
-                  <div className="tabular-nums" style={{ fontSize: '1.2rem', fontWeight: 700, marginTop: 3 }}>{val}</div>
+                <div key={String(lbl)} className="kpi-card">
+                  <div className="kpi-label">{lbl}</div>
+                  <div className="kpi-value">{val}</div>
                 </div>
               ))}
             </div>
 
             <div className="atlas-card card-body" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ fontWeight: 700, fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Sparkles size={14} color="var(--kesar-500)" /> What stands out
+                What stands out
               </div>
               {dash.insights.map((ins, i) => (
                 <div key={i} style={{ fontSize: '0.8rem', padding: '7px 10px', borderRadius: 8, background: 'var(--surface-subtle)', display: 'flex', gap: 8, alignItems: 'center' }}>

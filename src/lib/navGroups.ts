@@ -23,6 +23,9 @@ export function navGroupFor(path: string): NavGroupTitle | undefined {
   return NAV_GROUPS.find((g) => (g.paths as readonly string[]).includes(path))?.title;
 }
 
+/** The heading's name for styling: "Pay & Benefits" is pay-benefits. Each one has a map colour in tokens.css. */
+export const sectionSlug = (title: string) => title.toLowerCase().replace(/[^a-z]+/g, '-');
+
 /** Puts menu items under their headings, in the order above. An add-on nobody has placed yet goes at the end of Organisation. */
 export function groupNav<T extends { path: string }>(items: T[]): { title: NavGroupTitle; items: T[] }[] {
   return NAV_GROUPS.map(({ title, paths }) => {
@@ -42,4 +45,13 @@ const DETAIL: Record<string, string> = {
 export function activeNavPath(currentPath: string, menuPaths: string[]): string | undefined {
   const path = DETAIL[currentPath.split('/')[1] ?? ''] ?? currentPath;
   return menuPaths.filter((p) => path === p || path.startsWith(`${p}/`)).sort((a, b) => b.length - a.length)[0];
+}
+
+/** Which part of the map a page is on, so its header can wear that colour. Pages outside the menu count as Work. */
+export function sectionOf(currentPath: string): string {
+  const known = NAV_GROUPS.flatMap((g) => g.paths as readonly string[]);
+  const page = activeNavPath(currentPath, known);
+  // An add-on nobody has placed yet is listed under Organisation, not under the Add-ons page it starts with.
+  if (page === '/add-ons' && currentPath !== '/add-ons') return 'organisation';
+  return sectionSlug((page && navGroupFor(page)) || 'Work');
 }

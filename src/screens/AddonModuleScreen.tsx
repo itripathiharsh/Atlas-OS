@@ -79,7 +79,7 @@ export const AddonModuleScreen: React.FC<AddonModuleScreenProps> = ({ addon, nav
         <section className="atlas-card card-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>Organisation Configuration</div>
           {savedMsg && <div className="badge badge-success" style={{ alignSelf: 'flex-start', gap: 4 }}><CheckCircle2 size={12} /> {savedMsg}</div>}
-          {err && <div style={{ color: '#ef4444', fontSize: '0.78rem' }}>{err}</div>}
+          {err && <div style={{ color: 'var(--status-danger)', fontSize: '0.78rem' }}>{err}</div>}
           <form onSubmit={saveConfig} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <label className="atlas-field">
               <span className="atlas-label">Internal rollout notes</span>

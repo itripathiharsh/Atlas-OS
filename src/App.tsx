@@ -13,6 +13,7 @@ import { ToastProvider } from './context/ToastContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AtlasLogo } from './components/AtlasLogo';
+import { sectionOf } from './lib/navGroups';
 import { AuthScreens } from './screens/AuthScreens';
 import { SystemScreens } from './screens/SystemScreens';
 import { accessControlService } from './services/accessControlService';
@@ -105,14 +106,13 @@ const movedTo = (path: string): string | undefined =>
   SINGULAR_REDIRECTS[path] ?? (/^\/(organisation|department|team)\//.test(path) ? '/people?view=chart' : /^\/people\/intern(\/|$)/.test(path) ? '/my-work' : undefined);
 
 const ScreenLoadingFallback: React.FC = () => (
-  <div aria-busy="true" aria-label="Loading" style={{ padding: '1rem 1.25rem 2rem' }}>
-    <div className="skeleton" style={{ height: 176, borderRadius: 'var(--radius-xl)', marginBottom: '1.25rem' }} />
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem', marginBottom: '1.25rem' }}>
-      {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="skeleton" style={{ height: 104, borderRadius: 'var(--radius-lg)' }} />
+  <div aria-busy="true" aria-label="Loading">
+    <div className="hero-band" style={{ height: 118 }} />
+    <div className="page-container">
+      {[92, 78, 86, 64, 72].map((width) => (
+        <div key={width} className="skeleton" style={{ height: 18, width: `${width}%`, marginBottom: 18 }} />
       ))}
     </div>
-    <div className="skeleton" style={{ height: 320, borderRadius: 'var(--radius-lg)' }} />
   </div>
 );
 
@@ -238,20 +238,15 @@ function AppContent() {
           gap: 22,
         }}
       >
-        <div className="animate-float">
-          <AtlasLogo size="xl" theme="auto" showBadge={true} />
-        </div>
-        <div className="progress-bar-container" style={{ width: 160, height: 3 }}>
-          <div className="progress-fill" style={{ width: '100%', animationDuration: '1.6s' }} />
-        </div>
-        <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Preparing your workspace…</span>
+        <AtlasLogo size="lg" />
+        <span role="status" style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>Opening Atlas…</span>
       </div>
     );
   }
 
   if (currentPath === '/welcome' || (!user && currentPath === '/')) {
     return (
-      <Suspense fallback={<div style={{ minHeight: '100dvh', background: '#08070A' }} />}>
+      <Suspense fallback={<div style={{ minHeight: '100dvh', background: 'var(--sea)' }} />}>
         <LandingScreen navigate={navigate} signedIn={accessGranted} />
       </Suspense>
     );
@@ -259,7 +254,7 @@ function AppContent() {
 
   if (currentPath === '/terms') {
     return (
-      <Suspense fallback={<div style={{ minHeight: '100dvh', background: '#08070A' }} />}>
+      <Suspense fallback={<div style={{ minHeight: '100dvh', background: 'var(--sea)' }} />}>
         <TermsScreen navigate={navigate} signedIn={accessGranted} />
       </Suspense>
     );
@@ -267,7 +262,7 @@ function AppContent() {
 
   if (currentPath === '/contact') {
     return (
-      <Suspense fallback={<div style={{ minHeight: '100dvh', background: '#08070A' }} />}>
+      <Suspense fallback={<div style={{ minHeight: '100dvh', background: 'var(--sea)' }} />}>
         <ContactScreen navigate={navigate} signedIn={accessGranted} />
       </Suspense>
     );
@@ -610,10 +605,9 @@ function AppContent() {
         setCollapsed={setSidebarCollapsed}
         mobileOpen={mobileNavOpen}
         onCloseMobile={() => setMobileNavOpen(false)}
-        onOpenSearch={() => setSearchOpen(true)}
       />
 
-      <div className="main-wrapper">
+      <div className="main-wrapper" data-section={sectionOf(currentPath)}>
         <TopBar
           currentPath={currentPath}
           navigate={navigate}
@@ -634,7 +628,7 @@ function AppContent() {
 
       <CommandPaletteModal isOpen={searchOpen} onClose={() => setSearchOpen(false)} navigate={navigate} />
       {echoEnabled && (
-        <EchoWidget isOpen={aiOpen} onOpen={() => setAiOpen(true)} onClose={() => setAiOpen(false)} currentPath={currentPath}
+        <EchoWidget isOpen={aiOpen} onClose={() => setAiOpen(false)} currentPath={currentPath}
           onAddKey={() => { setAiOpen(false); navigate('/add-ons?echo=key'); window.dispatchEvent(new CustomEvent('atlas:echo-key')); }} />
       )}
       <QuickCreateModal

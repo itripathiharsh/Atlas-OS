@@ -441,9 +441,8 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 20 }}>
           <div style={{ flex: '1 1 420px' }}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <span className="badge badge-yellow"><UserPlus size={11} /> Onboarding</span>
             </div>
-            <h1 className="hero-title">{managesOthers ? <>Employee <em>onboarding</em></> : <>Your first <em>weeks</em></>}</h1>
+            <h1 className="hero-title">{managesOthers ? 'Onboarding' : 'Your first weeks'}</h1>
             <p className="hero-subtitle">
               {isHrAdmin
                 ? 'Invite new hires, check their documents, hand out laptops and follow everyone through to the end of probation.'
@@ -490,7 +489,7 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
         )}
 
         {/* KPIs */}
-        {managesOthers && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, marginBottom: 18 }}>
+        {managesOthers && <div className="kpi-grid tight">
           {[
             ['Total Onboarding', k?.total ?? 0],
             ['Upcoming Joiners', k?.upcoming ?? 0],
@@ -501,9 +500,9 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
             ...(isHrAdmin ? [['Open Invites', k?.candidate_invites_open ?? invites.filter((i) => i.status !== 'converted').length]] : []),
             ['Completion', `${k?.completion_pct ?? 0}%`],
           ].map(([label, val]) => (
-            <div key={String(label)} className="atlas-card" style={{ padding: '0.9rem 1rem' }}>
-              <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{label}</div>
-              <div style={{ fontSize: '1.4rem', fontWeight: 700, marginTop: 4 }} className="tabular-nums">{val}</div>
+            <div key={String(label)} className="kpi-card">
+              <div className="kpi-label">{label}</div>
+              <div className="kpi-value">{val}</div>
             </div>
           ))}
         </div>}
@@ -512,16 +511,16 @@ export const EmployeeOnboardingScreen: React.FC<EmployeeOnboardingScreenProps> =
 
         {/* Tabs */}
         {managesOthers && <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <button type="button" className={`btn btn-sm ${tab === 'journeys' ? 'btn-primary' : 'btn-outline'}`} onClick={() => setTab('journeys')}>
+          <div className="atlas-tabs" role="tablist" aria-label="Sections" style={{ flex: '1 1 100%', marginBottom: 4 }}>
+            <button type="button" role="tab" aria-selected={tab === 'journeys'} className="atlas-tab" onClick={() => setTab('journeys')}>
               <ClipboardList size={13} /> Journeys ({dash?.journeys.length ?? 0})
             </button>
             {isHrAdmin && (
-              <button type="button" className={`btn btn-sm ${tab === 'candidates' ? 'btn-primary' : 'btn-outline'}`} onClick={() => setTab('candidates')}>
+              <button type="button" role="tab" aria-selected={tab === 'candidates'} className="atlas-tab" onClick={() => setTab('candidates')}>
                 <Users size={13} /> Candidate Invites ({invites.length})
               </button>
             )}
-            <button type="button" className={`btn btn-sm ${tab === 'templates' ? 'btn-primary' : 'btn-outline'}`} onClick={() => setTab('templates')}>
+            <button type="button" role="tab" aria-selected={tab === 'templates'} className="atlas-tab" onClick={() => setTab('templates')}>
               <LayoutTemplate size={13} /> Templates ({templates.length})
             </button>
           </div>

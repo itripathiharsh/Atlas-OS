@@ -157,8 +157,7 @@ export const ExpensesScreen: React.FC<ExpensesScreenProps> = () => {
       <section className="hero-band">
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
           <div>
-            <span className="badge badge-yellow"><Receipt size={11} /> Expenses</span>
-            <h1 className="hero-title">Get your <em>money back</em></h1>
+            <h1 className="hero-title">Expenses</h1>
             <p className="hero-subtitle">Paid for something for work? Claim it here with the bill. {rights.finance.length ? 'Your manager approves it, then finance checks and pays it.' : 'Your manager approves it, then it is paid to you.'}</p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

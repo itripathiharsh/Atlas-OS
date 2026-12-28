@@ -165,7 +165,6 @@ export const SystemScreens: React.FC<SystemScreensProps> = ({ type, navigate }) 
               </div>
               <div style={{ minWidth: 0 }}>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <span className="badge badge-yellow">Settings</span>
                   <span className="badge" style={{ textTransform: 'capitalize' }}>{roleLabel}</span>
                 </div>
                 <h1 className="hero-title" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{name || displayName}</h1>
@@ -173,9 +172,9 @@ export const SystemScreens: React.FC<SystemScreensProps> = ({ type, navigate }) 
               </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-              <ProgressRing value={completeness} size={112} stroke={9} track="rgba(255,255,255,0.1)">
+              <ProgressRing value={completeness} size={112} stroke={9}>
                 <span className="tabular-nums" style={{ display: 'block', fontSize: '1.55rem', fontWeight: 600, letterSpacing: '-0.04em' }}><CountUp value={completeness} />%</span>
-                <span style={{ display: 'block', fontSize: '0.68rem', color: 'rgba(255,255,255,0.55)' }}>profile done</span>
+                <span style={{ display: 'block', fontSize: '0.68rem', color: 'var(--band-ink-2)' }}>profile done</span>
               </ProgressRing>
             </div>
           </div>
@@ -402,8 +401,8 @@ export const SystemScreens: React.FC<SystemScreensProps> = ({ type, navigate }) 
         </p>
 
         <div className="atlas-card" style={{ maxWidth: 440, width: '100%', padding: '16px 20px', textAlign: 'left', marginBottom: 24 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--atlas-text-muted)', marginBottom: 8 }}>
-            Registered Details
+          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--atlas-text-muted)', marginBottom: 8 }}>
+            Your details
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 6 }}>
             <span style={{ color: 'var(--atlas-text-secondary)' }}>Name:</span>

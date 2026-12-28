@@ -74,8 +74,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = () => {
       <section className="hero-band">
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
           <div>
-            <span className="badge badge-yellow"><BarChart3 size={11} /> Reports</span>
-            <h1 className="hero-title">Reports &amp; <em>exports</em></h1>
+            <h1 className="hero-title">Reports</h1>
             <p className="hero-subtitle">{moneyOnly ? 'Payroll and expenses for the whole company, ready to download.' : teamOnly ? 'Your team’s people, attendance, leave and expenses, ready to download.' : 'People, attendance, leave, payroll and expenses for the whole company, ready to download.'}</p>
           </div>
           <button type="button" className="btn btn-primary btn-sm" disabled={rows.length === 0} onClick={exportCsv}>

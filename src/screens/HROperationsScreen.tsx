@@ -482,10 +482,9 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 28 }}>
           <div style={{ flex: '1 1 360px' }}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <span className="badge badge-yellow">People operations</span>
               <span className="badge"><Shield size={11} /> HR only</span>
             </div>
-            <h1 className="hero-title">People <em>operations</em></h1>
+            <h1 className="hero-title">HR operations</h1>
             <p className="hero-subtitle">
               {pendingLeave.length > 0
                 ? `${pendingLeave.length} leave request${pendingLeave.length === 1 ? '' : 's'} waiting, ${activeOnboardings.length} joiner${activeOnboardings.length === 1 ? '' : 's'} onboarding and ${activeOffboardings.length} exit${activeOffboardings.length === 1 ? '' : 's'} in progress.`
@@ -499,7 +498,7 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
                 <UserMinus size={15} /> Schedule exit
               </button>
               <div style={{ position: 'relative' }}>
-                <Search size={14} style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: 'rgba(255,255,255,0.5)' }} />
+                <Search size={14} style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
                 <input
                   type="search"
                   aria-label="Search employees or leave requests"
@@ -507,7 +506,7 @@ export const HROperationsScreen: React.FC<HROperationsScreenProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="atlas-input"
-                  style={{ paddingLeft: 32, width: 'min(230px, 70vw)', height: 38, background: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.14)', color: '#fff' }}
+                  style={{ paddingLeft: 32, width: 'min(230px, 70vw)', height: 38 }}
                 />
               </div>
             </div>

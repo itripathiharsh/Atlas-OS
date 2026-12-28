@@ -215,8 +215,7 @@ export const PartnershipsScreen: React.FC<PartnershipsScreenProps> = ({ partnerI
       <section className="hero-band">
         <div className="ins-hero">
           <div>
-            <span className="badge badge-yellow">Partnerships</span>
-            <h1 className="hero-title">Partner <em>pipeline</em></h1>
+            <h1 className="hero-title">Partnerships</h1>
             <p className="hero-subtitle">Vendors, CA firms, insurers and channel partners: where each one stands, what is needed, and what comes next.</p>
             <div className="ins-actions"><button type="button" className="btn btn-primary" onClick={() => setAdding(true)}><Plus size={15} /> New partner</button></div>
           </div>

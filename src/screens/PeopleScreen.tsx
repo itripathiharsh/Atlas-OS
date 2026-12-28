@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { AlertCircle, ArrowLeft, BookOpen, Calendar, Clock, FolderKanban, Inbox, LayoutGrid, Loader2, Network, Phone, Search, Settings } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Inbox, LayoutGrid, Loader2, Network, Search, Settings } from 'lucide-react';
 import { OrgChart } from '../components/people/OrgChart';
 import { UserAvatar } from '../components/UserAvatar';
 import { Person, Project, KnowledgeDoc } from '../data/atlasData';
@@ -10,6 +10,7 @@ import { knowledgeService } from '../services/knowledgeService';
 import { usePageLabel } from '../lib/pageLabel';
 import { useAuth } from '../context/AuthContext';
 import { roleName } from '../lib/pageAccess';
+import { formatDay } from '../lib/dateUtils';
 import { withViewTransition } from '../lib/viewTransition';
 
 type PeopleView = 'list' | 'chart';
@@ -136,182 +137,63 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({ personId, navigate }
     const personProjects = projects.filter((pr) => pr.ownerId === currentPerson.id || currentPerson.activeProjects.includes(pr.id));
     const personDocs = docs.filter((d) => d.authorId === currentPerson.id || currentPerson.authoredDocs.includes(d.id));
 
+    const facts: [string, string | undefined][] = [
+      ['Department', currentPerson.department],
+      ['Team', currentPerson.team],
+      ['Based in', currentPerson.location],
+      ['Time zone', currentPerson.timezone],
+      ['Working hours', currentPerson.workHours],
+      ['Phone', currentPerson.phone],
+      ['Joined', currentPerson.joinedDate && formatDay(currentPerson.joinedDate)],
+      ['Role in Atlas', roleName(currentPerson.role)],
+    ];
+
     return (
-      <div className="page-container">
-        <button
-          className="btn btn-ghost btn-sm"
-          onClick={() => navigate(addressOf(lastView))}
-          style={{ marginBottom: 16, gap: 6 }}
-        >
-          <ArrowLeft size={14} />
-          <span>Back to Directory</span>
-        </button>
-
-        {/* Profile Card Header */}
-        <div className="atlas-card" style={{ padding: 28, marginBottom: 24, position: 'relative' }}>
-          {isMe && (
-            <button
-              className="btn btn-secondary btn-sm"
-              onClick={() => navigate('/settings')}
-              style={{
-                position: 'absolute',
-                top: 24,
-                right: 24,
-                gap: 6,
-                background: 'var(--atlas-navy)',
-                color: 'var(--atlas-white)',
-                border: '1px solid color-mix(in oklab, var(--accent-gold-bright) 40%, transparent)'
-              }}
-            >
-              <Settings size={14} color="var(--accent-gold-bright)" />
-              <span>Edit My Profile</span>
-            </button>
-          )}
-
-          <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-            <UserAvatar
-              name={currentPerson.name}
-              src={currentPerson.avatar}
-              size={92}
-              status={currentPerson.status}
-              showStatus
-            />
-
-            <div style={{ flex: 1, minWidth: 260 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4, flexWrap: 'wrap' }}>
-                <h1 style={{ fontSize: 24, margin: 0, color: 'var(--atlas-navy)' }}>{currentPerson.name}</h1>
-                <span className="badge badge-navy">
-                  {roleName(currentPerson.role)}
-                </span>
-                {isMe && (
-                  <span className="badge badge-yellow" style={{ fontSize: 10 }}>You</span>
-                )}
-              </div>
-
-              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--atlas-navy)', marginBottom: 8 }}>
-                {currentPerson.title || 'Team Member'}
-              </div>
-
-              <div style={{ fontSize: 13, color: 'var(--atlas-text-secondary)', display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 12 }}>
-                <span>Dept: <strong>{currentPerson.department}</strong></span>
-                <span>Team: <strong>{currentPerson.team}</strong></span>
-                <span>📍 {currentPerson.location}</span>
-                <span>🕒 {currentPerson.timezone}</span>
-              </div>
-
-              {currentPerson.phone && (
-                <div style={{ fontSize: 13, color: 'var(--atlas-text-body-muted)', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-                  <Phone size={13} color="var(--atlas-text-secondary)" />
-                  <span>{currentPerson.phone}</span>
-                </div>
-              )}
-
-              {currentPerson.workHours && (
-                <div style={{ fontSize: 13, color: 'var(--atlas-text-body-muted)', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-                  <Clock size={13} color="var(--atlas-text-secondary)" />
-                  <span>Working Hours: <strong>{currentPerson.workHours}</strong></span>
-                </div>
-              )}
-
-              {currentPerson.joinedDate && (
-                <div style={{ fontSize: 13, color: 'var(--atlas-text-body-muted)', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12 }}>
-                  <Calendar size={13} color="var(--atlas-text-secondary)" />
-                  <span>Joined Date: <strong>{currentPerson.joinedDate}</strong></span>
-                </div>
-              )}
-
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', background: 'var(--atlas-surface-muted)', borderRadius: 6, fontSize: 12 }}>
-                <Clock size={13} color="var(--accent-gold-bright)" />
-                <span>{currentPerson.statusText}</span>
+      <div>
+        <section className="hero-band">
+          <button type="button" className="project-back" onClick={() => navigate(addressOf(lastView))}><ArrowLeft size={14} /> Directory</button>
+          <div className="hero-row">
+            <div className="person-head">
+              <UserAvatar name={currentPerson.name} src={currentPerson.avatar} size={84} status={currentPerson.status} showStatus />
+              <div>
+                <h1 className="hero-title">{currentPerson.name}</h1>
+                <p className="hero-subtitle">{currentPerson.title || 'Team member'}{currentPerson.statusText ? `. ${currentPerson.statusText}.` : ''}</p>
               </div>
             </div>
+            {isMe && <button type="button" className="btn btn-outline" onClick={() => navigate('/settings')}><Settings size={15} /> Edit my profile</button>}
           </div>
+        </section>
 
-          {currentPerson.bio && (
-            <p style={{ marginTop: 20, fontSize: 14, color: 'var(--atlas-text-body)', lineHeight: 1.6, borderTop: '1px solid var(--atlas-grey)', paddingTop: 16 }}>
-              {currentPerson.bio}
-            </p>
+        <div className="page-container">
+          <dl className="person-facts">
+            {facts.filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+          </dl>
+
+          {(currentPerson.bio || !!currentPerson.skills?.length) && (
+            <div className="person-about">
+              {currentPerson.bio && <p>{currentPerson.bio}</p>}
+              {!!currentPerson.skills?.length && <p className="person-skills"><strong>Good at</strong> {currentPerson.skills.join(', ')}</p>}
+            </div>
           )}
 
-          {currentPerson.skills && currentPerson.skills.length > 0 && (
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 14 }}>
-              {currentPerson.skills.map((s, idx) => (
-                <span key={idx} style={{ padding: '3px 8px', borderRadius: 4, background: 'var(--atlas-grey-light)', border: '1px solid var(--atlas-grey)', fontSize: 11, color: 'var(--atlas-text-body-muted)', fontWeight: 600 }}>
-                  {s}
-                </span>
+          <div className="panel-grid-2">
+            <section className="atlas-card card-body stack">
+              <h2>Projects ({personProjects.length})</h2>
+              {personProjects.length === 0 ? <p className="card-sub">Not on any project you can see.</p> : personProjects.map((p) => (
+                <button key={p.id} type="button" className="list-row" onClick={() => navigate(`/project/${p.id}`)}>
+                  <span className="list-row-main"><span className="list-row-title" style={{ display: 'block' }}>{p.name}</span><span className="list-row-meta">{p.category}</span></span>
+                  <span className="badge badge-outline">{p.status.replace(/_/g, ' ')}</span>
+                </button>
               ))}
-            </div>
-          )}
-        </div>
-
-        {/* Assigned Projects & Authored Docs */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
-          <div className="atlas-card" style={{ padding: 20 }}>
-            <h3 style={{ fontSize: 16, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <FolderKanban size={16} color="var(--accent-gold-bright)" />
-              <span>Assigned Initiatives ({personProjects.length})</span>
-            </h3>
-            {personProjects.length === 0 ? (
-              <div style={{ padding: 20, textAlign: 'center', color: 'var(--atlas-text-secondary)', fontSize: 13 }}>
-                No active strategic projects assigned.
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {personProjects.map((p) => (
-                  <div
-                    key={p.id}
-                    onClick={() => navigate(`/project/${p.id}`)}
-                    style={{
-                      padding: '10px 12px',
-                      borderRadius: 6,
-                      background: 'var(--atlas-bg)',
-                      border: '1px solid var(--atlas-grey)',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between'
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--atlas-navy)' }}>{p.name}</div>
-                      <div style={{ fontSize: 11, color: 'var(--atlas-text-secondary)' }}>{p.category}</div>
-                    </div>
-                    <span className="badge badge-navy" style={{ fontSize: 10 }}>{p.status.replace('_', ' ')}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="atlas-card" style={{ padding: 20 }}>
-            <h3 style={{ fontSize: 16, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <BookOpen size={16} color="var(--accent-gold-bright)" />
-              <span>Authored Architecture Specs ({personDocs.length})</span>
-            </h3>
-            {personDocs.length === 0 ? (
-              <div style={{ padding: 20, textAlign: 'center', color: 'var(--atlas-text-secondary)', fontSize: 13 }}>
-                No published engineering documentation.
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {personDocs.map((d) => (
-                  <div
-                    key={d.id}
-                    onClick={() => navigate(`/document/${d.id}`)}
-                    style={{
-                      padding: '10px 12px',
-                      borderRadius: 6,
-                      background: 'var(--atlas-bg)',
-                      border: '1px solid var(--atlas-grey)',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--atlas-navy)' }}>{d.code}</div>
-                    <div style={{ fontSize: 13, color: 'var(--atlas-text-body)' }}>{d.title}</div>
-                  </div>
-                ))}
-              </div>
-            )}
+            </section>
+            <section className="atlas-card card-body stack">
+              <h2>Documents written ({personDocs.length})</h2>
+              {personDocs.length === 0 ? <p className="card-sub">Nothing published yet.</p> : personDocs.map((d) => (
+                <button key={d.id} type="button" className="list-row" onClick={() => navigate(`/document/${d.id}`)}>
+                  <span className="list-row-main"><span className="list-row-title" style={{ display: 'block' }}>{d.title}</span><span className="list-row-meta">{d.code}</span></span>
+                </button>
+              ))}
+            </section>
           </div>
         </div>
       </div>
@@ -325,10 +207,9 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({ personId, navigate }
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
           <div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
-              <span className="badge badge-yellow">Directory</span>
               <span className="badge badge-indigo">{staff.length} people</span>
             </div>
-            <h1 className="hero-title">Your <em>people</em></h1>
+            <h1 className="hero-title">Directory</h1>
             <p className="hero-subtitle">
               Find anyone across teams and cities, see who they report to and how to reach them.
             </p>
@@ -362,12 +243,11 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({ personId, navigate }
             style={{ paddingLeft: 36 }}
           />
         </div>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <div className="dir-filter" role="group" aria-label="Department">
           <button
             type="button"
             onClick={() => setDeptFilter('all')}
-            className={`btn btn-sm ${deptFilter === 'all' ? 'btn-secondary' : 'btn-outline'}`}
-            style={{ fontSize: 11.5 }}
+            aria-pressed={deptFilter === 'all'}
           >
             All departments ({staff.length})
           </button>
@@ -376,8 +256,7 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({ personId, navigate }
               type="button"
               key={d}
               onClick={() => setDeptFilter(d)}
-              className={`btn btn-sm ${deptFilter === d ? 'btn-secondary' : 'btn-outline'}`}
-              style={{ fontSize: 11.5 }}
+              aria-pressed={deptFilter === d}
             >
               {d}
             </button>
@@ -411,43 +290,19 @@ export const PeopleScreen: React.FC<PeopleScreenProps> = ({ personId, navigate }
           photoStyle={photoStyle}
         />
       ) : (
-        <div className="bento-grid">
+        <ul className="dir">
           {filteredPeople.map((person) => (
-            <button
-              type="button"
-              key={person.id}
-              onClick={() => navigate(`/person/${person.id}`)}
-              className="atlas-card interactive-card-btn"
-              style={{ padding: 20, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
-            >
-              <div style={{ width: '100%' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 12 }}>
-                  <span className="person-photo" style={photoStyle(person.id)}><UserAvatar name={person.name} src={person.avatar} size={48} status={person.status} showStatus /></span>
-                  <div>
-                    <h3 style={{ fontSize: 16, color: 'var(--atlas-navy)', margin: '0 0 2px' }}>{person.name}</h3>
-                    <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--atlas-navy)' }}>
-                      {person.title || 'Team Member'}
-                    </div>
-                    <div style={{ fontSize: 11, color: 'var(--atlas-text-secondary)', textTransform: 'capitalize' }}>
-                      {roleName(person.role)}
-                    </div>
-                  </div>
-                </div>
-
-                <div style={{ fontSize: 12, color: 'var(--atlas-text-body-muted)', display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 14 }}>
-                  <div>Dept: <strong>{person.department}</strong></div>
-                  <div>Team: <strong>{person.team}</strong></div>
-                  <div>📍 {person.location} · 🕒 {person.timezone}</div>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', fontSize: 11, color: 'var(--atlas-text-secondary)', paddingTop: 8, borderTop: '1px solid var(--atlas-grey-light)' }}>
-                <span>Status: <strong>{person.statusText}</strong></span>
-                <span>View Profile →</span>
-              </div>
-            </button>
+            <li key={person.id}>
+              <button type="button" className="dir-row" onClick={() => navigate(`/person/${person.id}`)}>
+                <span className="person-photo" style={photoStyle(person.id)}><UserAvatar name={person.name} src={person.avatar} size={44} status={person.status} showStatus /></span>
+                <span className="dir-who"><strong>{person.name}</strong><span>{person.title || roleName(person.role)}</span></span>
+                <span className="dir-dept"><strong>{person.department}</strong><span>{person.team}</span></span>
+                <span className="dir-place">{person.location}</span>
+                <span className="dir-status">{person.statusText}</span>
+              </button>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
       </div>
     </div>

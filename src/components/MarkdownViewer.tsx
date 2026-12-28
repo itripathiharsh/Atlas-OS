@@ -177,7 +177,7 @@ function renderInline(text: string): React.ReactNode {
             borderRadius: 4,
             fontSize: '0.9em',
             fontFamily: 'monospace',
-            color: '#E11D48'
+            color: 'var(--text-primary)'
           }}
         >
           {earliest.match[1]}
@@ -190,7 +190,7 @@ function renderInline(text: string): React.ReactNode {
           href={earliest.match[2]}
           target="_blank"
           rel="noreferrer"
-          style={{ color: '#2563EB', textDecoration: 'underline' }}
+          style={{ color: 'var(--accent-gold)', textDecoration: 'underline' }}
         >
           {earliest.match[1]}
         </a>

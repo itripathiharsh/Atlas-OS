@@ -33,14 +33,14 @@ test.describe('Atlas E2E Critical User Workflows (QA Stabilisation)', () => {
     await expect(page.locator('main')).not.toContainText('T00:00:00.000Z');
   });
 
-  test('3. Navigates to Knowledge Hub and verifies Policies & playbooks UI', async ({ page }) => {
+  test('3. Navigates to Knowledge Hub and can search it', async ({ page }) => {
     await login(page, ADMIN_EMAIL, ADMIN_PASSWORD);
     await page.goto('/knowledge');
-    await expect(page.locator('h1:has-text("Policies")')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('h1:has-text("Knowledge")')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('input[placeholder*="Search"]').first()).toBeVisible();
   });
 
-  test('4. Navigates to Files & Vault and verifies screen loads', async ({ page }) => {
+  test('4. Navigates to Files and verifies screen loads', async ({ page }) => {
     await login(page, ADMIN_EMAIL, ADMIN_PASSWORD);
     await page.goto('/files');
     await expect(page.getByRole('heading', { level: 1, name: 'Files', exact: true })).toBeVisible({ timeout: 10000 });
@@ -57,7 +57,7 @@ test.describe('Atlas E2E Critical User Workflows (QA Stabilisation)', () => {
   test('6. Verifies Add-ons catalog excludes removed duplicates', async ({ page }) => {
     await login(page, ADMIN_EMAIL, ADMIN_PASSWORD);
     await page.goto('/add-ons');
-    await expect(page.locator('h2:has-text("Atlas Add-ons")')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('h1:has-text("Add-ons")')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('text=Atlas Echo').first()).toBeVisible();
     await expect(page.locator('text=Atlas Flow')).toHaveCount(0);
     await expect(page.locator('text=Atlas Hiring')).toHaveCount(0);
@@ -83,7 +83,7 @@ test.describe('Atlas E2E Critical User Workflows (QA Stabilisation)', () => {
     page.on('dialog', (d) => d.accept());
     await login(page, EMPLOYEE_EMAIL, EMPLOYEE_PASSWORD);
     await page.goto('/files');
-    await page.getByRole('button', { name: 'Upload Asset' }).first().click();
+    await page.getByRole('button', { name: 'Upload a file' }).first().click();
     await page.setInputFiles('input[type="file"]', { name, mimeType: 'image/png', buffer: picture });
     await page.locator('form button[type="submit"]').click();
     const row = page.locator('tr', { hasText: name });

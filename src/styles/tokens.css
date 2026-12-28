@@ -1,84 +1,110 @@
 /* ==========================================================================
-   ATLAS · "Kesar" Design Language
-   Warm paper canvas · Ink type · Saffron brand · Peacock & Neel accents
-   Every legacy alias (--atlas-*, --accent-gold-*) maps onto this system so
-   inline component styles inherit the new look automatically.
+   ATLAS · the school atlas
+   Sea around the outside, white land in the middle, and one flat map colour
+   for each part of the menu. Ink does the work; nothing glows or fades.
+   The older names (--kesar-*, --atlas-*, --accent-gold-*) point here, so
+   styles written inside components follow along.
    ========================================================================== */
 
 :root {
   color-scheme: light;
 
-  /* ---- Brand primitives ---- */
-  --kesar-50: #FFF4EC;
-  --kesar-100: #FFE4D1;
-  --kesar-300: #FFAE7A;
-  --kesar-500: #F26B1D;   /* Saffron — brand */
-  --kesar-600: #DC5A10;
-  --kesar-700: #B4470C;
-  --peacock-500: #0E8C83; /* Peacock teal */
-  --peacock-600: #0A746C;
-  --neel-500: #4C4CE0;    /* Indigo */
-  --neel-600: #3B3BC4;
-  --haldi-500: #E9A100;   /* Turmeric */
-  --gulabi-500: #E5487A;  /* Pink */
+  /* ---- Map colours: one per menu heading (see lib/navGroups.ts) ---- */
+  --map-work: #FFD54A;
+  --map-organisation: #A9CFEA;
+  --map-hr: #B9DDA4;
+  --map-pay: #F7B9C6;
+  --map-growth: #FBBF8E;
+  --map-reports: #CFC1EC;
+  --map-settings: #D3DBD9;
 
-  /* ---- Accent system (legacy names preserved) ---- */
+  --sea: #DCE9ED;
+  --sea-deep: #C7DBE1;
+  --ink: #14222B;
+
+  /* The page you are on. main-wrapper sets it from the menu heading. */
+  --zone: var(--map-work);
+  --band-bg: var(--zone);
+  --band-ink: var(--ink);
+  --band-ink-2: color-mix(in oklab, var(--ink) 76%, var(--band-bg));
+  --band-line: color-mix(in oklab, var(--ink) 24%, transparent);
+  --band-wash: color-mix(in oklab, var(--ink) 9%, transparent);
+
+  /* ---- Accent: deep sea. Links, progress, chosen things ---- */
+  --kesar-50: #E8F2F4;
+  --kesar-100: #CFE3E8;
+  --kesar-300: #7DB7C4;
+  --kesar-500: #0A6478;
+  --kesar-600: #084F5F;
+  --kesar-700: #063E4A;
+  --peacock-500: #0A6478;
+  --peacock-600: #084F5F;
+  --neel-500: #4557B8;
+  --neel-600: #35459A;
+  --haldi-500: #B87400;
+  --gulabi-500: #BF3A6B;
+
   --accent-gold: var(--kesar-500);
   --accent-gold-bright: var(--kesar-500);
   --accent-gold-hover: var(--kesar-600);
-  --accent-gold-soft: color-mix(in oklab, var(--kesar-500) 11%, transparent);
+  --accent-gold-soft: color-mix(in oklab, var(--kesar-500) 10%, transparent);
   --accent-indigo: var(--neel-500);
   --accent-indigo-soft: color-mix(in oklab, var(--neel-500) 10%, transparent);
   --accent-teal: var(--peacock-500);
   --accent-teal-soft: color-mix(in oklab, var(--peacock-500) 11%, transparent);
-  --brand-gradient: linear-gradient(135deg, #FF8A3D 0%, #F26B1D 45%, #E5487A 100%);
+  --brand-gradient: var(--kesar-500);   /* a flat colour; the name is older than the design */
+
+  /* ---- The main button ---- */
+  --action: var(--ink);
+  --action-hover: #2A3F4B;
+  --on-action: #FFFFFF;
 
   --on-accent-text: #FFFFFF;
   --on-status-text: #FFFFFF;
 
   /* ---- Surfaces ---- */
-  --surface-canvas: #F6F5F1;
+  --surface-canvas: var(--sea);
   --surface-card: #FFFFFF;
   --surface-elevated: #FFFFFF;
-  --surface-subtle: #F2F1EC;
-  --surface-hover: #ECEBE5;
-  --surface-sunken: #EFEDE7;
-  --surface-topbar: color-mix(in oklab, #F6F5F1 78%, transparent);
-  --surface-stage: #121214;   /* dark hero stage, both themes */
-  --surface-stage-2: #1B1B20;
+  --surface-subtle: #F1F5F6;
+  --surface-hover: #E7EEF0;
+  --surface-sunken: #E9EFF1;
+  --surface-topbar: var(--band-bg);
+  --surface-stage: #14222B;
+  --surface-stage-2: #20323D;
 
-  /* ---- Sidebar (light floating rail) ---- */
-  --sidebar-bg: #F6F5F1;
+  /* ---- Sidebar ---- */
+  --sidebar-bg: var(--sea);
   --sidebar-elevated: #FFFFFF;
-  --sidebar-border: rgba(20, 20, 24, 0.07);
-  --sidebar-text: #3A3A42;
-  --sidebar-text-muted: #8A8A94;
-  --sidebar-hover-bg: rgba(20, 20, 24, 0.045);
-  --sidebar-active-bg: #FFFFFF;
-  --sidebar-active-text: #111114;
+  --sidebar-border: color-mix(in oklab, var(--ink) 13%, transparent);
+  --sidebar-text: #263742;
+  --sidebar-text-muted: #51636D;
+  --sidebar-hover-bg: color-mix(in oklab, var(--ink) 7%, transparent);
+  --sidebar-active-bg: var(--zone);
+  --sidebar-active-text: var(--ink);
 
   /* ---- Ink ---- */
-  --text-primary: #111114;
-  --text-secondary: #55555F;
-  --text-muted: #73737D;
+  --text-primary: #14222B;
+  --text-secondary: #42535D;
+  --text-muted: #5D6E78;
 
   /* ---- Lines ---- */
-  --border-subtle: rgba(20, 20, 24, 0.085);
-  --border-strong: rgba(20, 20, 24, 0.16);
-  --hairline: rgba(20, 20, 24, 0.06);
+  --border-subtle: #DCE4E7;
+  --border-strong: #B4C2C8;
+  --hairline: #E6ECEE;
 
   /* ---- Neutral buttons ---- */
-  --btn-secondary-bg: #111114;
-  --btn-secondary-hover: #26262C;
+  --btn-secondary-bg: var(--ink);
+  --btn-secondary-hover: #2A3F4B;
   --btn-secondary-text: #FFFFFF;
-  --badge-neutral-bg: #F0EFEA;
-  --badge-neutral-text: #2B2B31;
-  --badge-neutral-border: rgba(20, 20, 24, 0.1);
+  --badge-neutral-bg: #E7EDEF;
+  --badge-neutral-text: #263742;
+  --badge-neutral-border: transparent;
 
   /* ---- Legacy aliases ---- */
   --atlas-navy: var(--text-primary);
-  --atlas-navy-dark: #121214;
-  --atlas-navy-light: #26262C;
+  --atlas-navy-dark: #14222B;
+  --atlas-navy-light: #2A3F4B;
   --atlas-yellow: var(--accent-gold-bright);
   --atlas-yellow-hover: var(--accent-gold-hover);
   --atlas-yellow-light: var(--accent-gold-soft);
@@ -95,152 +121,178 @@
   --atlas-text-primary: var(--text-primary);
   --atlas-text-secondary: var(--text-secondary);
   --atlas-text-muted: var(--text-muted);
-  --atlas-text-body: #2F2F36;
-  --atlas-text-body-muted: #55555F;
+  --atlas-text-body: #263742;
+  --atlas-text-body-muted: #42535D;
   --atlas-border: var(--border-subtle);
-  --atlas-auth-bg: var(--surface-canvas);
+  --atlas-auth-bg: var(--surface-card);
 
   /* ---- Status ---- */
-  --status-active: #12A26B;
-  --status-active-bg: #E8F7F0;
-  --status-warning: #D98A00;
-  --status-warning-bg: #FFF6E0;
-  --status-danger: #E0393E;
-  --status-danger-bg: #FDECEC;
-  --status-info: #3A6FF0;
-  --status-info-bg: #ECF2FF;
+  --status-active: #1E8A52;
+  --status-active-bg: #E3F3EA;
+  --status-warning: #B87400;
+  --status-warning-bg: #FDF1D3;
+  --status-danger: #C93434;
+  --status-danger-bg: #FBE7E5;
+  --status-info: #2F62B5;
+  --status-info-bg: #E6EEF9;
 
-  --atlas-success-strong: #0B7A50;
-  --atlas-warning-strong: #9A5B00;
-  --atlas-danger-strong: #B8262B;
-  --atlas-info-strong: #2450C4;
-  --atlas-success-badge-text: #0B6B47;
-  --atlas-danger-badge-text: #A31F24;
+  --atlas-success-strong: #146B3E;
+  --atlas-warning-strong: #855200;
+  --atlas-danger-strong: #A82626;
+  --atlas-info-strong: #244F96;
+  --atlas-success-badge-text: #125E37;
+  --atlas-danger-badge-text: #962020;
 
-  /* ---- Type ---- */
-  --font-ui: 'Geist', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-sans: 'Geist', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-display: 'Geist', 'Inter', ui-sans-serif, system-ui, sans-serif;
-  --font-editorial: 'Instrument Serif', 'Iowan Old Style', Georgia, serif;
-  --font-mono: 'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  /* ---- Type: one family. Wide for headings, normal for reading ---- */
+  --font-ui: 'Archivo', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-ui);
+  --font-display: var(--font-ui);
+  --font-editorial: var(--font-ui);
+  --font-mono: var(--font-ui);          /* numbers that line up, not code */
+  --font-code: ui-monospace, 'Cascadia Code', SFMono-Regular, Consolas, monospace;
+  --wide: 114%;
 
-  /* ---- Elevation (layered, warm) ---- */
-  --shadow-xs: 0 1px 0 rgba(20, 20, 24, 0.04);
-  --shadow-sm: 0 1px 2px rgba(20, 20, 24, 0.05), 0 0 0 1px rgba(20, 20, 24, 0.02);
-  --shadow-md: 0 2px 4px -1px rgba(20, 20, 24, 0.05), 0 10px 24px -6px rgba(20, 20, 24, 0.10);
-  --shadow-lg: 0 4px 8px -2px rgba(20, 20, 24, 0.06), 0 24px 48px -12px rgba(20, 20, 24, 0.18);
-  --shadow-glass: 0 30px 80px -20px rgba(20, 20, 24, 0.35), 0 0 0 1px rgba(20, 20, 24, 0.06);
-  --shadow-glow: 0 8px 24px -6px color-mix(in oklab, var(--kesar-500) 55%, transparent);
-  --ring: 0 0 0 3px color-mix(in oklab, var(--kesar-500) 28%, transparent);
+  /* ---- Elevation: only things that float above the page ---- */
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-md: 0 6px 18px -8px rgba(20, 34, 43, 0.28);
+  --shadow-lg: 0 14px 36px -12px rgba(20, 34, 43, 0.34);
+  --shadow-glass: 0 18px 50px -14px rgba(20, 34, 43, 0.42);
+  --shadow-glow: none;
+  --ring: 0 0 0 3px color-mix(in oklab, var(--kesar-500) 24%, transparent);
 
-  --glass-bg: color-mix(in oklab, #FFFFFF 82%, transparent);
-  --glass-border: 1px solid rgba(20, 20, 24, 0.08);
-  --glass-blur: blur(20px) saturate(160%);
+  --glass-bg: var(--surface-card);
+  --glass-border: 1px solid var(--border-strong);
+  --glass-blur: none;
 
   --color-scrollbar-track: transparent;
-  --color-scrollbar-thumb: rgba(20, 20, 24, 0.18);
+  --color-scrollbar-thumb: rgba(20, 34, 43, 0.26);
   scrollbar-color: var(--color-scrollbar-thumb) var(--color-scrollbar-track);
   accent-color: var(--kesar-500);
 
   /* ---- Motion ---- */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --ease-spring: linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017 19.4%, 1.067, 1.099 24.3%, 1.108 26%, 1.1, 1.083 30.7%, 1.002 39.7%, 0.979 44.3%, 0.975 48.6%, 0.995 61.6%, 1);
-  --dur-fast: 140ms;
-  --dur-base: 240ms;
-  --dur-slow: 520ms;
+  --ease-spring: var(--ease-out);
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
   --transition-fast: var(--dur-fast) var(--ease-out);
   --transition-smooth: var(--dur-base) var(--ease-out);
 
   /* ---- Shape ---- */
-  --radius-xs: 6px;
-  --radius-sm: 8px;
-  --radius-md: 11px;
-  --radius-lg: 16px;
-  --radius-xl: 22px;
-  --radius-2xl: 28px;
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-2xl: 12px;
   --radius-pill: 9999px;
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --accent-gold-soft: color-mix(in oklab, var(--kesar-500) 18%, transparent);
-  --accent-gold-bright: #FF7A2E;
-  --accent-gold: #FF7A2E;
-  --accent-gold-hover: #FF9050;
-  --accent-indigo: #8A8AFF;
-  --accent-indigo-soft: color-mix(in oklab, #8A8AFF 16%, transparent);
-  --accent-teal: #2CC4B8;
-  --accent-teal-soft: color-mix(in oklab, #2CC4B8 15%, transparent);
+  --sea: #0B151B;
+  --sea-deep: #16262F;
 
-  --on-accent-text: #FFFFFF;
-  --on-status-text: #0B0B0D;
+  /* The same map at night. */
+  --band-bg: color-mix(in oklab, var(--zone) 24%, #101D25);
+  --band-ink: #F1F6F7;
+  --band-ink-2: color-mix(in oklab, #F1F6F7 78%, var(--band-bg));
+  --band-line: rgba(241, 246, 247, 0.24);
+  --band-wash: rgba(241, 246, 247, 0.1);
 
-  --surface-canvas: #0B0B0D;
-  --surface-card: #141417;
-  --surface-elevated: #1A1A1E;
-  --surface-subtle: #1A1A1E;
-  --surface-hover: #222227;
-  --surface-sunken: #0F0F12;
-  --surface-topbar: color-mix(in oklab, #0B0B0D 74%, transparent);
-  --surface-stage: #141417;
-  --surface-stage-2: #1C1C21;
+  --kesar-50: #12262D;
+  --kesar-100: #17333C;
+  --kesar-300: #9CD5E1;
+  --kesar-500: #67BDD0;
+  --kesar-600: #86CCDB;
+  --kesar-700: #A8DBE6;
+  --peacock-500: #67BDD0;
+  --neel-500: #97A5EE;
+  --neel-600: #B0BBF3;
+  --accent-gold-soft: color-mix(in oklab, var(--kesar-500) 17%, transparent);
+  --accent-indigo-soft: color-mix(in oklab, var(--neel-500) 17%, transparent);
+  --accent-teal-soft: color-mix(in oklab, var(--peacock-500) 17%, transparent);
 
-  --sidebar-bg: #0B0B0D;
-  --sidebar-elevated: #141417;
-  --sidebar-border: rgba(255, 255, 255, 0.06);
-  --sidebar-text: #C9C9D1;
-  --sidebar-text-muted: #7C7C86;
-  --sidebar-hover-bg: rgba(255, 255, 255, 0.05);
-  --sidebar-active-bg: #1C1C21;
+  --action: #FFD54A;
+  --action-hover: #FFE07A;
+  --on-action: #14222B;
+  --on-accent-text: #0B151B;
+  --on-status-text: #0B151B;
+
+  --surface-card: #121F27;
+  --surface-elevated: #182831;
+  --surface-subtle: #182831;
+  --surface-hover: #20343F;
+  --surface-sunken: #0D181F;
+  --surface-stage: #1B2D37;
+  --surface-stage-2: #243A46;
+
+  --sidebar-elevated: #182831;
+  --sidebar-border: rgba(241, 246, 247, 0.12);
+  --sidebar-text: #C9D6DB;
+  --sidebar-text-muted: #93A5AE;
+  --sidebar-hover-bg: rgba(241, 246, 247, 0.07);
+  --sidebar-active-bg: color-mix(in oklab, var(--zone) 30%, #101D25);
   --sidebar-active-text: #FFFFFF;
 
-  --text-primary: #F4F4F6;
-  --text-secondary: #A9A9B3;
-  --text-muted: #8B8B95;
+  --text-primary: #EEF4F6;
+  --text-secondary: #B3C2C9;
+  --text-muted: #92A4AD;
 
-  --border-subtle: rgba(255, 255, 255, 0.075);
-  --border-strong: rgba(255, 255, 255, 0.14);
-  --hairline: rgba(255, 255, 255, 0.05);
+  --border-subtle: #22343E;
+  --border-strong: #3B515C;
+  --hairline: #1D2E37;
 
-  --btn-secondary-bg: #F4F4F6;
+  --btn-secondary-bg: #EEF4F6;
   --btn-secondary-hover: #FFFFFF;
-  --btn-secondary-text: #111114;
-  --badge-neutral-bg: #1F1F24;
-  --badge-neutral-text: #E2E2E8;
-  --badge-neutral-border: rgba(255, 255, 255, 0.1);
+  --btn-secondary-text: #14222B;
+  --badge-neutral-bg: #223640;
+  --badge-neutral-text: #DCE6EA;
 
-  --atlas-navy-dark: #0B0B0D;
-  --atlas-navy-light: #26262C;
+  --atlas-navy-dark: #0B151B;
   --atlas-black: #FFFFFF;
-  --atlas-text-body: #D4D4DB;
-  --atlas-text-body-muted: #A9A9B3;
+  --atlas-text-body: #D3DEE3;
+  --atlas-text-body-muted: #B3C2C9;
 
-  --status-active: #3DD598;
-  --status-active-bg: color-mix(in oklab, #3DD598 14%, transparent);
-  --status-warning: #FFC145;
-  --status-warning-bg: color-mix(in oklab, #FFC145 14%, transparent);
-  --status-danger: #FF6B6E;
-  --status-danger-bg: color-mix(in oklab, #FF6B6E 14%, transparent);
-  --status-info: #6F9BFF;
-  --status-info-bg: color-mix(in oklab, #6F9BFF 14%, transparent);
+  --status-active: #57C68B;
+  --status-active-bg: color-mix(in oklab, #57C68B 16%, transparent);
+  --status-warning: #EDB23F;
+  --status-warning-bg: color-mix(in oklab, #EDB23F 16%, transparent);
+  --status-danger: #F27C78;
+  --status-danger-bg: color-mix(in oklab, #F27C78 16%, transparent);
+  --status-info: #83AEF0;
+  --status-info-bg: color-mix(in oklab, #83AEF0 16%, transparent);
 
-  --atlas-success-strong: #3DD598;
-  --atlas-warning-strong: #FFC145;
-  --atlas-danger-strong: #FF7D80;
-  --atlas-info-strong: #93B4FF;
-  --atlas-success-badge-text: #7BE7B9;
-  --atlas-danger-badge-text: #FFA3A5;
+  --atlas-success-strong: #6FD39D;
+  --atlas-warning-strong: #F2C264;
+  --atlas-danger-strong: #F69390;
+  --atlas-info-strong: #A3C4F5;
+  --atlas-success-badge-text: #94E0B7;
+  --atlas-danger-badge-text: #FAB0AD;
 
-  --shadow-xs: 0 1px 0 rgba(0, 0, 0, 0.4);
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.03);
-  --shadow-md: 0 2px 4px rgba(0, 0, 0, 0.4), 0 12px 28px -8px rgba(0, 0, 0, 0.6);
-  --shadow-lg: 0 4px 8px rgba(0, 0, 0, 0.4), 0 28px 56px -12px rgba(0, 0, 0, 0.75);
-  --shadow-glass: 0 30px 80px -20px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --shadow-md: 0 8px 22px -8px rgba(0, 0, 0, 0.7);
+  --shadow-lg: 0 16px 40px -12px rgba(0, 0, 0, 0.8);
+  --shadow-glass: 0 20px 56px -14px rgba(0, 0, 0, 0.85);
 
-  --glass-bg: color-mix(in oklab, #141417 82%, transparent);
-  --glass-border: 1px solid rgba(255, 255, 255, 0.08);
+  --color-scrollbar-thumb: rgba(241, 246, 247, 0.2);
+}
 
-  --color-scrollbar-thumb: rgba(255, 255, 255, 0.16);
+/* Which map colour a page wears. */
+[data-section="organisation"] { --zone: var(--map-organisation); }
+[data-section="hr"] { --zone: var(--map-hr); }
+[data-section="pay-benefits"] { --zone: var(--map-pay); }
+[data-section="hiring-growth"] { --zone: var(--map-growth); }
+[data-section="reports"] { --zone: var(--map-reports); }
+[data-section="settings"] { --zone: var(--map-settings); }
+[data-section] {
+  --band-bg: var(--zone);
+  --band-ink-2: color-mix(in oklab, var(--band-ink) 76%, var(--band-bg));
+  --sidebar-active-bg: var(--zone);
+}
+[data-theme="dark"] [data-section] {
+  --band-bg: color-mix(in oklab, var(--zone) 24%, #101D25);
+  --sidebar-active-bg: color-mix(in oklab, var(--zone) 30%, #101D25);
 }

@@ -133,8 +133,7 @@ export const RequestsScreen: React.FC<RequestsScreenProps> = () => {
       <section className="hero-band">
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
           <div>
-            <span className="badge badge-yellow"><LifeBuoy size={11} /> HR requests</span>
-            <h1 className="hero-title">{isHR ? <>What people <em>need</em></> : <>Ask <em>HR</em></>}</h1>
+            <h1 className="hero-title">{isHR ? 'Requests' : 'Ask HR'}</h1>
             <p className="hero-subtitle">{isHR ? 'Letters, certificates and questions people sent to HR. Pick one to reply.' : 'Ask for a letter, a salary certificate, a new laptop or a change to your details. Only you and HR can see your requests.'}</p>
           </div>
           <button type="button" className="btn btn-primary" onClick={() => { setFormErr(null); setFormOpen(true); }}><Plus size={15} /> New request</button>

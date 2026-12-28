@@ -13,13 +13,14 @@ import {
   Info,
   Lock,
   User,
-  ShieldCheck,
-  Sparkles
+  ShieldCheck
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { authService } from '../services/authService';
 import { isSupabaseConfigured, isLocalMock } from '../lib/supabase';
 import { AtlasLogo } from '../components/AtlasLogo';
+import { UserAvatar } from '../components/UserAvatar';
+import { PeopleStage } from '../three/PeopleStage';
 
 interface AuthScreensProps {
   screenType: 'login' | 'forgot' | 'reset' | 'setup' | 'invite';
@@ -213,7 +214,7 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({ screenType, initialMod
         <main className="auth-form-panel">
           <div className="auth-form-wrap">
             <div className="auth-head">
-              <h2 className="auth-title">Reset <span className="font-serif-accent">password</span></h2>
+              <h1 className="auth-title">Reset password</h1>
               <p className="auth-sub">Enter your work email and we will send a secure reset link.</p>
             </div>
             {error && <div className="auth-alert danger" role="alert"><AlertCircle size={16} /><span>{error}</span></div>}
@@ -259,7 +260,7 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({ screenType, initialMod
         <main className="auth-form-panel">
           <div className="auth-form-wrap">
             <div className="auth-head">
-              <h2 className="auth-title">Choose a new <span className="font-serif-accent">password</span></h2>
+              <h1 className="auth-title">Choose a new password</h1>
               <p className="auth-sub">Use at least 8 characters. Open this page directly from your reset email link.</p>
             </div>
             {error && <div className="auth-alert danger" role="alert"><AlertCircle size={16} /><span>{error}</span></div>}
@@ -310,7 +311,7 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({ screenType, initialMod
         <main className="auth-form-panel">
           <div className="auth-form-wrap">
             <div className="auth-head">
-              <h2 className="auth-title">{isInvite ? <>Accept <span className="font-serif-accent">invite</span></> : <>Set up <span className="font-serif-accent">account</span></>}</h2>
+              <h1 className="auth-title">{isInvite ? <>Accept invite</> : <>Set up account</>}</h1>
               <p className="auth-sub">{isInvite ? 'Complete your profile to join your organisation. Your admin approves access.' : 'Create your Atlas OS account. After verification, your admin configures organisation placement.'}</p>
             </div>
             {error && <div className="auth-alert danger" role="alert"><AlertCircle size={16} /><span>{error}</span></div>}
@@ -348,7 +349,7 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({ screenType, initialMod
         <main className="auth-form-panel">
           <div className="auth-form-wrap auth-confirm">
             <span className="auth-confirm-icon"><Mail size={26} /></span>
-            <h2 className="auth-title">Check your <span className="font-serif-accent">inbox</span></h2>
+            <h1 className="auth-title">Check your inbox</h1>
             <p className="auth-sub">We sent a verification link to <strong>{email}</strong>.</p>
 
             <ol className="auth-steps">
@@ -376,18 +377,18 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({ screenType, initialMod
   return (
     <div className="auth-shell">
       <ToastContainer toasts={toasts} removeToast={removeToast} />
-      <LeftBrandPanel onHome={() => navigate('/')} />
+      <LeftBrandPanel onHome={() => navigate('/')} joining={mode === 'signup'} />
 
       <main className="auth-form-panel">
         <div className="auth-form-wrap">
           <div className="auth-head">
-            <h2 className="auth-title" key={mode}>
+            <h1 className="auth-title" key={mode}>
               {mode === 'login' ? (
-                <>Welcome <span className="font-serif-accent">back</span></>
+                <>Welcome back</>
               ) : (
-                <>Join your <span className="font-serif-accent">team</span></>
+                <>Join your team</>
               )}
-            </h2>
+            </h1>
             <p className="auth-sub">
               {mode === 'login'
                 ? 'Sign in with your work email to open your workspace.'
@@ -396,7 +397,6 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({ screenType, initialMod
           </div>
 
           <div className="auth-seg" role="tablist" aria-label="Sign in or create an account" data-mode={mode}>
-            <span className="auth-seg-pill" aria-hidden />
             <button type="button" role="tab" aria-selected={mode === 'login'} onClick={() => switchMode('login')}>Sign in</button>
             <button type="button" role="tab" aria-selected={mode === 'signup'} onClick={() => switchMode('signup')}>Create account</button>
           </div>
@@ -503,10 +503,7 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({ screenType, initialMod
                   <span>{mode === 'login' ? 'Signing in…' : 'Creating account…'}</span>
                 </>
               ) : (
-                <>
-                  <span>{mode === 'login' ? 'Sign in' : 'Create account'}</span>
-                  <ArrowRight size={16} className="auth-submit-arrow" />
-                </>
+                <span>{mode === 'login' ? 'Sign in' : 'Create account'}</span>
               )}
             </button>
           </form>
@@ -514,16 +511,13 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({ screenType, initialMod
           {isLocalMock && mode === 'login' && (
             <section className="auth-demo" aria-label="Demo workspace">
               <div className="auth-demo-head">
-                <Sparkles size={14} />
-                <span>Explore the demo workspace</span>
+                <span>Look around the demo</span>
                 <small>One click, no password</small>
               </div>
               <div className="auth-demo-grid">
                 {DEMO_ROLES.map((r) => (
                   <button key={r.email} type="button" className="auth-demo-role" onClick={() => quickSignIn(r.email)} disabled={!!demoLoading}>
-                    <span className="auth-demo-avatar" style={{ background: r.tone }}>
-                      {demoLoading === r.email ? <Loader2 size={13} className="animate-spin" /> : r.initials}
-                    </span>
+                    {demoLoading === r.email ? <Loader2 size={30} className="animate-spin" /> : <UserAvatar name={r.name} size={30} />}
                     <span className="auth-demo-text">
                       <b>{r.role}</b>
                       <small>{r.name}</small>
@@ -536,7 +530,7 @@ export const AuthScreens: React.FC<AuthScreensProps> = ({ screenType, initialMod
 
           <div className="auth-trust">
             <ShieldCheck size={14} />
-            <span>Encrypted in transit · Role-based access for every record</span>
+            <span>Encrypted in transit. Everyone sees only what their role allows.</span>
           </div>
         </div>
       </main>
@@ -567,7 +561,7 @@ const ToastContainer: React.FC<{ toasts: ToastMessage[]; removeToast: (id: strin
       {toasts.map((toast) => {
         const isSuccess = toast.type === 'success';
         const isError = toast.type === 'error';
-        const bgColor = isSuccess ? '#065F46' : isError ? '#991B1B' : '#1E293B';
+        const bgColor = isSuccess ? '#14593A' : isError ? '#962020' : '#14222B';
         const Icon = isSuccess ? CheckCircle2 : isError ? AlertCircle : Info;
 
         return (
@@ -623,120 +617,32 @@ const ToastContainer: React.FC<{ toasts: ToastMessage[]; removeToast: (id: strin
 const DEMO_PASSWORD = 'demo-password';
 
 const DEMO_ROLES = [
-  { role: 'Super Admin', name: 'Harsh Tripathi', initials: 'HT', email: 'admin@atlas.dev', tone: 'linear-gradient(135deg,#F26B1D,#B4470C)' },
-  { role: 'CEO', name: 'Vikram Rao', initials: 'VR', email: 'vikram.rao@atlas.dev', tone: 'linear-gradient(135deg,#6E56CF,#3E2A8C)' },
-  { role: 'HR', name: 'Meera Iyer', initials: 'MI', email: 'meera.iyer@atlas.dev', tone: 'linear-gradient(135deg,#0E8C83,#0A5F59)' },
-  { role: 'Manager', name: 'Priya Nair', initials: 'PN', email: 'priya.nair@atlas.dev', tone: 'linear-gradient(135deg,#2F6FEB,#1D4AA8)' },
-  { role: 'Employee', name: 'Ananya Deshpande', initials: 'AD', email: 'ananya.deshpande@atlas.dev', tone: 'linear-gradient(135deg,#D4457A,#962A54)' },
-  { role: 'Intern', name: 'Dev Kapoor', initials: 'DK', email: 'dev.kapoor@atlas.dev', tone: 'linear-gradient(135deg,#B08A2E,#7A5E17)' },
+  { role: 'Super Admin', name: 'Harsh Tripathi', email: 'admin@atlas.dev' },
+  { role: 'CEO', name: 'Vikram Rao', email: 'vikram.rao@atlas.dev' },
+  { role: 'HR', name: 'Meera Iyer', email: 'meera.iyer@atlas.dev' },
+  { role: 'Manager', name: 'Priya Nair', email: 'priya.nair@atlas.dev' },
+  { role: 'Employee', name: 'Ananya Deshpande', email: 'ananya.deshpande@atlas.dev' },
+  { role: 'Intern', name: 'Dev Kapoor', email: 'dev.kapoor@atlas.dev' },
 ];
 
 
-/** The visitor's own time, the way a studio site shows a local clock. */
-const LocalClock: React.FC = () => {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const t = window.setInterval(() => setNow(new Date()), 15_000);
-    return () => window.clearInterval(t);
-  }, []);
-  const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }).format(now);
-  const day = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).format(now);
-  return (
-    <span className="auth-clock">
-      <span className="auth-clock-dot" aria-hidden />
-      <span className="auth-clock-day">{day} · </span><b>{time}</b>
-    </span>
-  );
-};
+/** Close enough that the crowd runs off the edges. */
+const STAGE_FOCUS = { x: -0.3, y: 0.02, w: 1.6, h: 1 };
 
-const FEATURES = [
-  'Payroll & payslips',
-  'Leave & holidays',
-  'Your own working week',
-  'Clock-in from office or home',
-  'OKRs & appraisals',
-  'Projects & tasks',
-  'Onboarding & documents',
-  'Role-based access',
-];
-
-const LeftBrandPanel: React.FC<{ onHome: () => void }> = ({ onHome }) => {
-  const today = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
-  return (
-    <aside className="auth-stage">
-      <div className="auth-stage-bg" aria-hidden />
-
-      <header className="auth-stage-top">
-        <button type="button" className="auth-home" onClick={onHome} aria-label="Back to the Atlas home page">
-          <AtlasLogo size="lg" theme="dark" showBadge />
-        </button>
-        <LocalClock />
-      </header>
-
-      <div className="auth-stage-copy">
-        <h1 className="auth-display">
-          <span className="ln"><span>The people OS</span></span>
-          <span className="ln"><span>built for how <em>you</em></span></span>
-          <span className="ln"><span>work.</span></span>
-        </h1>
-        <p>Attendance, leave, payroll, appraisals and projects in one calm workspace your whole team will actually open.</p>
+/** The left half: the same 3D people as on the home page. Someone joins the crowd when you choose to sign up. */
+const LeftBrandPanel: React.FC<{ onHome: () => void; joining?: boolean }> = ({ onHome, joining = false }) => (
+  <aside className="auth-stage">
+    <PeopleStage formation={joining ? 'join' : 'crowd'} focus={STAGE_FOCUS} />
+    <header className="auth-stage-top">
+      <button type="button" className="auth-home" onClick={onHome} aria-label="Back to the Atlas home page">
+        <AtlasLogo size="md" theme="light" />
+      </button>
+    </header>
+    <footer className="auth-stage-foot">
+      <div className="auth-signature">
+        <ByHVT height={30} />
+        <span>© 2026 Harsh Vardhan Tripathi. <a href="/terms">Terms of use</a>, <a href="/contact">Request access</a></span>
       </div>
-
-      <div className="auth-preview" aria-hidden>
-        <div className="auth-window">
-          <div className="auth-window-bar">
-            <i /><i /><i />
-            <span>atlas / my-work</span>
-          </div>
-          <div className="auth-window-body">
-            <div className="aw-greet">
-              <div>
-                <small>{today}</small>
-                <strong>Good morning, Sofia</strong>
-              </div>
-              <svg className="aw-ring" viewBox="0 0 44 44" width="46" height="46">
-                <circle cx="22" cy="22" r="18" />
-                <circle cx="22" cy="22" r="18" className="aw-ring-val" />
-                <text x="22" y="26">92%</text>
-              </svg>
-            </div>
-            <div className="aw-pay">
-              <div className="aw-pay-top">
-                <span>November payslip</span>
-                <b>Ready</b>
-              </div>
-              <div className="aw-bar"><span style={{ width: '74%' }} /><span style={{ width: '16%' }} /><span style={{ width: '10%' }} /></div>
-              <div className="aw-legend"><span>Take-home 74%</span><span>Tax 16%</span><span>Pension 10%</span></div>
-            </div>
-            <div className="aw-tiles">
-              <div><small>Leave balance</small><b>14.5 <em>days</em></b></div>
-              <div><small>This month</small><b>21 / 22 <em>days</em></b></div>
-              <div><small>Next holiday</small><b>Christmas</b></div>
-            </div>
-          </div>
-        </div>
-
-        <div className="auth-float a">
-          <span className="auth-float-av" style={{ background: 'linear-gradient(135deg,#0E8C83,#2CC4B8)' }}>SR</span>
-          <div><b>Sofia clocked in</b><small>Lisbon · 09:04 · Office</small></div>
-        </div>
-        <div className="auth-float b">
-          <span className="auth-float-ok"><CheckCircle2 size={15} /></span>
-          <div><b>Leave approved</b><small>3 days · by Daniel, in 4 min</small></div>
-        </div>
-      </div>
-
-      <footer className="auth-stage-foot">
-        <div className="auth-marquee" aria-hidden>
-          <div className="auth-marquee-track">
-            {[...FEATURES, ...FEATURES].map((t, i) => <span key={i}>{t}</span>)}
-          </div>
-        </div>
-        <div className="auth-signature">
-          <ByHVT height={34} />
-          <span>© 2026 Harsh Vardhan Tripathi · <a href="/terms">Terms of use</a> · <a href="/contact">Request access</a></span>
-        </div>
-      </footer>
-    </aside>
-  );
-};
+    </footer>
+  </aside>
+);

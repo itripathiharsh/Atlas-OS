@@ -152,7 +152,7 @@ const HEADING_STYLES: Record<number, React.CSSProperties> = {
   3: { fontSize: 14, fontWeight: 700, margin: '10px 0 4px' },
   4: { fontSize: 13.5, fontWeight: 700, margin: '10px 0 4px' },
   5: { fontSize: 13, fontWeight: 600, margin: '8px 0 4px' },
-  6: { fontSize: 12.5, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.4, margin: '8px 0 4px' }
+  6: { fontSize: 12.5, fontWeight: 600, margin: '8px 0 4px' }
 };
 
 export const AtlasMessageContent: React.FC<{ text: string }> = ({ text }) => {

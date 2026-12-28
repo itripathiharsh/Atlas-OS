@@ -130,7 +130,7 @@ export const PerformanceScreen: React.FC<PerformanceScreenProps> = ({ navigate }
           <h2 style={{ fontSize: '1rem', margin: 0 }}>{title}</h2>
           <span className="card-sub" style={{ marginTop: 0 }}>{note}</span>
         </div>
-        {list.length ? <div className="bento-grid">{list.map((g) => goalCard(g, showOwner))}</div> : empty}
+        {list.length ? <div className="panel-grid-2">{list.map((g) => goalCard(g, showOwner))}</div> : empty}
       </section>
     );
 
@@ -140,10 +140,9 @@ export const PerformanceScreen: React.FC<PerformanceScreenProps> = ({ navigate }
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
           <div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <span className="badge badge-yellow">Performance</span>
               <span className="badge">{fiscalQuarter()}</span>
             </div>
-            <h1 className="hero-title">Goals and <em>growth</em></h1>
+            <h1 className="hero-title">Performance</h1>
             <p className="hero-subtitle">
               {others.length ? 'Your own goals and reviews, those of the people you look after, and the goals the whole company shares.' : 'Your own goals and reviews, and the goals the whole company shares. Only you, your managers and HR can see yours.'}
             </p>

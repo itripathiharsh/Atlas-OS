@@ -162,10 +162,9 @@ export const MyWorkScreen: React.FC<MyWorkScreenProps> = ({ navigate, openCreate
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 24 }}>
           <div style={{ flex: '1 1 380px', minWidth: 0 }}>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 4, flexWrap: 'wrap' }}>
-              <span className="badge badge-yellow">{greetingIST()}</span>
               <span className="badge">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
             </div>
-            <h1 className="hero-title">{user?.name ? <>Namaste, <em>{user.name.split(' ')[0]}</em></> : 'Namaste'}</h1>
+            <h1 className="hero-title">{user?.name ? `Namaste, ${user.name.split(' ')[0]}` : 'Namaste'}</h1>
             <p className="hero-subtitle">{first ? 'Pulling together your day…' : daySummary(tasks, todayMeetings.length, today)}</p>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 18 }}>
               {canCreateTask && <button type="button" className="btn btn-primary" onClick={openCreate}><Plus size={15} /> New task</button>}

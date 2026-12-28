@@ -9,15 +9,8 @@ interface UserAvatarProps {
   className?: string;
 }
 
-const AVATAR_PALETTES = [
-  ['#F26B1D', '#E5487A'], // kesar → gulabi
-  ['#0E8C83', '#2CC4B8'], // peacock
-  ['#4C4CE0', '#8A8AFF'], // neel
-  ['#B4470C', '#E9A100'], // haldi
-  ['#9D2B5B', '#E5487A'], // rani
-  ['#1F6F4A', '#3DD598'], // mehendi
-  ['#26262C', '#6B6B76'], // ink
-];
+/** The map colours, so a crowd of people looks like the map. Initials are always ink on top. */
+const AVATAR_COLOURS = ['#FFD54A', '#A9CFEA', '#B9DDA4', '#F7B9C6', '#FBBF8E', '#CFC1EC', '#A8DCD6'];
 
 function hashName(name: string): number {
   let h = 0;
@@ -55,7 +48,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
   const displayName = name || 'Teammate';
   const isExternalUnsplash = typeof src === 'string' && src.includes('images.unsplash.com');
   const safeSrc = src && !isExternalUnsplash ? src : null;
-  const [from, to] = AVATAR_PALETTES[hashName(displayName) % AVATAR_PALETTES.length];
+  const colour = AVATAR_COLOURS[hashName(displayName) % AVATAR_COLOURS.length];
   const initials = getInitials(displayName);
   const dotSize = Math.max(8, Math.round(size * 0.26));
 
@@ -66,7 +59,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
         width: size,
         height: size,
         fontSize: Math.max(11, Math.round(size * 0.36)),
-        background: safeSrc ? 'transparent' : `linear-gradient(135deg, ${from} 0%, ${to} 100%)`,
+        background: safeSrc ? 'transparent' : colour,
       }}
       aria-hidden="true"
     >

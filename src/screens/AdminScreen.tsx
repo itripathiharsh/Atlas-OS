@@ -264,10 +264,9 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({ navigate }) => {
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 28 }}>
           <div style={{ flex: '1 1 360px' }}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <span className="badge badge-yellow">Admin</span>
               <span className="badge"><Shield size={11} /> Role-based access</span>
             </div>
-            <h1 className="hero-title">Admin &amp; <em>access</em></h1>
+            <h1 className="hero-title">Administration</h1>
             <p className="hero-subtitle">
               {pendingCount > 0
                 ? `${pendingCount} sign-up${pendingCount === 1 ? ' is' : 's are'} waiting for approval. Approve, assign a role and set reporting lines.`

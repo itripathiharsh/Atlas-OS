@@ -213,7 +213,7 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
                       <span className="tabular-nums">{Number(todayTokens).toLocaleString('en-IN')} / {dailyLimit.toLocaleString('en-IN')} ({dailyPct}%)</span>
                     </div>
                     <div style={{ height: 7, borderRadius: 99, background: 'var(--border-subtle)', overflow: 'hidden' }}>
-                      <div style={{ width: `${dailyPct}%`, height: '100%', background: dailyPct >= 90 ? '#ef4444' : 'var(--kesar-500)', transition: 'width 0.3s' }} />
+                      <div style={{ width: `${dailyPct}%`, height: '100%', background: dailyPct >= 90 ? 'var(--status-danger)' : 'var(--kesar-500)', transition: 'width 0.3s' }} />
                     </div>
                     <div style={{ fontSize: '0.71rem', color: 'var(--text-muted)', marginTop: 6 }}>
                       Chats this month: {keyStatus?.used.month_chats ?? tot.month_chats} / {monthlyLimit.toLocaleString('en-IN')} · People using it: {tot.unique_users} · Look-ups: {tot.tool_calls} · Confirmed actions: {tot.actions_confirmed}
@@ -262,7 +262,7 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
                               <td className="tabular-nums" style={{ padding: '4px 2px' }}>{d.day}</td>
                               <td className="tabular-nums" style={{ padding: '4px 2px', textAlign: 'right' }}>{d.chats}</td>
                               <td className="tabular-nums" style={{ padding: '4px 2px', textAlign: 'right' }}>{Number(d.tokens).toLocaleString('en-IN')}</td>
-                              <td className="tabular-nums" style={{ padding: '4px 2px', textAlign: 'right', color: d.errors ? '#ef4444' : undefined }}>{d.errors}</td>
+                              <td className="tabular-nums" style={{ padding: '4px 2px', textAlign: 'right', color: d.errors ? 'var(--status-danger)' : undefined }}>{d.errors}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -429,7 +429,7 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                       {analytics.feedback.recent.map((f) => (
                         <div key={f.id} style={{ padding: 8, borderRadius: 8, background: 'var(--surface-subtle)', fontSize: '0.76rem', display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-                          {f.rating === 1 ? <ThumbsUp size={13} color="var(--kesar-500)" /> : <ThumbsDown size={13} color="#ef4444" />}
+                          {f.rating === 1 ? <ThumbsUp size={13} color="var(--kesar-500)" /> : <ThumbsDown size={13} color="var(--status-danger)" />}
                           <div style={{ flex: 1 }}>
                             <div>{f.comment || (f.rating === 1 ? 'Marked helpful' : 'Marked not helpful')}</div>
                             <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)', marginTop: 2 }}>{new Date(f.created_at).toLocaleString('en-IN')}</div>
@@ -448,7 +448,7 @@ export const EchoAdminConsole: React.FC<EchoAdminConsoleProps> = ({ open, onClos
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                       {analytics.recent_errors.map((er, i) => (
                         <div key={i} style={{ padding: 8, borderRadius: 8, background: 'var(--surface-subtle)', fontSize: '0.75rem' }}>
-                          <div style={{ fontWeight: 650, color: '#ef4444' }}>{er.error_code}</div>
+                          <div style={{ fontWeight: 650, color: 'var(--status-danger)' }}>{er.error_code}</div>
                           <div style={{ color: 'var(--text-secondary)', marginTop: 2 }}>{er.error_message}</div>
                           <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)', marginTop: 2 }}>{new Date(er.created_at).toLocaleString('en-IN')}</div>
                         </div>

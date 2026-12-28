@@ -22,6 +22,8 @@ describe('insights week by week (083)', () => {
     const add = (p: string, status: string, due: number, done: number) => root(`INSERT INTO public.tasks (project_id, title, status, due_date, created_at, updated_at) VALUES ($1, 'T', $2::task_status, NOW() + make_interval(days => $3), NOW() - INTERVAL '10 days', NOW() - make_interval(days => $4))`, [p, status, due, done]);
     await add(mine, 'completed', 0, 2); await add(mine, 'completed', -9, 2); await add(mine, 'todo', 3, 1); await add(theirs, 'completed', 0, 2);
     await root(`INSERT INTO public.tasks (project_id, title, status, due_date, created_at, updated_at) VALUES ($1, 'Old', 'completed', NOW() - INTERVAL '2 years', NOW() - INTERVAL '2 years', NOW() - INTERVAL '2 years')`, [mine]);
+    // Three days ago can be a holiday (25 December), when nobody is late. This test is about counting, so there are none.
+    await root('DELETE FROM public.holidays');
     // The database itself decides who is late, from the time they came in.
     for (const [who, mode, came, h] of [[U.emp, 'office', '12:30', 8], [U.mgr, 'remote', '09:00', 9], [U.other, 'office', '09:00', 7]]) await root(`INSERT INTO public.attendance_logs (user_id, work_date, clock_in, clock_out, work_mode, hours_worked, status) VALUES ($1, CURRENT_DATE - 3, $3, '18:00', $2, $4, 'completed')`, [who, mode, came, h]);
   }, 120_000);

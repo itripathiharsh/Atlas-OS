@@ -57,7 +57,7 @@ const AccessRequestsScreen: React.FC<{ navigate: (path: string) => void }> = ({ 
     <div>
       <section className="hero-band">
         <div style={{ maxWidth: 1400, margin: '0 auto' }}>
-          <h1 className="hero-title">Access <em>requests</em></h1>
+          <h1 className="hero-title">Access requests</h1>
           <p className="hero-subtitle">People who asked to use Atlas on the contact page. Only you can see this page.</p>
         </div>
       </section>

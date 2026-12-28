@@ -21,6 +21,7 @@ import {
 import { FileItem, Project } from '../data/atlasData';
 import { filesService } from '../services/filesService';
 import { projectsService } from '../services/projectsService';
+import { AtlasDialog } from '../components/AtlasDialog';
 import { FilePreviewModal } from '../components/FilePreviewModal';
 import { openSafeExternalUrl } from '../lib/urlSafety';
 
@@ -166,77 +167,68 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({ fileId, navigate }) =>
   const totalSizeMB = (totalSizeKB / 1024).toFixed(2);
 
   return (
-    <div className="page-container">
-      {/* Upload Modal */}
-      {showUploadModal && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(15, 23, 42, 0.65)',
-            backdropFilter: 'blur(4px)',
-            zIndex: 9999,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 20
-          }}
-          onClick={() => setShowUploadModal(false)}
-        >
-          <div
-            className="atlas-card"
-            style={{ width: '100%', maxWidth: 500, padding: 24 }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-              <h3 style={{ fontSize: 16, fontWeight: 700, color: 'var(--atlas-navy)' }}>Upload Asset to Vault</h3>
-              <button className="btn btn-ghost btn-sm" onClick={() => setShowUploadModal(false)}><X size={16} /></button>
-            </div>
-
+    <div>
+      <section className="hero-band">
+        <div className="hero-row">
+          <div>
+            <h1 className="hero-title">Files</h1>
+            <p className="hero-subtitle">Documents, designs and sheets from your projects and meetings.{filesList.length > 0 && ` ${filesList.length} files, ${totalSizeMB} MB.`}</p>
+          </div>
+          <div className="hero-actions">
+            <select className="atlas-select" aria-label="Project" value={selectedProjectId} onChange={(e) => setSelectedProjectId(e.target.value)}>
+              <option value="all">All projects</option>
+              {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+            <button type="button" className="btn btn-primary" onClick={() => setShowUploadModal(true)}><Upload size={15} /> Upload a file</button>
+          </div>
+        </div>
+      </section>
+      <div className="page-container">
+      <AtlasDialog isOpen={showUploadModal} onClose={() => setShowUploadModal(false)} title="Upload a file" subtitle="Everyone in the company can open it, unless you choose otherwise." maxWidth={500} titleId="upload-dialog">
             <form onSubmit={handleExecuteUpload} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--atlas-text-secondary)', marginBottom: 4 }}>FILE SELECT</label>
+                <label className="atlas-label">File</label>
                 <input
                   type="file"
                   required
                   onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-                  style={{ width: '100%', padding: '8px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13 }}
+                  className="atlas-input"
                 />
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--atlas-text-secondary)', marginBottom: 4 }}>FOLDER</label>
+                  <label className="atlas-label">Folder</label>
                   <input
                     type="text"
                     value={uploadFolder}
                     onChange={(e) => setUploadFolder(e.target.value)}
                     placeholder="General / Architecture / Specs"
-                    style={{ width: '100%', padding: '8px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13 }}
+                    className="atlas-input"
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--atlas-text-secondary)', marginBottom: 4 }}>ACCESS POLICY</label>
+                  <label className="atlas-label">Who can open it</label>
                   <select
                     value={uploadPermissions}
                     onChange={(e) => setUploadPermissions(e.target.value as any)}
-                    style={{ width: '100%', padding: '8px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13 }}
+                    className="atlas-input"
                   >
-                    <option value="Internal">Internal (All Employees)</option>
-                    <option value="Confidential">Confidential (Owner & Leads)</option>
-                    <option value="Public">Public (Read-Only)</option>
+                    <option value="Internal">Everyone in the company</option>
+                    <option value="Confidential">Only me, its project and admins</option>
+                    <option value="Public">Public (read only)</option>
                   </select>
                 </div>
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--atlas-text-secondary)', marginBottom: 4 }}>LINK TO PROJECT (OPTIONAL)</label>
+                <label className="atlas-label">Project (optional)</label>
                 <select
                   value={uploadProjectId}
                   onChange={(e) => setUploadProjectId(e.target.value)}
-                  style={{ width: '100%', padding: '8px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13 }}
+                  className="atlas-input"
                 >
-                  <option value="">No Project</option>
+                  <option value="">Not for a project</option>
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>{p.name}</option>
                   ))}
@@ -247,45 +239,16 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({ fileId, navigate }) =>
                 <button type="button" className="btn btn-outline btn-sm" onClick={() => setShowUploadModal(false)}>Cancel</button>
                 <button type="submit" disabled={uploading || !selectedFile} className="btn btn-primary btn-sm" style={{ gap: 6 }}>
                   {uploading ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
-                  <span>{uploading ? 'Uploading…' : 'Upload Asset'}</span>
+                  <span>{uploading ? 'Uploading…' : 'Upload'}</span>
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </AtlasDialog>
 
       {/* Preview Modal */}
       {previewFile && (
         <FilePreviewModal file={previewFile} onClose={() => setPreviewFile(null)} />
       )}
-
-      {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, flexWrap: 'wrap', gap: 16 }}>
-        <div>
-          <h1 style={{ fontSize: 24, marginBottom: 4 }}>Files</h1>
-          <p style={{ fontSize: 13.5, color: 'var(--atlas-text-secondary)' }}>
-            Documents, designs and sheets from your projects and meetings.
-            {filesList.length > 0 && ` — ${filesList.length} files, ${totalSizeMB} MB`}
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          <select
-            value={selectedProjectId}
-            onChange={(e) => setSelectedProjectId(e.target.value)}
-            style={{ padding: '8px 10px', borderRadius: 6, border: '1px solid var(--atlas-grey)', fontSize: 13, background: 'var(--atlas-white)' }}
-          >
-            <option value="all">All Projects</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-          <button className="btn btn-primary btn-sm" onClick={() => setShowUploadModal(true)} style={{ gap: 6 }}>
-            <Upload size={14} />
-            <span>Upload Asset</span>
-          </button>
-        </div>
-      </div>
 
       {error && (
         <div style={{ padding: '12px 16px', background: 'color-mix(in oklab, var(--status-danger) 8%, transparent)', border: '1px solid color-mix(in oklab, var(--status-danger) 20%, transparent)', borderRadius: 8, color: 'var(--atlas-danger-strong)', fontSize: 13, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -329,7 +292,7 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({ fileId, navigate }) =>
         ) : filteredFiles.length === 0 ? (
           <div style={{ padding: 48, textAlign: 'center', color: 'var(--atlas-text-secondary)' }}>
             <Inbox size={32} style={{ margin: '0 auto 12px', color: 'var(--atlas-text-muted)' }} />
-            <h3 style={{ fontSize: 16, color: 'var(--atlas-navy)', marginBottom: 4 }}>{filesList.length === 0 ? 'No Files in Vault' : 'No Matching Files'}</h3>
+            <h3 style={{ fontSize: 16, color: 'var(--atlas-navy)', marginBottom: 4 }}>{filesList.length === 0 ? 'No files yet' : 'No file matches'}</h3>
             <p style={{ fontSize: 13, color: 'var(--atlas-text-muted)', maxWidth: 420, margin: '0 auto 16px' }}>
               {filesList.length === 0 ? 'Upload enterprise assets, architecture diagrams, specifications, or contracts.' : `No files match "${searchQuery}".`}
             </p>
@@ -386,8 +349,8 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({ fileId, navigate }) =>
                       <span style={{ color: 'var(--atlas-text-muted)', fontSize: 12 }}>—</span>
                     )}
                   </td>
-                  <td>{f.size}</td>
-                  <td>{f.modified}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{f.size}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{f.modified}</td>
                   <td>{f.ownerName}</td>
                   <td>
                     <span className={`badge ${f.permissions === 'Confidential' ? 'badge-danger' : f.permissions === 'Public' ? 'badge-yellow' : 'badge-navy'}`}>
@@ -435,6 +398,7 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({ fileId, navigate }) =>
 
       <div style={{ marginTop: 16, fontSize: 11, color: 'var(--atlas-text-muted)', textAlign: 'center' }}>
         A confidential file opens only for the person who added it, the people on its project or meeting, and admins.
+      </div>
       </div>
     </div>
   );

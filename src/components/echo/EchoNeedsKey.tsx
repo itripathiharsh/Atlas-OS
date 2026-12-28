@@ -16,11 +16,11 @@ const Robot: React.FC = () => (
     <ellipse cx="130" cy="141" rx="104" ry="6" fill="currentColor" opacity="0.08" />
     <g className="echo-robot-body">
       <path d="M78 26V15" stroke="#8A8A94" strokeWidth="3" strokeLinecap="round" />
-      <circle className="echo-robot-bulb" cx="78" cy="11" r="5" fill="#F26B1D" />
+      <circle className="echo-robot-bulb" cx="78" cy="11" r="5" fill="#FFD54A" />
       <rect x="44" y="26" width="68" height="50" rx="16" fill="#E9E7E1" stroke="#C9C6BD" strokeWidth="1.5" />
       <rect x="51" y="34" width="54" height="33" rx="11" fill="#17171B" />
-      <g className="echo-robot-eyes" fill="#FFB070"><rect x="62" y="43" width="9" height="11" rx="4.5" /><rect x="85" y="43" width="9" height="11" rx="4.5" /></g>
-      <path d="M73 61q5-4 10 0" stroke="#FFB070" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+      <g className="echo-robot-eyes" fill="#FFD54A"><rect x="62" y="43" width="9" height="11" rx="4.5" /><rect x="85" y="43" width="9" height="11" rx="4.5" /></g>
+      <path d="M73 61q5-4 10 0" stroke="#FFD54A" strokeWidth="2.4" fill="none" strokeLinecap="round" />
       <rect x="38" y="44" width="7" height="16" rx="3.5" fill="#C9C6BD" /><rect x="111" y="44" width="7" height="16" rx="3.5" fill="#C9C6BD" />
       <rect x="50" y="80" width="56" height="46" rx="14" fill="#E9E7E1" stroke="#C9C6BD" strokeWidth="1.5" />
       <circle cx="78" cy="98" r="6" fill="#17171B" /><path d="M78 98l-4.5 16h9z" fill="#17171B" />

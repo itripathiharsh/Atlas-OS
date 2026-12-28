@@ -62,8 +62,7 @@ export const TalentAssetsScreen: React.FC<TalentAssetsScreenProps> = ({ navigate
     <div>
       <section className="hero-band">
         <div style={{ maxWidth: 1400, margin: '0 auto' }}>
-          <span className="badge badge-yellow"><Gift size={11} /> Benefits and devices</span>
-          <h1 className="hero-title">What you <em>get</em></h1>
+          <h1 className="hero-title">Benefits and assets</h1>
           <p className="hero-subtitle">The benefits the company offers, and the laptop and other devices in your name.</p>
         </div>
       </section>

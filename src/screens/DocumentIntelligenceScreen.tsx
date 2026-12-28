@@ -152,10 +152,9 @@ export const DocumentIntelligenceScreen: React.FC<DocumentIntelligenceScreenProp
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
           <div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
-              <span className="badge badge-yellow"><ScanSearch size={11} /> Document checks</span>
               <span className="badge badge-outline">Not a government check</span>
             </div>
-            <h1 className="hero-title">{isHR ? <>Check and <em>verify</em></> : <>Your ID and <em>certificates</em></>}</h1>
+            <h1 className="hero-title">{isHR ? 'Document checks' : 'Your ID and certificates'}</h1>
             <p className="hero-subtitle">
               {isHR ? 'PAN, Aadhaar, passports and certificates people sent in: Atlas reads the details, you confirm them, and it reminds you before they expire.' : 'Send HR your PAN, Aadhaar, passport or certificates here, and see which are checked or about to expire.'}
             </p>
@@ -202,7 +201,7 @@ export const DocumentIntelligenceScreen: React.FC<DocumentIntelligenceScreenProp
         </div>
 
         {/* KPIs */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
+        <div className="kpi-grid tight">
           {[
             ['All documents', k?.total ?? 0],
             ['To check', k?.requires_review ?? 0],
@@ -212,23 +211,23 @@ export const DocumentIntelligenceScreen: React.FC<DocumentIntelligenceScreenProp
             ['Expiring in 30 days', k?.expiring_soon ?? 0],
             ['Expired', k?.expired ?? 0],
           ].map(([label, val]) => (
-            <div key={String(label)} className="atlas-card card-body">
-              <div className="card-sub" style={{ fontSize: '0.72rem' }}>{label}</div>
-              <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: 4 }} className="tabular-nums">{val}</div>
+            <div key={String(label)} className="kpi-card">
+              <div className="kpi-label">{label}</div>
+              <div className="kpi-value">{val}</div>
             </div>
           ))}
         </div>
 
         {/* Tabs & filters */}
         <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-          <div style={{ display: 'flex', gap: 6 }}>
-            <button type="button" className={`btn btn-sm ${tab === 'queue' ? 'btn-primary' : 'btn-outline'}`} onClick={() => setTab('queue')}>
+          <div className="atlas-tabs" role="tablist" aria-label="Sections" style={{ flex: '1 1 100%', marginBottom: 4 }}>
+            <button type="button" role="tab" aria-selected={tab === 'queue'} className="atlas-tab" onClick={() => setTab('queue')}>
               <FileSearch size={13} /> Verification Queue ({dash?.jobs.length ?? 0})
             </button>
-            <button type="button" className={`btn btn-sm ${tab === 'expiry' ? 'btn-primary' : 'btn-outline'}`} onClick={() => setTab('expiry')}>
+            <button type="button" role="tab" aria-selected={tab === 'expiry'} className="atlas-tab" onClick={() => setTab('expiry')}>
               <Clock size={13} /> Expiry Tracker ({dash?.expiring.length ?? 0})
             </button>
-            <button type="button" className={`btn btn-sm ${tab === 'categories' ? 'btn-primary' : 'btn-outline'}`} onClick={() => setTab('categories')}>
+            <button type="button" role="tab" aria-selected={tab === 'categories'} className="atlas-tab" onClick={() => setTab('categories')}>
               Categories ({categories.length})
             </button>
           </div>

@@ -6,7 +6,6 @@ import {
   GraduationCap,
   Loader2,
   Plus,
-  Sparkles,
   UserPlus,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -107,8 +106,7 @@ export const LmsScreen: React.FC<LmsScreenProps> = () => {
       <section className="hero-band">
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
           <div>
-            <span className="badge badge-yellow" style={{ marginBottom: 6 }}><GraduationCap size={11} /> Learning</span>
-            <h1 className="hero-title">Learn &amp; <em>advance</em></h1>
+            <h1 className="hero-title">Learning</h1>
             <p className="hero-subtitle">
               Short courses from your company, with a certificate when you finish.
             </p>
@@ -136,16 +134,16 @@ export const LmsScreen: React.FC<LmsScreenProps> = () => {
           </div>
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
+        <div className="kpi-grid tight">
           {[
             ['Courses', s?.published_courses ?? 0],
             ['Your courses', s?.my_enrolled ?? 0],
             ['You finished', s?.my_completed ?? 0],
             isHR ? ['Certificates given', certs.length] : ['Your certificates', mine.length],
           ].map(([label, val]) => (
-            <div key={String(label)} className="atlas-card card-body">
-              <div className="card-sub" style={{ fontSize: '0.72rem' }}>{label}</div>
-              <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: 4 }} className="tabular-nums">{val}</div>
+            <div key={String(label)} className="kpi-card">
+              <div className="kpi-label">{label}</div>
+              <div className="kpi-value">{val}</div>
             </div>
           ))}
         </div>
@@ -153,7 +151,6 @@ export const LmsScreen: React.FC<LmsScreenProps> = () => {
         {suggested.length > 0 && (
           <div className="atlas-card card-body stack" style={{ borderLeft: '3px solid var(--kesar-500)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Sparkles size={14} color="var(--kesar-500)" />
               <strong>Suggested for you</strong>
             </div>
             {suggested.map((r) => (

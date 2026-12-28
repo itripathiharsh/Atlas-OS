@@ -189,7 +189,7 @@ export const MentionInput: React.FC<MentionInputProps> = ({
             background: 'var(--atlas-white)'
           }}
         >
-          <div style={{ padding: '4px 12px 6px', fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--atlas-text-secondary)', display: 'flex', alignItems: 'center', gap: 4 }}>
+          <div style={{ padding: '4px 12px 6px', fontSize: 10.5, fontWeight: 700, color: 'var(--atlas-text-secondary)', display: 'flex', alignItems: 'center', gap: 4 }}>
             <AtSign size={12} />
             <span>Mention colleague</span>
           </div>

@@ -290,16 +290,15 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
           <div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
-              <span className="badge badge-yellow">Leave</span>
             </div>
-            <h1 className="hero-title">Time <em>off</em></h1>
+            <h1 className="hero-title">Leave</h1>
             <p className="hero-subtitle">
               The leave you have left, your requests and the holidays.
             </p>
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
             {navigate && (
-              <button type="button" className="btn btn-outline btn-sm" onClick={() => navigate('/attendance')} style={{ background: 'rgba(255,255,255,0.08)', color: '#FFFFFF', borderColor: 'rgba(255,255,255,0.22)' }}>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => navigate('/attendance')}>
                 <Clock size={14} />
                 <span>Attendance</span>
               </button>
@@ -443,7 +442,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
           {/* Weekday header — Monday first */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6, marginBottom: 6 }}>
             {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
-              <div key={d} style={{ textAlign: 'center', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--atlas-text-secondary)' }}>
+              <div key={d} style={{ textAlign: 'center', fontSize: 11, fontWeight: 700, color: 'var(--atlas-text-secondary)' }}>
                 {d}
               </div>
             ))}
@@ -501,7 +500,7 @@ export const LeaveScreen: React.FC<LeaveScreenProps> = ({ navigate }) => {
                 >
                   <span>{d.getDate()}</span>
                   {isToday && (
-                    <span style={{ fontSize: 9, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--atlas-navy)' }}>
+                    <span style={{ fontSize: 9, fontWeight: 800, color: 'var(--atlas-navy)' }}>
                       Today
                     </span>
                   )}

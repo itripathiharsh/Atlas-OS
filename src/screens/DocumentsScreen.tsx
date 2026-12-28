@@ -184,8 +184,7 @@ export const DocumentsScreen: React.FC<DocumentsScreenProps> = ({ navigate }) =>
       <section className="hero-band">
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
           <div>
-            <span className="badge badge-yellow"><FileText size={11} /> Documents</span>
-            <h1 className="hero-title">Policies and <em>your papers</em></h1>
+            <h1 className="hero-title">Documents</h1>
             <p className="hero-subtitle">Company policies everyone should read, and the letters and forms that belong only to you.</p>
           </div>
           {isHR && <button type="button" className="btn btn-primary" onClick={() => openForm()}><Plus size={15} /> Add a document</button>}

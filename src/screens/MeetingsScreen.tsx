@@ -640,10 +640,9 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
           <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 28 }}>
             <div style={{ flex: '1 1 360px' }}>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <span className="badge badge-yellow">Meetings</span>
                 <span className="badge">All times IST</span>
               </div>
-              <h1 className="hero-title">Meetings that <em>matter</em></h1>
+              <h1 className="hero-title">Meetings</h1>
               <p className="hero-subtitle">Agenda, Google Meet link, notes, decisions and follow-ups — kept together for every meeting.</p>
               <div style={{ display: 'flex', gap: 8, marginTop: 18, flexWrap: 'wrap', alignItems: 'center' }}>
                 {canCreateMeeting && (
@@ -798,7 +797,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
     <div>
       <section className="hero-band">
         <div style={{ maxWidth: 1400, margin: '0 auto' }}>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate('/meetings')} style={{ marginLeft: -8, marginBottom: 8, color: 'rgba(255,255,255,0.7)' }}>
+          <button type="button" className="project-back" onClick={() => navigate('/meetings')}>
             <ArrowLeft size={14} /> All meetings
           </button>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 24, flexWrap: 'wrap' }}>
@@ -832,7 +831,7 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
               ) : (
                 <>
                   <h1 className="hero-title">{currentMeeting.title}</h1>
-                  <div style={{ display: 'flex', gap: 18, marginTop: 12, flexWrap: 'wrap', fontSize: '0.84rem', color: 'rgba(255,255,255,0.72)' }}>
+                  <div style={{ display: 'flex', gap: 18, marginTop: 12, flexWrap: 'wrap', fontSize: '0.84rem', color: 'var(--band-ink-2)' }}>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <Calendar size={14} /> {detailDate ? detailDate.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }) : currentMeeting.date}
                     </span>
@@ -1050,8 +1049,8 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
               <div>
-                <h4 style={{ fontSize: 13, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--atlas-text-secondary)', marginBottom: 8 }}>
-                  Summary Notes
+                <h4 style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-text-secondary)', marginBottom: 8 }}>
+                  Summary
                 </h4>
                 {currentMeeting.summary ? (
                   <div style={{ fontSize: 14, color: 'var(--atlas-text-body)', lineHeight: 1.65, whiteSpace: 'pre-wrap', background: 'var(--atlas-bg)', padding: '14px 16px', borderRadius: 8, border: '1px solid var(--atlas-grey)' }}>
@@ -1065,8 +1064,8 @@ export const MeetingsScreen: React.FC<MeetingsScreenProps> = ({
               </div>
 
               <div>
-                <h4 style={{ fontSize: 13, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--atlas-text-secondary)', marginBottom: 8 }}>
-                  Agenda Topics
+                <h4 style={{ fontSize: 13, fontWeight: 700, color: 'var(--atlas-text-secondary)', marginBottom: 8 }}>
+                  Agenda
                 </h4>
                 {currentMeeting.agenda && currentMeeting.agenda.length > 0 ? (
                   <ul style={{ paddingLeft: 20, margin: 0, fontSize: 13.5, color: 'var(--atlas-text-body)', lineHeight: 1.6 }}>

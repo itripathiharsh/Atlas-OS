@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   AlertCircle, ArrowRight, CalendarDays, CheckCircle2, Clock, FileText, Flag, FolderKanban, Gavel, Handshake,
-  Inbox, Link2Off, Loader2, RefreshCw, Sparkles, Users, Video, type LucideIcon,
+  Inbox, Link2Off, Loader2, RefreshCw, Users, Video, type LucideIcon,
 } from 'lucide-react';
 import { CountUp } from '../components/motion';
 import { ChartCard, DataTable, Donut, SliceTable } from '../components/charts/Charts';
@@ -18,6 +18,9 @@ import { LATE, NO_SERIES, openByDue, timeUsed, trends } from '../lib/workInsight
 import { AtlasDialog } from '../components/AtlasDialog';
 import { MarkdownViewer } from '../components/MarkdownViewer';
 import { UserAvatar } from '../components/UserAvatar';
+import { PeopleGroupsCard } from '../components/PeopleGroupsCard';
+import { usersService } from '../services/usersService';
+import { groupCounts } from '../lib/peopleGroups';
 
 const NEED: Record<NeedsYou['kind'], [LucideIcon, string]> = {
   decision: [Gavel, 'kesar'], approvals: [Inbox, 'kesar'], stuck: [Link2Off, 'danger'], notes: [FileText, 'indigo'], partner: [Handshake, 'warn'],
@@ -252,12 +255,16 @@ export const CEOCommandCenterScreen: React.FC<CEOCommandCenterScreenProps> = ({
     }
   };
 
+  const [staff, setStaff] = useState<string[]>([]);
+  const departments = useMemo(() => groupCounts(staff), [staff]);
+
   const loadData = async (isManualRefresh = false) => {
     if (isManualRefresh) setRefreshing(true);
     else setLoading(true);
     setError(null);
     try {
-      const [res, asked] = await Promise.all([ceoService.getCEOCommandCenterData(), workflowService.getInstances().catch(() => [])]);
+      const [res, asked, people] = await Promise.all([ceoService.getCEOCommandCenterData(), workflowService.getInstances().catch(() => []), usersService.getStaffDirectory().catch(() => [])]);
+      setStaff(people.map((p) => p.department || 'No department'));
       setData(res);
       setRequests(asked);
     } catch (err: any) {
@@ -356,16 +363,15 @@ export const CEOCommandCenterScreen: React.FC<CEOCommandCenterScreenProps> = ({
         <div className="cc-hero">
           <div>
             <div className="cc-tags">
-              <span className="badge badge-yellow">Command centre</span>
-              <span className="badge badge-success"><span className="live-dot" /> Updated {lastRefreshed}</span>
+              <span className="badge">Updated {lastRefreshed}</span>
             </div>
             <h1 className="hero-title">
-              {mine ? <>{mine} thing{mine === 1 ? ' needs' : 's need'} <em>you</em></> : calm ? <>All clear, <em>{firstName}</em></> : <>Nothing waits for <em>you</em></>}
+              {mine ? <>{mine} thing{mine === 1 ? ' needs' : 's need'} you</> : calm ? `All clear, ${firstName}` : 'Nothing waits for you'}
             </h1>
             <p className="hero-subtitle">{situation(snapshot)}</p>
             <div className="ins-actions">
               <button type="button" className="btn btn-primary" onClick={() => { setShowAskAtlasModal(true); setAiAnswer(null); }}>
-                <Sparkles size={15} /> Brief me
+                Brief me
               </button>
               <button type="button" className="btn btn-outline" onClick={() => loadData(true)} disabled={refreshing}>
                 <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} /> {refreshing ? 'Refreshing…' : 'Refresh'}
@@ -394,6 +400,7 @@ export const CEOCommandCenterScreen: React.FC<CEOCommandCenterScreenProps> = ({
               views={{ donut: () => <Donut label="Open tasks" slices={byDue.filter((x) => x.value > 0)} center="open tasks" format={String} />, table: () => <SliceTable head="Due" slices={byDue} format={String} unit="Tasks" /> }}
             />
           </div>
+          <PeopleGroupsCard title="Everyone, by department" sub={`${staff.length} ${staff.length === 1 ? 'person works' : 'people work'} here today`} groups={departments} action={<button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate('/people')}>Open the directory</button>} />
           <div className="chart-grid-3">
             <ComingUpCard items={comingUp(data, today)} today={today} navigate={navigate} />
             <PartnersCard partners={partnerships} today={today} navigate={navigate} />

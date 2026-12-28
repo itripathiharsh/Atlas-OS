@@ -1,5 +1,4 @@
 import React from 'react';
-import { ArrowLeft } from 'lucide-react';
 import { AtlasLogo } from '../components/AtlasLogo';
 import { HVT_SITE } from '../components/ByHVT';
 import '../styles/landing.css';
@@ -7,11 +6,12 @@ import '../styles/landing.css';
 /** Who owns Atlas and what people may do with it. Open to everyone, signed in or not. LICENSE says the same for the code. */
 const TermsScreen: React.FC<{ navigate: (path: string) => void; signedIn?: boolean }> = ({ navigate, signedIn }) => (
   <div className="lp">
-    <main className="lp-terms">
+    <main className="lp-page">
       <header>
-        <button type="button" className="lp-logo" onClick={() => navigate('/welcome')} aria-label="Atlas home"><AtlasLogo size="md" theme="dark" /></button>
-        <button type="button" className="lp-btn glass sm" onClick={() => navigate(signedIn ? '/my-work' : '/login')}><ArrowLeft size={14} /> {signedIn ? 'Back to Atlas' : 'Sign in'}</button>
+        <button type="button" className="lp-logo" onClick={() => navigate('/welcome')} aria-label="Atlas home"><AtlasLogo size="sm" theme="light" /></button>
+        <button type="button" className="lp-btn plain" onClick={() => navigate(signedIn ? '/my-work' : '/login')}>{signedIn ? 'Back to Atlas' : 'Sign in'}</button>
       </header>
+      <div className="lp-terms-text">
       <h1>Terms of use</h1>
       <p className="lead">Atlas belongs to Harsh Vardhan Tripathi. Nobody may use, copy or share it without a signed agreement.</p>
 
@@ -61,6 +61,7 @@ const TermsScreen: React.FC<{ navigate: (path: string) => void; signedIn?: boole
         <span>© 2026 Harsh Vardhan Tripathi. All rights reserved.</span>
         <span>Last updated 27 December 2026</span>
       </footer>
+      </div>
     </main>
   </div>
 );

@@ -99,10 +99,9 @@ export const IntegrationHubScreen: React.FC<IntegrationHubScreenProps> = ({ navi
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
           <div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
-              <span className="badge badge-yellow"><Plug size={11} /> Integration Hub</span>
               <span className="badge badge-outline">Core API keys: {dash?.core_api_keys_count ?? 0} · Webhooks: {dash?.core_webhooks_count ?? 0}</span>
             </div>
-            <h1 className="hero-title">Connect <em>everything</em></h1>
+            <h1 className="hero-title">Integrations</h1>
             <p className="hero-subtitle">
               Connect Atlas to the other tools your company uses. A connection shows as waiting until its real keys are added.
             </p>
@@ -148,14 +147,14 @@ export const IntegrationHubScreen: React.FC<IntegrationHubScreenProps> = ({ navi
           </span>
         </div>
 
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <div className="atlas-tabs" role="tablist" aria-label="Sections">
           {([
             ['connectors', `Connectors (${dash?.catalog.length ?? 0})`],
             ['jobs', `Sync Jobs (${dash?.jobs.length ?? 0})`],
             ['logs', `Execution Logs (${dash?.logs.length ?? 0})`],
             ['mappings', `Field Mappings (${dash?.mappings.length ?? 0})`],
           ] as const).map(([k, label]) => (
-            <button key={k} type="button" className={`btn btn-sm ${tab === k ? 'btn-primary' : 'btn-outline'}`} onClick={() => setTab(k)}>{label}</button>
+            <button key={k} type="button" role="tab" aria-selected={tab === k} className="atlas-tab" onClick={() => setTab(k)}>{label}</button>
           ))}
         </div>
 

@@ -169,10 +169,9 @@ export const PerformanceOkrsScreen: React.FC<PerformanceOkrsScreenProps> = ({ na
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
           <div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
-              <span className="badge badge-yellow"><Target size={11} /> Performance and OKRs</span>
               <span className="badge">{quarter}</span>
             </div>
-            <h1 className="hero-title">Goals you can <em>measure</em></h1>
+            <h1 className="hero-title">Goals and OKRs</h1>
             <p className="hero-subtitle">Set a goal, tick off its steps, and the progress counts itself. Your reviews, feedback and skills are here too.</p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

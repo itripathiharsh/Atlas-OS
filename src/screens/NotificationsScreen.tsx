@@ -199,16 +199,17 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ naviga
   const blocked = pushStatus.permission === 'denied';
 
   return (
-    <div className="page-container inbox">
-      <header className="inbox-head">
-        <div>
-          <h1>Notifications</h1>
-          <p>{loading ? 'Loading…' : unreadCount > 0 ? `${unreadCount} new for you` : 'You are all caught up'}</p>
+    <div>
+      <section className="hero-band">
+        <div className="hero-row">
+          <div>
+            <h1 className="hero-title">Notifications</h1>
+            <p className="hero-subtitle">{loading ? 'Loading…' : unreadCount > 0 ? `${unreadCount} new for you.` : 'You are all caught up.'}</p>
+          </div>
+          {unreadCount > 0 && <button type="button" className="btn btn-outline" onClick={markAllRead}><CheckCheck size={15} /> Mark all as read</button>}
         </div>
-        {unreadCount > 0 && (
-          <button type="button" className="btn btn-outline btn-sm" onClick={markAllRead}><CheckCheck size={14} /> Mark all as read</button>
-        )}
-      </header>
+      </section>
+      <div className="page-container inbox">
 
       {error && (
         <div role="alert" className="list-row tone-danger">
@@ -291,6 +292,7 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ naviga
           )}
           <button type="button" className="inbox-link" onClick={() => navigate('/settings')}>Choose what you get in Settings</button>
         </aside>
+      </div>
       </div>
     </div>
   );

@@ -387,7 +387,7 @@ export const ExtensionsScreen: React.FC<ExtensionsScreenProps> = ({ navigate }) 
       <section className="hero-band">
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 24 }}>
           <div style={{ flex: '1 1 440px' }}>
-            <h1 className="hero-title" style={{ marginTop: 0 }}>Plug in <em>more</em></h1>
+            <h1 className="hero-title" style={{ marginTop: 0 }}>Add-ons</h1>
             <p className="hero-subtitle">
               Choose what your organisation uses. Turning something off hides it for everyone and never deletes its data.
             </p>

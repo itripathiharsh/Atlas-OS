@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Sparkles,
   X,
   Maximize2,
   Minimize2,
@@ -37,7 +36,6 @@ import { EchoNeedsKey, NEEDS_KEY_TEXT, isNeedsKey } from './EchoNeedsKey';
 
 interface EchoWidgetProps {
   isOpen: boolean;
-  onOpen: () => void;
   onClose: () => void;
   currentPath: string;
   onAddKey: () => void;
@@ -206,7 +204,7 @@ const ShimmerActivity: React.FC<{
   );
 };
 
-export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose, currentPath, onAddKey }) => {
+export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onClose, currentPath, onAddKey }) => {
   const { user } = useAuth();
   const [expanded, setExpanded] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -528,7 +526,7 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
           50% { transform: scale(1.25); opacity: 0.45; }
         }
         .echo-shimmer-text {
-          background: linear-gradient(90deg, var(--text-secondary) 0%, #FFB070 45%, var(--text-secondary) 100%);
+          background: linear-gradient(90deg, var(--text-muted) 0%, var(--text-primary) 45%, var(--text-muted) 100%);
           background-size: 200% 100%;
           -webkit-background-clip: text;
           background-clip: text;
@@ -549,37 +547,6 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
         }
       `}</style>
 
-      {!isOpen && (
-        <button
-          type="button"
-          onClick={onOpen}
-          className="echo-float"
-          aria-label="Open Atlas Echo"
-          title="Open Atlas Echo"
-          style={{
-            position: 'fixed',
-            right: 22,
-            bottom: 22,
-            zIndex: 900,
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '0.72rem 1.08rem',
-            borderRadius: 999,
-            border: '1px solid rgba(255,176,112,0.45)',
-            background: 'var(--surface-stage)',
-            color: '#fff',
-            fontWeight: 600,
-            fontSize: '0.86rem',
-            boxShadow: '0 10px 28px rgba(0,0,0,0.3)',
-            cursor: 'pointer',
-          }}
-        >
-          <Sparkles size={16} color="#FFB070" />
-          <span>Atlas Echo</span>
-        </button>
-      )}
-
       {isOpen && (
         <section
           role="dialog"
@@ -596,7 +563,7 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
             borderRadius: 'var(--radius-xl)',
             background: 'var(--surface-card)',
             border: '1px solid var(--border-strong, var(--border-subtle))',
-            boxShadow: '0 24px 64px rgba(0,0,0,0.36)',
+            boxShadow: 'var(--shadow-glass)',
             overflow: 'hidden',
           }}
         >
@@ -613,7 +580,6 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-              <Sparkles size={16} color="#FFB070" />
               <div>
                 <div style={{ fontWeight: 700, fontSize: '0.94rem', lineHeight: 1.2 }}>Atlas Echo</div>
                 <div style={{ fontSize: '0.68rem', opacity: 0.72 }}>Your AI helper in Atlas</div>
@@ -809,7 +775,6 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
                         style={{ cursor: 'pointer', textAlign: 'left', border: '1px solid var(--border-subtle)', padding: '9px 11px' }}
                         onClick={() => sendPrompt(p)}
                       >
-                        <Sparkles size={13} color="var(--kesar-500)" />
                         <span className="list-row-main" style={{ fontSize: '0.82rem' }}>{p}</span>
                       </button>
                     ))}
@@ -1002,7 +967,7 @@ export const EchoWidget: React.FC<EchoWidgetProps> = ({ isOpen, onOpen, onClose,
                             aria-label="Thumbs down"
                             title="Not helpful"
                             onClick={() => void rateMessage(m, -1)}
-                            style={{ width: 24, height: 24, color: feedbackMap[m.id]?.rating === -1 ? '#ef4444' : 'var(--text-muted)' }}
+                            style={{ width: 24, height: 24, color: feedbackMap[m.id]?.rating === -1 ? 'var(--status-danger)' : 'var(--text-muted)' }}
                           >
                             <ThumbsDown size={12} />
                           </button>

@@ -1,107 +1,51 @@
-import React, { useId } from 'react';
+import React from 'react';
 
 interface AtlasLogoProps {
   size?: 'sm' | 'md' | 'lg' | 'xl';
   showWordmark?: boolean;
-  showBadge?: boolean;
-  /** 'dark' = placed on a dark surface (white wordmark); 'light' = on light surface; 'auto' follows theme ink. */
+  /** 'dark' = placed on a dark surface; 'light' = on a map colour, always ink; 'auto' follows the theme. */
   theme?: 'dark' | 'light' | 'auto';
   className?: string;
   onClick?: () => void;
 }
 
 const SIZES = {
-  sm: { box: 30, icon: 17, radius: 9, fontSize: 17, gap: 9 },
-  md: { box: 36, icon: 20, radius: 11, fontSize: 20, gap: 10 },
-  lg: { box: 46, icon: 26, radius: 13, fontSize: 25, gap: 12 },
-  xl: { box: 58, icon: 32, radius: 16, fontSize: 32, gap: 14 },
+  sm: { box: 26, fontSize: 19, gap: 9 },
+  md: { box: 32, fontSize: 23, gap: 11 },
+  lg: { box: 40, fontSize: 29, gap: 13 },
+  xl: { box: 52, fontSize: 38, gap: 16 },
 };
 
-/** The Atlas mark: an "A" peak with a saffron→gulabi sunrise gradient on an ink tile. */
-export const AtlasMark: React.FC<{ size?: number; radius?: number; iconSize?: number }> = ({ size = 36, radius = 11, iconSize = 20 }) => {
-  const gid = useId().replace(/:/g, '');
-  return (
-    <span
-      className="atlas-mark"
-      style={{
-        width: size,
-        height: size,
-        borderRadius: radius,
-        background: 'linear-gradient(160deg, #26262C 0%, #121214 100%)',
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        flexShrink: 0,
-        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14), 0 1px 2px rgba(0,0,0,0.2), 0 6px 16px -6px rgba(242,107,29,0.55)',
-      }}
-    >
-      <svg width={iconSize} height={iconSize} viewBox="0 0 32 32" fill="none" aria-hidden="true">
-        <defs>
-          <linearGradient id={`a-${gid}`} x1="6" y1="6" x2="26" y2="27" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#FFB070" />
-            <stop offset="0.5" stopColor="#F26B1D" />
-            <stop offset="1" stopColor="#E5487A" />
-          </linearGradient>
-        </defs>
-        <path d="M16 4.5 26.5 27h-5.1L16 14.6 10.6 27H5.5Z" fill={`url(#a-${gid})`} />
-        <path d="M11.9 22.4h8.2" stroke="#121214" strokeWidth="2.2" strokeLinecap="round" />
-      </svg>
-    </span>
-  );
-};
+/** The Atlas mark: a flat ink "A" on a map-yellow tile. The favicon in index.html is the same drawing. */
+export const AtlasMark: React.FC<{ size?: number }> = ({ size = 32 }) => (
+  <svg className="atlas-mark" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" style={{ flexShrink: 0, display: 'block' }}>
+    <rect width="32" height="32" rx="4" fill="#FFD54A" />
+    <path d="M12.9 5.5h6.2L27 26.5h-5.7l-1.4-4.1h-7.8l-1.4 4.1H5Zm.7 12.5h4.8L16 10.9Z" fill="#14222B" />
+  </svg>
+);
 
-export const AtlasLogo: React.FC<AtlasLogoProps> = ({
-  size = 'md',
-  showWordmark = true,
-  showBadge = false,
-  theme = 'auto',
-  className = '',
-  onClick,
-}) => {
+export const AtlasLogo: React.FC<AtlasLogoProps> = ({ size = 'md', showWordmark = true, theme = 'auto', className = '', onClick }) => {
   const config = SIZES[size];
-  const textColor = theme === 'dark' ? '#FFFFFF' : 'var(--text-primary)';
-
   const content = (
     <>
-      <AtlasMark size={config.box} radius={config.radius} iconSize={config.icon} />
+      <AtlasMark size={config.box} />
       {showWordmark && (
-        <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 7 }}>
-          <span
-            style={{
-              fontFamily: 'var(--font-display)',
-              fontSize: config.fontSize,
-              fontWeight: 650,
-              letterSpacing: '-0.045em',
-              color: textColor,
-              lineHeight: 1,
-            }}
-          >
-            atlas
-          </span>
-          {showBadge && (
-            <span
-              style={{
-                fontFamily: 'var(--font-editorial)',
-                fontStyle: 'italic',
-                fontSize: Math.round(config.fontSize * 0.78),
-                color: theme === 'dark' ? '#FFC9A6' : 'var(--accent-gold-bright)',
-                lineHeight: 1,
-              }}
-            >
-              people
-            </span>
-          )}
+        <span
+          style={{
+            fontSize: config.fontSize,
+            fontWeight: 780,
+            fontStretch: '116%',
+            letterSpacing: '-0.02em',
+            color: theme === 'dark' ? '#FFFFFF' : theme === 'light' ? 'var(--ink)' : 'var(--text-primary)',
+            lineHeight: 1,
+          }}
+        >
+          Atlas
         </span>
       )}
     </>
   );
-
-  const style: React.CSSProperties = {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: config.gap,
-    userSelect: 'none',
-  };
+  const style: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: config.gap, userSelect: 'none' };
 
   if (onClick) {
     return (
@@ -116,7 +60,6 @@ export const AtlasLogo: React.FC<AtlasLogoProps> = ({
       </button>
     );
   }
-
   return (
     <div className={`atlas-brand-lockup ${className}`} style={style}>
       {content}

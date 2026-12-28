@@ -251,44 +251,20 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
   };
 
   return (
-    <div className="page-container">
-      {/* Top Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, flexWrap: 'wrap', gap: 16 }}>
-        <div>
-          <h1 style={{ fontSize: 24, marginBottom: 4, color: 'var(--atlas-navy)', fontWeight: 700 }}>
-            News and discussions
-          </h1>
-          <p style={{ fontSize: 13.5, color: 'var(--atlas-text-secondary)' }}>
-            Company announcements, and channels where teams talk.
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          <div style={{ display: 'flex', background: 'var(--atlas-surface-muted)', borderRadius: 6, padding: 3, gap: 2 }}>
-            <button
-              className={`btn btn-sm ${view === 'announcements' ? 'btn-secondary' : 'btn-ghost'}`}
-              onClick={() => setView('announcements')}
-              style={{ gap: 6, fontWeight: view === 'announcements' ? 700 : 500 }}
-            >
-              <Radio size={13} color={view === 'announcements' ? 'var(--accent-gold-bright)' : 'currentColor'} />
-              <span>Announcements</span>
-            </button>
-            <button
-              className={`btn btn-sm ${view === 'discussions' ? 'btn-secondary' : 'btn-ghost'}`}
-              onClick={() => setView('discussions')}
-              style={{ gap: 6, fontWeight: view === 'discussions' ? 700 : 500 }}
-            >
-              <MessageSquare size={13} color={view === 'discussions' ? 'var(--accent-gold-bright)' : 'currentColor'} />
-              <span>Discussions</span>
-            </button>
+    <div>
+      <section className="hero-band">
+        <div className="hero-row">
+          <div>
+            <h1 className="hero-title">Announcements</h1>
+            <p className="hero-subtitle">Company news, and channels where teams talk.</p>
           </div>
-
-          {canPostBroadcast && (
-            <button className="btn btn-primary btn-sm" onClick={openCreate} style={{ gap: 6 }}>
-              <Plus size={14} />
-              <span>Post Broadcast</span>
-            </button>
-          )}
+          {canPostBroadcast && <button type="button" className="btn btn-primary" onClick={openCreate}><Plus size={15} /> New announcement</button>}
         </div>
+      </section>
+      <div className="page-container">
+      <div className="atlas-tabs" role="tablist" aria-label="Announcements and discussions">
+        <button type="button" role="tab" aria-selected={view === 'announcements'} className="atlas-tab" onClick={() => setView('announcements')}>Announcements</button>
+        <button type="button" role="tab" aria-selected={view === 'discussions'} className="atlas-tab" onClick={() => setView('discussions')}>Discussions</button>
       </div>
 
       {view === 'announcements' ? (
@@ -347,8 +323,8 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
           {/* Channels Sidebar */}
           <div className="atlas-card" style={{ padding: 16, display: 'flex', flexDirection: 'column', height: '620px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-              <h3 style={{ fontSize: 12, textTransform: 'uppercase', color: 'var(--atlas-text-secondary)', fontWeight: 700, letterSpacing: '0.05em' }}>
-                Discussion Channels
+              <h3 style={{ fontSize: 15 }}>
+                Channels
               </h3>
               <span className="badge badge-navy" style={{ fontSize: 10 }}>
                 {channelsList.length}
@@ -406,8 +382,8 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
                         border: 'none',
                         padding: '10px 12px',
                         borderRadius: 8,
-                        background: isSelected ? 'var(--accent-indigo)' : 'transparent',
-                        color: isSelected ? '#FFFFFF' : 'var(--atlas-navy)',
+                        background: isSelected ? 'var(--zone)' : 'transparent',
+                        color: isSelected ? 'var(--band-ink)' : 'var(--atlas-navy)',
                         cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
@@ -642,6 +618,7 @@ export const CommunicationScreen: React.FC<CommunicationScreenProps> = ({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };

@@ -198,15 +198,14 @@ export const AvailabilityScreen: React.FC<AvailabilityScreenProps> = ({
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
           <div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
-              <span className="badge badge-yellow">Availability</span>
             </div>
-            <h1 className="hero-title">Who’s <em>around</em></h1>
+            <h1 className="hero-title">Availability</h1>
             <p className="hero-subtitle">
               Set your status and see who is free, busy or on leave today.
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-outline btn-sm" onClick={() => navigate('/leave')} style={{ background: 'rgba(255,255,255,0.08)', color: '#FFFFFF', borderColor: 'rgba(255,255,255,0.22)' }}>
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => navigate('/leave')}>
               <Calendar size={14} />
               <span>My leave</span>
             </button>
@@ -290,46 +289,16 @@ export const AvailabilityScreen: React.FC<AvailabilityScreenProps> = ({
         </div>
       )}
 
-      {/* Status Banner */}
-      <div className="atlas-card" style={{ padding: 20, marginBottom: 24, background: 'linear-gradient(135deg, #14213D 0%, #1E3159 100%)', color: '#FFF' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 14 }}>
-          <div>
-            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent-gold-bright)', textTransform: 'uppercase', marginBottom: 4 }}>
-              My status
-            </div>
-            <h2 style={{ fontSize: 20, color: '#FFF', }}>
-              {currentStatus === 'available' ? 'Available' : currentStatus === 'focus' ? 'Focusing' : 'Away'}
-            </h2>
-            <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.7)', marginTop: 4 }}>
-              {user?.location || 'Location not set'}
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {[
-              { id: 'available', label: 'Available', color: 'var(--status-active)' },
-              { id: 'focus', label: 'Focusing', color: 'var(--accent-gold-bright)' },
-              { id: 'away', label: 'Away', color: '#94A3B8' }
-            ].map((st) => {
-              const active = currentStatus === st.id;
-              return (
-                <button
-                  type="button"
-                  key={st.id}
-                  aria-pressed={active}
-                  onClick={() => handleStatusChange(st.id as any)}
-                  className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`}
-                  style={!active ? {
-                    background: 'rgba(255,255,255,0.12)',
-                    color: '#FFFFFF',
-                    borderColor: 'rgba(255,255,255,0.22)',
-                  } : undefined}
-                >
-                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: active ? '#090D16' : st.color, display: 'inline-block' }} />
-                  <span>{st.label}</span>
-                </button>
-              );
-            })}
-          </div>
+      {/* My status */}
+      <div className="card-header" style={{ padding: '0 0 1rem', marginBottom: 24 }}>
+        <div>
+          <h2>You are {currentStatus === 'available' ? 'available' : currentStatus === 'focus' ? 'focusing' : 'away'}</h2>
+          <p className="card-sub">{user?.location || 'Location not set'}</p>
+        </div>
+        <div className="seg" role="group" aria-label="My status">
+          {([['available', 'Available'], ['focus', 'Focusing'], ['away', 'Away']] as const).map(([id, label]) => (
+            <button type="button" key={id} aria-pressed={currentStatus === id} onClick={() => handleStatusChange(id as any)}>{label}</button>
+          ))}
         </div>
       </div>
 

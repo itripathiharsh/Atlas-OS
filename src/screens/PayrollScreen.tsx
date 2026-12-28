@@ -205,15 +205,14 @@ export const PayrollScreen: React.FC<PayrollScreenProps> = () => {
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 24 }}>
           <div style={{ flex: '1 1 360px' }}>
             <div style={{ display: 'flex', gap: 8, marginBottom: 4 }}>
-              <span className="badge badge-yellow">Payroll</span>
               <span className="badge">{financialYear()}</span>
             </div>
             <h1 className="hero-title">
-              {view === 'company' ? <>Company <em>payroll</em></> : <>Your pay, <em>clearly</em> explained</>}
+              {view === 'company' ? 'Company payroll' : 'Your pay'}
             </h1>
             <p className="hero-subtitle">{view === 'company'
               ? canPay ? 'Set salaries, calculate the month, check what everyone gets, then pay.' : `Everyone’s salaries and each month’s payroll. ${payerFor(rights)} calculates and pays it.`
-              : 'Payslips with every rupee accounted for — Basic, HRA, EPF, Professional Tax and TDS.'}</p>
+              : 'Every payslip, line by line: Basic, HRA, EPF, Professional Tax and TDS.'}</p>
             {view === 'mine' && latestSlip && (
               <div style={{ display: 'flex', gap: 8, marginTop: 18, flexWrap: 'wrap' }}>
                 <button type="button" className="btn btn-primary" onClick={() => setSelectedSlip(latestSlip)}>
@@ -228,21 +227,22 @@ export const PayrollScreen: React.FC<PayrollScreenProps> = () => {
 
           {view === 'mine' && latest && latestSlip && (
             <div style={{ minWidth: 300, flex: '0 1 420px' }}>
-              <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.6)' }}>
+              <div style={{ fontSize: '0.75rem', color: 'var(--band-ink-2)' }}>
                 Take-home · {latestSlip.period} {latestSlip.status === 'paid' ? '· credited' : '· scheduled'}
               </div>
-              <div className="tabular-nums" style={{ fontSize: 'clamp(2.2rem, 1.6rem + 2vw, 3.1rem)', fontWeight: 600, letterSpacing: '-0.05em', lineHeight: 1.05, margin: '4px 0 12px' }}>
-                <CountUp value={latestSlip.net_pay} format={formatINR} duration={1200} />
+              <div className="tabular-nums" style={{ fontSize: 'clamp(2.2rem, 1.6rem + 2vw, 3.1rem)', fontWeight: 760, letterSpacing: '-0.02em', lineHeight: 1.05, margin: '4px 0 12px' }}>
+                <CountUp value={latestSlip.net_pay} format={formatINR} />
               </div>
-              <div style={{ display: 'flex', height: 10, borderRadius: 99, overflow: 'hidden', background: 'rgba(255,255,255,0.08)' }} aria-hidden="true">
-                <span className="progress-fill" style={{ width: `${(latestSlip.net_pay / latest.gross) * 100}%`, borderRadius: 0 }} />
-                <span style={{ width: `${(latest.tds / latest.gross) * 100}%`, background: 'rgba(255,255,255,0.38)' }} />
-                <span style={{ width: `${((latest.deductions - latest.tds) / latest.gross) * 100}%`, background: '#2CC4B8' }} />
+              {/* Where the money went, in three shades of the header's ink. */}
+              <div style={{ display: 'flex', gap: 2, height: 14 }} aria-hidden="true">
+                <span style={{ width: `${(latestSlip.net_pay / latest.gross) * 100}%`, background: 'var(--band-ink)' }} />
+                <span style={{ width: `${(latest.tds / latest.gross) * 100}%`, background: 'color-mix(in oklab, var(--band-ink) 55%, transparent)' }} />
+                <span style={{ width: `${((latest.deductions - latest.tds) / latest.gross) * 100}%`, background: 'color-mix(in oklab, var(--band-ink) 25%, transparent)' }} />
               </div>
-              <div style={{ display: 'flex', gap: 14, marginTop: 8, fontSize: '0.72rem', color: 'rgba(255,255,255,0.65)', flexWrap: 'wrap' }}>
-                <span>● Take-home {Math.round((latestSlip.net_pay / latest.gross) * 100)}%</span>
-                <span style={{ color: 'rgba(255,255,255,0.8)' }}>● TDS {formatINRCompact(latest.tds)}</span>
-                <span style={{ color: '#7FE3DA' }}>● PF and other {formatINRCompact(latest.deductions - latest.tds)}</span>
+              <div style={{ display: 'flex', gap: 18, marginTop: 8, fontSize: '0.8125rem', color: 'var(--band-ink-2)', flexWrap: 'wrap' }}>
+                <span>Take-home {Math.round((latestSlip.net_pay / latest.gross) * 100)}%</span>
+                <span>TDS {formatINRCompact(latest.tds)}</span>
+                <span>PF and other {formatINRCompact(latest.deductions - latest.tds)}</span>
               </div>
             </div>
           )}
@@ -333,10 +333,8 @@ export const PayrollScreen: React.FC<PayrollScreenProps> = () => {
                             height: `${h}%`,
                             display: 'flex',
                             flexDirection: 'column-reverse',
-                            borderRadius: 8,
+                            borderRadius: 'var(--radius-xs)',
                             overflow: 'hidden',
-                            animation: `growY 900ms var(--ease-out) ${i * 70}ms both`,
-                            transformOrigin: 'bottom',
                           }}
                         >
                           <span style={{ flex: s.net_pay, background: 'var(--brand-gradient)' }} />
@@ -575,21 +573,12 @@ export const PayrollScreen: React.FC<PayrollScreenProps> = () => {
                   </div>
                 </div>
 
-                <div
-                  style={{
-                    position: 'relative',
-                    overflow: 'hidden',
-                    padding: '1rem 1.25rem',
-                    borderRadius: 'var(--radius-md)',
-                    background: 'var(--surface-stage)',
-                    color: '#fff',
-                  }}
-                >
-                  <div style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.6)' }}>Net pay</div>
-                  <div className="tabular-nums" style={{ fontSize: '2rem', fontWeight: 600, letterSpacing: '-0.04em' }}>
+                <div style={{ paddingTop: '0.9rem', borderTop: '2px solid var(--text-primary)' }}>
+                  <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>Net pay</div>
+                  <div className="tabular-nums" style={{ fontSize: '2.1rem', fontWeight: 760, letterSpacing: '-0.02em', lineHeight: 1.15 }}>
                     {formatINR(selectedSlip.net_pay)}
                   </div>
-                  <div className="font-serif-accent" style={{ fontSize: '0.98rem', color: '#FFC9A6' }}>
+                  <div style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
                     Rupees {rupeesInWords(selectedSlip.net_pay)} only
                   </div>
                 </div>

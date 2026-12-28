@@ -52,8 +52,7 @@ export const ImportExportScreen: React.FC<ImportExportScreenProps> = () => {
       <section className="hero-band">
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
           <div>
-            <span className="badge badge-yellow"><Upload size={11} /> Import &amp; Data Migration</span>
-            <h1 className="hero-title">Bulk import &amp; <em>backup</em></h1>
+            <h1 className="hero-title">Import and backup</h1>
             <p className="hero-subtitle">Map CSV columns, detect duplicates, review dry-run validation reports, or export your organisation backup JSON.</p>
           </div>
           <button type="button" className="btn btn-outline btn-sm" onClick={async () => {

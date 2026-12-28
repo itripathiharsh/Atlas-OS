@@ -1,26 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  ArrowRight,
-  ArrowUpRight,
-  Banknote,
-  Briefcase,
-  CalendarDays,
-  Check,
-  Clock3,
-  FileLock2,
-  Fingerprint,
-  KeyRound,
-  LayoutGrid,
-  ListChecks,
-  ScrollText,
-  ShieldCheck,
-  Sparkles,
-  Target,
-  Users,
-} from 'lucide-react';
 import { AtlasLogo } from '../components/AtlasLogo';
-import { AtlasLockup } from '../components/AtlasLockup';
 import { ByHVT, HVT_SITE } from '../components/ByHVT';
+import { PeopleStage } from '../three/PeopleStage';
+import type { Focus, Formation } from '../three/PeopleScene';
 import '../styles/landing.css';
 
 interface Props {
@@ -28,650 +10,213 @@ interface Props {
   signedIn?: boolean;
 }
 
-/* ------------------------------------------------------------------ helpers */
-
-/** Counts up once when scrolled into view. */
-const Count: React.FC<{ to: number; prefix?: string; suffix?: string; decimals?: number; locale?: string }> = ({
-  to, prefix = '', suffix = '', decimals = 0, locale = 'en-GB',
-}) => {
-  const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const fmt = (n: number) => prefix + n.toLocaleString(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) + suffix;
-    el.textContent = fmt(0);
-    let raf = 0;
-    const io = new IntersectionObserver(([e]) => {
-      if (!e.isIntersecting) return;
-      io.disconnect();
-      const start = performance.now();
-      const tick = (t: number) => {
-        const p = Math.min(1, (t - start) / 1400);
-        el.textContent = fmt(to * (1 - Math.pow(1 - p, 4)));
-        if (p < 1) raf = requestAnimationFrame(tick);
-      };
-      raf = requestAnimationFrame(tick);
-    }, { threshold: 0.4 });
-    io.observe(el);
-    return () => { io.disconnect(); cancelAnimationFrame(raf); };
-  }, [to, prefix, suffix, decimals, locale]);
-  return <span ref={ref} className="lp-num" />;
-};
-
-const SplitWords: React.FC<{ text: string; delay?: number; className?: string }> = ({ text, delay = 0, className }) => (
-  <>
-    {text.split(' ').map((w, i) => (
-      <React.Fragment key={i}>
-        {i > 0 && ' '}
-        <span className="lp-word">
-          <span className={className} style={{ animationDelay: `${delay + i * 0.06}s` }}>{w}</span>
-        </span>
-      </React.Fragment>
-    ))}
-  </>
-);
-
-/* ------------------------------------------------------------------ data */
-
-const MARQUEE = [
-  'Attendance & shifts', 'Leave & holidays', 'Payroll', 'Payslips',
-  'OKRs & appraisals', 'Assets', 'Projects & tasks', 'Meetings with Google Meet',
-  'Announcements', 'Knowledge base', 'Ask Atlas AI', 'Audit log', 'Role-based access',
+/** The scroll story. The colours are the ones the same pages wear inside Atlas. */
+const STEPS: { id: Formation; title: string; text: string; key?: [string, string][] }[] = [
+  { id: 'today', title: 'Who’s\u00a0in today', text: 'People clock in from the office, from home or on the road. Leave and holidays sit on the same calendar, so nobody has to ask who is away.' },
+  { id: 'org', title: 'Who looks after whom', text: 'One directory and one organisation chart. A request goes to the right person for approval because Atlas knows who reports to whom.' },
+  {
+    id: 'pay', title: 'What everyone takes home', text: 'A payslip shows every line of pay, tax and savings. Each person opens only their own. We check your country’s pay rules with you before the first run.',
+    key: [['#FFFFFF', 'Take-home'], ['#1B2D38', 'Tax'], ['#2F7FBC', 'Savings']],
+  },
+  { id: 'hiring', title: 'Who joins next', text: 'With the Hirewise add-on, people move from applied to joined. Their joining tasks, documents and laptop are waiting on day one.' },
 ];
 
-type RoleKey = 'employee' | 'manager' | 'hr' | 'ceo';
-const ROLES: { key: RoleKey; label: string; who: string; line: string; items: { t: string; s: string; tone: string }[]; stat: [string, string] }[] = [
-  {
-    key: 'employee', label: 'Employee', who: 'Ananya · Singapore',
-    line: 'Clock in, apply for leave, see payslips and goals, without asking HR.',
-    items: [
-      { t: 'Clocked in 09:12', s: 'From the office', tone: 'green' },
-      { t: '3 days of leave', s: 'Sent to Daniel for approval', tone: 'amber' },
-      { t: 'November payslip ready', s: 'Open it or download it', tone: 'saffron' },
-    ],
-    stat: ['14.5', 'days leave left'],
-  },
-  {
-    key: 'manager', label: 'Manager', who: 'Daniel · London',
-    line: 'Approve in one tap, see who is in today, and keep the sprint honest.',
-    items: [
-      { t: '3 leave requests', s: 'No clash with the release week', tone: 'amber' },
-      { t: '7 of 8 in today', s: 'Lucas is working from home', tone: 'green' },
-      { t: 'Appraisal cycle · 62%', s: '5 reviews due Friday', tone: 'violet' },
-    ],
-    stat: ['7 / 8', 'of the team in today'],
-  },
-  {
-    key: 'hr', label: 'HR', who: 'Sofia · Lisbon',
-    line: 'Run payroll, holidays, onboarding and policies from one calm desk.',
-    items: [
-      { t: 'December payroll', s: 'Ready for approval', tone: 'saffron' },
-      { t: '2 joiners on Monday', s: 'Laptops assigned', tone: 'green' },
-      { t: 'Holiday list 2027', s: 'Published to everyone', tone: 'violet' },
-    ],
-    stat: ['2', 'people joining on Monday'],
-  },
-  {
-    key: 'ceo', label: 'CEO', who: 'Maya · New York',
-    line: 'The whole company on one screen: people, projects and risks.',
-    items: [
-      { t: 'Headcount 142', s: '+6 this quarter', tone: 'green' },
-      { t: 'Security audit at risk', s: '2 blockers · due 31 Jan', tone: 'red' },
-      { t: 'Attrition 3.1%', s: 'Down from 4.4%', tone: 'violet' },
-    ],
-    stat: ['2 / 3', 'projects on track'],
-  },
+const ROLES = [
+  { key: 'employee', label: 'Employee', line: 'Your tasks, your hours, your leave and your payslip. No need to ask HR.' },
+  { key: 'manager', label: 'Manager', line: 'Who is in, who is away, and the requests waiting for your answer.' },
+  { key: 'hr', label: 'HR', line: 'Attendance, joiners, leavers, documents and requests for the whole company.' },
+  { key: 'ceo', label: 'CEO', line: 'What needs you, which projects are late, and how the company is doing.' },
+] as const;
+
+const ADDONS = [
+  { name: 'Hirewise', kind: 'Hiring', logo: 'hirewise', text: 'Open roles, candidates, interviews and offers, handed to onboarding when they say yes.' },
+  { name: 'Leadwise', kind: 'CRM', logo: 'leadwise', text: 'Your partnership pipeline and today’s follow-ups, inside Atlas.', url: 'https://leadwise-red.vercel.app/' },
+  { name: 'Recap', kind: 'Meetings', logo: 'recap', text: 'Records Google Meet calls and gives you the transcript, a summary and the action items.', url: 'https://recap-meet.vercel.app/' },
 ];
 
-const AI_Q = 'Who is on leave next week in the design team?';
-const AI_A = ['Two people: Lucas (Monday and Tuesday) and Ananya (Friday).', 'No clash with the 18 Dec release.'];
+const SECURITY = [
+  ['Guarded in the database', 'Each record is protected where it is stored, not just hidden on the screen.'],
+  ['Six roles', 'Super admin, CEO, HR, manager, employee and intern each see what their job needs.'],
+  ['A record of changes', 'Sensitive changes are logged with who, what and when.'],
+  ['Keys stay on the server', 'Keys for connected tools are encrypted and never reach the browser.'],
+  ['Private files', 'Documents open through links that expire.'],
+  ['Decisions stay decided', 'Approved leave can’t be quietly edited afterwards.'],
+];
 
-/* ------------------------------------------------------------------ screen */
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+const wideScreen = () => window.matchMedia('(min-width: 900px)').matches;
 
 export const LandingScreen: React.FC<Props> = ({ navigate, signedIn }) => {
-  const rootRef = useRef<HTMLDivElement>(null);
-  const navRef = useRef<HTMLElement>(null);
-  const heroRef = useRef<HTMLElement>(null);
-  const [role, setRole] = useState<RoleKey>('employee');
-  const [roleLocked, setRoleLocked] = useState(false);
-  const [typed, setTyped] = useState(0);
-  const aiRef = useRef<HTMLDivElement>(null);
+  const stepsRef = useRef<HTMLDivElement>(null);
+  const [scene, setScene] = useState<Formation>('crowd');
+  const [wide, setWide] = useState(wideScreen);
+  const [week, setWeek] = useState([true, true, true, true, true, false, false]);
+  const [role, setRole] = useState<(typeof ROLES)[number]['key']>('employee');
 
-  const go = (path: string) => () => {
-    window.scrollTo({ top: 0 });
-    navigate(path);
-  };
+  const go = (path: string) => () => { window.scrollTo({ top: 0 }); navigate(path); };
   const primary = signedIn ? go('/my-work') : go('/contact');
+  const primaryLabel = signedIn ? 'Open workspace' : 'Request access';
 
-  // Reveal on scroll
+  // The step in the middle of the screen decides where the people stand.
   useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-    const els = root.querySelectorAll<HTMLElement>('[data-reveal]');
+    const steps = stepsRef.current?.querySelectorAll<HTMLElement>('[data-scene]');
+    if (!steps) return;
     const io = new IntersectionObserver((entries) => {
-      entries.forEach((e) => {
-        if (e.isIntersecting) {
-          e.target.classList.add('in');
-          io.unobserve(e.target);
-        }
-      });
-    }, { threshold: 0.12, rootMargin: '0px 0px -8% 0px' });
-    els.forEach((el) => io.observe(el));
-    return () => io.disconnect();
+      const here = entries.find((e) => e.isIntersecting);
+      if (here) setScene((here.target as HTMLElement).dataset.scene as Formation);
+    }, { rootMargin: '-50% 0px -50% 0px' });
+    steps.forEach((s) => io.observe(s));
+    const mq = window.matchMedia('(min-width: 900px)');
+    const onSize = () => setWide(mq.matches);
+    mq.addEventListener('change', onSize);
+    return () => { io.disconnect(); mq.removeEventListener('change', onSize); };
   }, []);
 
-  // Scroll progress + nav state
-  useEffect(() => {
-    const onScroll = () => {
-      const h = document.documentElement;
-      const p = h.scrollTop / Math.max(1, h.scrollHeight - h.clientHeight);
-      rootRef.current?.style.setProperty('--lp-progress', String(p));
-      navRef.current?.classList.toggle('scrolled', h.scrollTop > 24);
-      heroRef.current?.style.setProperty('--lp-scroll', String(Math.min(1, h.scrollTop / 700)));
-    };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+  const focus = React.useMemo<Focus>(() => {
+    if (scene === 'crowd') return wide ? { x: 0.41, y: 0.04, w: 0.86, h: 1.16 } : { x: -0.35, y: 0.42, w: 1.7, h: 0.75 };
+    return wide ? { x: 0.36, y: 0.03, w: 0.63, h: 0.94 } : { x: 0.02, y: 0.34, w: 0.96, h: 0.58 };
+  }, [scene, wide]);
 
-  // Role tabs auto-advance until the visitor picks one
-  useEffect(() => {
-    if (roleLocked) return;
-    const t = window.setInterval(() => {
-      setRole((r) => ROLES[(ROLES.findIndex((x) => x.key === r) + 1) % ROLES.length].key);
-    }, 4200);
-    return () => window.clearInterval(t);
-  }, [roleLocked]);
-
-  // Typewriter for the AI section, started when visible
-  useEffect(() => {
-    const el = aiRef.current;
-    if (!el) return;
-    let timer = 0;
-    const io = new IntersectionObserver(([e]) => {
-      if (!e.isIntersecting) return;
-      io.disconnect();
-      timer = window.setInterval(() => {
-        setTyped((n) => {
-          if (n >= AI_Q.length + 1) { window.clearInterval(timer); return n; }
-          return n + 1;
-        });
-      }, 34);
-    }, { threshold: 0.5 });
-    io.observe(el);
-    return () => { io.disconnect(); window.clearInterval(timer); };
-  }, []);
-
-  const onHeroMove = (e: React.MouseEvent<HTMLElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty('--mx', ((e.clientX - r.left) / r.width - 0.5).toFixed(3));
-    e.currentTarget.style.setProperty('--my', ((e.clientY - r.top) / r.height - 0.5).toFixed(3));
-  };
-  const onSpot = (e: React.MouseEvent<HTMLElement>) => {
-    const card = (e.target as HTMLElement).closest<HTMLElement>('.lp-spot');
-    if (!card) return;
-    const r = card.getBoundingClientRect();
-    card.style.setProperty('--x', `${e.clientX - r.left}px`);
-    card.style.setProperty('--y', `${e.clientY - r.top}px`);
-  };
-
+  const daysOn = week.filter(Boolean).length;
   const active = ROLES.find((r) => r.key === role)!;
-  const today = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
-  const year = new Date().getFullYear();
 
   return (
-    <div className="lp" ref={rootRef}>
-      <div className="lp-progress" aria-hidden />
-
-      {/* NAV */}
-      <header className="lp-nav" ref={navRef}>
-        <div className="lp-nav-inner">
-          <button type="button" className="lp-logo" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="Atlas home">
-            <AtlasLogo size="md" theme="dark" />
-          </button>
-          <nav className="lp-links" aria-label="Sections">
-            <a href="#product">Product</a>
-            <a href="#your-rules">Your rules</a>
-            <a href="#roles">For every role</a>
-            <a href="#add-ons">Add-ons</a>
-            <a href="#security">Security</a>
-          </nav>
-          <div className="lp-nav-cta">
-            {!signedIn && <button type="button" className="lp-btn ghost sm" onClick={go('/login')}>Sign in</button>}
-            <button type="button" className="lp-btn primary sm" onClick={primary}>
-              {signedIn ? 'Open workspace' : 'Request access'} <ArrowRight size={14} />
-            </button>
-          </div>
+    <div className="lp">
+      <header className="lp-nav">
+        <button type="button" className="lp-logo" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="Atlas home"><AtlasLogo size="sm" theme="light" /></button>
+        <nav aria-label="Sections">
+          <a href="#product">Product</a>
+          <a href="#your-rules">Your rules</a>
+          <a href="#roles">Roles</a>
+          <a href="#add-ons">Add-ons</a>
+          <a href="#security">Security</a>
+        </nav>
+        <div className="lp-nav-end">
+          {!signedIn && <button type="button" className="lp-btn plain" onClick={go('/login')}>Sign in</button>}
+          <button type="button" className="lp-btn" onClick={primary}>{primaryLabel}</button>
         </div>
       </header>
 
-      {/* HERO */}
-      <section className="lp-hero" ref={heroRef} onMouseMove={onHeroMove}>
-        <div className="lp-hero-bg" aria-hidden>
-          <span className="orb o1" /><span className="orb o2" /><span className="orb o3" />
-          <span className="lp-grid" />
-          <span className="lp-noise" />
-        </div>
-
-        <div className="lp-hero-copy">
-          <span className="lp-pill">
-            <span className="lp-pill-tag">New</span>
-            Leadwise &amp; Recap add-ons are here
-            <ArrowRight size={13} />
-          </span>
-          <h1 className="lp-h1">
-            <SplitWords text="The people OS" delay={0.1} />
-            <br />
-            <SplitWords text="built for how" delay={0.28} />{' '}
-            <span className="lp-word"><em style={{ animationDelay: '0.46s' }}>you</em></span>{' '}
-            <SplitWords text="work." delay={0.52} />
-          </h1>
-          <p className="lp-lead">
-            Attendance, leave, payroll, appraisals and projects in one calm, fast workspace your whole team will actually open.
-          </p>
-          <div className="lp-cta-row">
-            <button type="button" className="lp-btn primary lg" onClick={primary}>
-              {signedIn ? 'Open your workspace' : 'Request access'} <ArrowRight size={16} />
-            </button>
-            {!signedIn && (
-              <button type="button" className="lp-btn glass lg" onClick={go('/login')}>Sign in</button>
-            )}
-          </div>
-          <div className="lp-hero-meta">
-            <span><Check size={13} /> Your working week</span>
-            <span><Check size={13} /> Your holidays</span>
-            <span><Check size={13} /> Role-based access</span>
-          </div>
-        </div>
-
-        {/* product mock */}
-        <div className="lp-stage" aria-hidden>
-          <div className="lp-app">
-            <div className="lp-app-bar"><i /><i /><i /><span>atlas.app / command-centre</span></div>
-            <div className="lp-app-body">
-              <aside className="lp-app-side">
-                <div className="lp-app-brand" />
-                {['Command Centre', 'My Work', 'Directory', 'Attendance', 'Leave', 'Payroll', 'Performance', 'Projects'].map((t, i) => (
-                  <div key={t} className={`lp-side-item${i === 0 ? ' on' : ''}`}><span />{t}</div>
-                ))}
-              </aside>
-              <div className="lp-app-main">
-                <div className="lp-app-head">
-                  <div><small>{today}</small><b>Good morning, Maya</b></div>
-                  <span className="lp-chip-live"><span className="dot" />Live</span>
-                </div>
-                <div className="lp-kpis">
-                  <div><small>In office today</small><b>118 <em>/ 142</em></b><div className="lp-spark s1" /></div>
-                  <div><small>Payroll · Dec</small><b>Ready</b><div className="lp-spark s2" /></div>
-                  <div><small>Open roles</small><b>9</b><div className="lp-spark s3" /></div>
-                </div>
-                <div className="lp-app-split">
-                  <div className="lp-chart">
-                    <div className="lp-chart-head"><b>Attendance this week</b><small>Mon – Sat</small></div>
-                    <div className="lp-bars">
-                      {[82, 88, 91, 86, 94, 58].map((h, i) => (
-                        <span key={i} style={{ ['--h' as string]: `${h}%`, animationDelay: `${0.9 + i * 0.08}s` } as React.CSSProperties} />
-                      ))}
-                    </div>
-                  </div>
-                  <div className="lp-list">
-                    <b>Needs you</b>
-                    {[
-                      ['DC', 'Daniel · 3 leave approvals', '#2F6FEB'],
-                      ['SR', 'Sofia · Payroll ready', '#0E8C83'],
-                      ['LM', 'Lucas · Offer letter sign-off', '#D4457A'],
-                    ].map(([i, t, c]) => (
-                      <div key={i} className="lp-list-row"><span style={{ background: c }}>{i}</span>{t}</div>
-                    ))}
-                  </div>
+      <main>
+        <div className="lp-map" id="product">
+          <div className={`lp-map-stage on-${scene}`}><PeopleStage formation={scene} focus={focus} /></div>
+          <div className="lp-map-steps" ref={stepsRef}>
+            <section className="lp-step hero" data-scene="crowd">
+              <div>
+                <h1><span>Who’s in, </span><span>who’s off, </span><span>who’s been </span><span>paid.</span></h1>
+                <p>Atlas keeps attendance, leave, pay, documents and projects for your whole team in one place.</p>
+                <div className="lp-actions">
+                  <button type="button" className="lp-btn big" onClick={primary}>{primaryLabel}</button>
+                  {!signedIn && <button type="button" className="lp-btn line big" onClick={go('/login')}>Sign in</button>}
                 </div>
               </div>
-            </div>
-          </div>
-
-          <div className="lp-float f1">
-            <span className="ic green"><Clock3 size={15} /></span>
-            <div><b>Sofia clocked in</b><small>Lisbon · 09:04</small></div>
-          </div>
-          <div className="lp-float f2">
-            <span className="ic saffron"><Banknote size={15} /></span>
-            <div><b>Payslip ready</b><small>December</small></div>
-          </div>
-          <div className="lp-float f3">
-            <span className="ic violet"><Check size={15} /></span>
-            <div><b>Leave approved</b><small>By Daniel, in 4 min</small></div>
-          </div>
-        </div>
-      </section>
-
-      {/* MARQUEE */}
-      <section className="lp-marquee" aria-label="What's inside">
-        <div className="lp-marquee-track">
-          {[...MARQUEE, ...MARQUEE].map((t, i) => (
-            <span key={i}><Sparkles size={12} />{t}</span>
-          ))}
-        </div>
-      </section>
-
-      {/* BENTO */}
-      <section className="lp-section" id="product">
-        <div className="lp-head" data-reveal>
-          <span className="lp-eyebrow">The product</span>
-          <h2>Everything your people need. <em>Nothing</em> they don't.</h2>
-          <p>Eight modules that share one directory, one calendar and one set of permissions — so nothing is typed twice.</p>
-        </div>
-
-        <div className="lp-bento" onMouseMove={onSpot}>
-          <article className="lp-card lp-spot b-att" data-reveal style={{ ['--d' as string]: '0s' } as React.CSSProperties}>
-            <div className="lp-card-ic"><Fingerprint size={18} /></div>
-            <h3>Attendance that just works</h3>
-            <p>Clock in from the office or home and see who's in.</p>
-            <div className="viz-ring">
-              <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" /><circle cx="60" cy="60" r="50" className="v" /></svg>
-              <div><b><Count to={94} suffix="%" /></b><small>present today</small></div>
-            </div>
-          </article>
-
-          <article className="lp-card lp-spot b-pay" data-reveal style={{ ['--d' as string]: '0.08s' } as React.CSSProperties}>
-            <div className="lp-card-ic"><Banknote size={18} /></div>
-            <h3>Payroll people can read</h3>
-            <p>Pay, tax and deductions on one clear payslip. We check your country's pay rules with you first.</p>
-            <div className="viz-slip">
-              <div className="slip-top"><small>December payslip</small><b><Count to={78} suffix="%" /> <small>take-home pay</small></b></div>
-              {[['Basic pay', 68, 'var(--lp-saffron)'], ['Allowances', 32, '#FFB27A'], ['Tax', 16, '#9B87F5'], ['Pension', 6, '#2CC4B8']].map(([l, w, c]) => (
-                <div key={l as string} className="slip-row">
-                  <span>{l}</span>
-                  <i><u style={{ ['--w' as string]: `${w}%`, background: c as string } as React.CSSProperties} /></i>
+            </section>
+            {STEPS.map((s) => (
+              <section className="lp-step" data-scene={s.id} key={s.id}>
+                <div>
+                  <h2>{s.title}</h2>
+                  <p>{s.text}</p>
+                  {s.key && <ul className="lp-key">{s.key.map(([colour, label]) => <li key={label}><i style={{ background: colour }} />{label}</li>)}</ul>}
                 </div>
-              ))}
-            </div>
-          </article>
-
-          <article className="lp-card lp-spot b-leave" data-reveal style={{ ['--d' as string]: '0.16s' } as React.CSSProperties}>
-            <div className="lp-card-ic"><CalendarDays size={18} /></div>
-            <h3>Leave that knows your holidays</h3>
-            <p>Your own holiday list, clash checks and approvals in a tap.</p>
-            <div className="viz-cal">
-              {Array.from({ length: 28 }, (_, i) => {
-                const cls = [24].includes(i) ? 'hol' : [15, 16, 17].includes(i) ? 'lv' : i % 7 === 6 ? 'off' : '';
-                return <span key={i} className={cls} style={{ animationDelay: `${i * 0.02}s` }}>{i + 1}</span>;
-              })}
-              <div className="cal-tag"><span className="hol" />Christmas · 25 Dec</div>
-            </div>
-          </article>
-
-          <article className="lp-card lp-spot b-perf" data-reveal style={{ ['--d' as string]: '0.04s' } as React.CSSProperties}>
-            <div className="lp-card-ic"><Target size={18} /></div>
-            <h3>OKRs & appraisals</h3>
-            <p>Goals that roll up, review cycles that close on time.</p>
-            <div className="viz-okr">
-              {[['Ship payroll v3', 82], ['Hire 6 engineers', 50], ['Security audit', 34]].map(([t, v]) => (
-                <div key={t as string}><span>{t}</span><i><u style={{ ['--w' as string]: `${v}%` } as React.CSSProperties} /></i><b>{v}%</b></div>
-              ))}
-            </div>
-          </article>
-
-          <article className="lp-card lp-spot b-hire" data-reveal style={{ ['--d' as string]: '0.12s' } as React.CSSProperties}>
-            <div className="lp-card-ic"><Briefcase size={18} /></div>
-            <h3>Hiring, with Hirewise</h3>
-            <p>An add-on that takes people from applied to accepted, then hands them to onboarding.</p>
-            <div className="viz-pipe">
-              {[['Applied', 48], ['Screen', 21], ['Interview', 9], ['Offer', 3]].map(([s, n], i) => (
-                <div key={s as string} style={{ ['--i' as string]: i } as React.CSSProperties}><b>{n}</b><small>{s}</small></div>
-              ))}
-            </div>
-          </article>
-
-          <article className="lp-card lp-spot b-proj" data-reveal style={{ ['--d' as string]: '0.2s' } as React.CSSProperties}>
-            <div className="lp-card-ic"><LayoutGrid size={18} /></div>
-            <h3>Projects, tasks & meetings</h3>
-            <p>Work lives next to the people doing it — with health that's computed, not guessed.</p>
-            <div className="viz-tasks">
-              {[['Payroll v3 release', 'done'], ['Appraisal forms', 'doing'], ['Privacy review', 'risk']].map(([t, s]) => (
-                <div key={t} className={`task ${s}`}><span />{t}<em>{s === 'done' ? 'Done' : s === 'doing' ? 'In progress' : 'At risk'}</em></div>
-              ))}
-            </div>
-          </article>
-        </div>
-      </section>
-
-      {/* YOUR RULES */}
-      <section className="lp-fit" id="your-rules">
-        <div className="lp-fit-bg" aria-hidden />
-        <div className="lp-section">
-          <div className="lp-head light" data-reveal>
-            <span className="lp-eyebrow">Your rules</span>
-            <h2>Every company works <em>differently</em>.</h2>
-            <p>So you decide how Atlas works: your days, your holidays, your approvals and who sees what.</p>
-          </div>
-
-          <div className="lp-fit-grid">
-            <div className="lp-icard" data-reveal style={{ ['--d' as string]: '0s' } as React.CSSProperties}>
-              <h3>Your working week</h3>
-              <p>Pick the days you work, even every other Saturday.</p>
-              <div className="week">
-                {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
-                  <span key={i} className={i < 5 ? 'on' : i === 5 ? 'half' : ''} style={{ animationDelay: `${i * 0.07}s` }}>{d}</span>
-                ))}
-              </div>
-            </div>
-            <div className="lp-icard" data-reveal style={{ ['--d' as string]: '0.08s' } as React.CSSProperties}>
-              <h3>Your holidays</h3>
-              <p>Add the days your country and your team take off.</p>
-              <ul className="hols">
-                <li><span>01 Jan</span>New Year’s Day</li>
-                <li><span>01 May</span>Labour Day</li>
-                <li><span>18 Aug</span>Company day</li>
-              </ul>
-            </div>
-            <div className="lp-icard" data-reveal style={{ ['--d' as string]: '0.16s' } as React.CSSProperties}>
-              <h3>Your approvals</h3>
-              <p>Choose who says yes, and in what order.</p>
-              <ol className="steps">
-                {['Team lead', 'Manager', 'HR'].map((t, i) => <li key={t} style={{ animationDelay: `${i * 0.14}s` }}><span>{i + 1}</span>{t}</li>)}
-              </ol>
-            </div>
-            <div className="lp-icard" data-reveal style={{ ['--d' as string]: '0.24s' } as React.CSSProperties}>
-              <h3>Your roles</h3>
-              <p>Everyone sees what their job needs, and nothing more.</p>
-              <div className="role-chips">
-                {['CEO', 'HR', 'Manager', 'Finance', 'Employee', 'Intern'].map((c, i) => (
-                  <span key={c} style={{ animationDelay: `${i * 0.09}s` }}>{c}</span>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ROLES */}
-      <section className="lp-section" id="roles">
-        <div className="lp-head" data-reveal>
-          <span className="lp-eyebrow">For every role</span>
-          <h2>One app. <em>Four</em> very different days.</h2>
-          <p>Everyone sees what they need — and only what they're allowed to.</p>
-        </div>
-
-        <div className="lp-roles" data-reveal>
-          <div className="lp-role-tabs" role="tablist" aria-label="Roles">
-            {ROLES.map((r) => (
-              <button
-                key={r.key}
-                type="button"
-                role="tab"
-                aria-selected={role === r.key}
-                className={role === r.key ? 'on' : ''}
-                onClick={() => { setRole(r.key); setRoleLocked(true); }}
-              >
-                {r.label}
-                {role === r.key && !roleLocked && <span className="lp-role-timer" />}
-              </button>
+              </section>
             ))}
           </div>
-          <div className="lp-role-panel" key={role}>
-            <div className="lp-role-copy">
-              <small>{active.who}</small>
-              <h3>{active.line}</h3>
-              <div className="lp-role-stat"><b>{active.stat[0]}</b><span>{active.stat[1]}</span></div>
-            </div>
-            <div className="lp-role-feed">
-              {active.items.map((it, i) => (
-                <div key={it.t} className={`lp-feed-row t-${it.tone}`} style={{ animationDelay: `${i * 0.09}s` }}>
-                  <span className="bullet" />
-                  <div><b>{it.t}</b><small>{it.s}</small></div>
-                  <ArrowUpRight size={14} />
-                </div>
-              ))}
-            </div>
-          </div>
         </div>
-      </section>
 
-      {/* AI */}
-      <section className="lp-section lp-ai-wrap">
-        <div className="lp-ai" data-reveal ref={aiRef}>
-          <div className="lp-ai-copy">
-            <span className="lp-eyebrow">Ask Atlas</span>
-            <h2>Ask your company <em>anything</em>.</h2>
-            <p>Plain-language questions over the data you're allowed to see. No reports to build, no spreadsheets to merge.</p>
-          </div>
-          <div className="lp-ai-chat">
-            <div className="q">
-              <span className="me">VR</span>
-              <p>{AI_Q.slice(0, typed)}<i className={typed <= AI_Q.length ? 'caret' : 'caret off'} /></p>
-            </div>
-            <div className={`a${typed > AI_Q.length ? ' show' : ''}`}>
-              <span className="bot"><Sparkles size={14} /></span>
+        <section className="lp-block" id="your-rules">
+          <h2>Atlas follows your rules</h2>
+          <div className="lp-rules">
+            <div>
+              <h3>Working week</h3>
               <div>
-                {AI_A.map((l) => <p key={l}>{l}</p>)}
-                <div className="a-chips"><span>Lucas · 2 days</span><span>Ananya · 1 day</span></div>
+                <div className="lp-week" role="group" aria-label="Try it: choose the working days">
+                  {DAYS.map((d, i) => <button key={d} type="button" aria-pressed={week[i]} onClick={() => setWeek(week.map((on, k) => (k === i ? !on : on)))}>{d}</button>)}
+                </div>
+                <p>{daysOn ? `A ${daysOn}-day week. ` : 'Nobody works. '}Every other Saturday works too.</p>
               </div>
             </div>
+            <div><h3>Holidays</h3><p>Add the days your country and your team take off. Attendance and leave count around them.</p></div>
+            <div><h3>Approvals</h3><p>Choose who says yes, and in what order: a team lead first, then a manager, then HR.</p></div>
+            <div><h3>Who sees what</h3><p>Pages a person has no use for are not in their menu, and the records behind them stay closed.</p></div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* ADD-ONS */}
-      <section className="lp-section" id="add-ons">
-        <div className="lp-head" data-reveal>
-          <span className="lp-eyebrow">Premium add-ons</span>
-          <h2>Plug in <em>more</em> when you need it.</h2>
-          <p>Separate products from the same studio, connected securely on the server — your keys never reach the browser.</p>
-        </div>
-        <div className="lp-addons" onMouseMove={onSpot}>
-          <div className="lp-addon lp-spot" data-reveal>
-            <span className="lp-addon-logo"><img src="/add-ons/hirewise-mark.png" alt="" width={44} height={44} /></span>
-            <div>
-              <h3>Hirewise <span>Hiring</span></h3>
-              <p>Open roles, candidates and offers, handed to onboarding when they say yes.</p>
-            </div>
+        <section className="lp-block" id="roles">
+          <h2>The same Atlas, by job</h2>
+          <div className="lp-tabs" role="tablist" aria-label="Roles">
+            {ROLES.map((r) => <button key={r.key} type="button" role="tab" id={`role-${r.key}`} aria-selected={role === r.key} aria-controls="role-panel" onClick={() => setRole(r.key)}>{r.label}</button>)}
           </div>
-          <a className="lp-addon lp-spot" href="https://leadwise-red.vercel.app/" target="_blank" rel="noreferrer" data-reveal>
-            <span className="lp-addon-logo"><img src="/add-ons/leadwise-mark.png" alt="" width={34} height={34} /></span>
-            <div>
-              <h3>Leadwise <span>CRM</span></h3>
-              <p>Your partnership pipeline by stage, with today's follow-ups, right inside Atlas.</p>
-            </div>
-            <ArrowUpRight size={18} className="go" />
-          </a>
-          <a className="lp-addon lp-spot" href="https://recap-meet.vercel.app/" target="_blank" rel="noreferrer" data-reveal style={{ ['--d' as string]: '0.08s' } as React.CSSProperties}>
-            <span className="lp-addon-logo"><img src="/add-ons/recap-mark.png" alt="" width={34} height={34} /></span>
-            <div>
-              <h3>Recap <span>Meetings</span></h3>
-              <p>Record Google Meet calls and get transcripts, summaries and action items.</p>
-            </div>
-            <ArrowUpRight size={18} className="go" />
-          </a>
-        </div>
-      </section>
-
-      {/* SECURITY */}
-      <section className="lp-section" id="security">
-        <div className="lp-head" data-reveal>
-          <span className="lp-eyebrow">Security</span>
-          <h2>Private <em>by default</em>.</h2>
-          <p>Salary slips and medical leave are nobody else's business. Atlas is built that way from the database up.</p>
-        </div>
-        <div className="lp-sec-grid">
-          {[
-            [ShieldCheck, 'Row-level security', 'Every table is guarded in the database itself, not just hidden in the UI.'],
-            [Users, 'Six clear roles', 'Super admin, CEO, HR, manager, employee and intern — each with its own view.'],
-            [ScrollText, 'Audit log', 'Sensitive changes are recorded with who, what and when.'],
-            [KeyRound, 'Secrets stay server-side', 'Integration keys are encrypted and never sent to the browser.'],
-            [FileLock2, 'Private file storage', 'Documents live in locked buckets with signed, short-lived links.'],
-            [ListChecks, 'Immutable decisions', 'Approved leave can’t be quietly edited after the fact.'],
-          ].map(([Icon, t, d], i) => {
-            const I = Icon as typeof ShieldCheck;
-            return (
-              <div key={t as string} className="lp-sec" data-reveal style={{ ['--d' as string]: `${(i % 3) * 0.07}s` } as React.CSSProperties}>
-                <I size={18} />
-                <h3>{t as string}</h3>
-                <p>{d as string}</p>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* CTA */}
-      <section className="lp-cta" data-reveal>
-        <div className="lp-cta-glow" aria-hidden />
-        <h2>Give your team a <em>calmer</em> Monday.</h2>
-        <p>Tell us about your team. Once the agreement is signed, your workspace is ready for your people.</p>
-        <div className="lp-cta-row center">
-          <button type="button" className="lp-btn primary lg" onClick={primary}>
-            {signedIn ? 'Open your workspace' : 'Request access'} <ArrowRight size={16} />
-          </button>
-          {!signedIn && <button type="button" className="lp-btn glass lg" onClick={go('/login')}>Sign in</button>}
-        </div>
-      </section>
-
-      {/* FOOTER */}
-      <footer className="lp-footer">
-        <div className="lp-footer-top">
-          <div className="lp-footer-brand">
-            <AtlasLockup height={60} />
-            <p>The people OS for teams everywhere.</p>
+          <div id="role-panel" role="tabpanel" aria-labelledby={`role-${role}`}>
+            <p className="lp-role-line">{active.line}</p>
+            <figure>
+              <img src={`/landing/${role}.webp`} width={1440} height={900} alt={`What Atlas shows to: ${active.label}`} loading="lazy" />
+              <figcaption>A real screen from Atlas, filled with sample people.</figcaption>
+            </figure>
           </div>
-          <div className="lp-footer-cols">
-            <div>
-              <b>Product</b>
-              <a href="#product">Modules</a>
-              <a href="#your-rules">Your rules</a>
-              <a href="#roles">Roles</a>
-              <a href="#security">Security</a>
-            </div>
-            <div>
-              <b>Family</b>
-              <a href="https://leadwise-red.vercel.app/" target="_blank" rel="noreferrer">Leadwise</a>
-              <a href="https://recap-meet.vercel.app/" target="_blank" rel="noreferrer">Recap</a>
-              <a href={HVT_SITE} target="_blank" rel="noreferrer">By HVT</a>
-            </div>
-            <div>
-              <b>Account</b>
-              {signedIn ? <button type="button" onClick={go('/my-work')}>Open workspace</button> : (
+        </section>
+
+        <section className="lp-block lp-echo">
+          <h2>Or just ask</h2>
+          <div>
+            <p className="q">“Who is on leave next week in the design team?”</p>
+            <p>Atlas Echo answers questions like this in plain words. It reads only what the person asking is already allowed to see.</p>
+          </div>
+        </section>
+
+        <section className="lp-block" id="add-ons">
+          <h2>Add-ons</h2>
+          <div className="lp-addons">
+            {ADDONS.map((a) => {
+              const inside = (
                 <>
-                  <button type="button" onClick={go('/login')}>Sign in</button>
-                  <button type="button" onClick={go('/contact')}>Request access</button>
+                  <img src={`/add-ons/${a.logo}-mark.png`} alt="" width={56} height={56} loading="lazy" />
+                  <h3>{a.name}<span>{a.kind}</span></h3>
+                  <p>{a.text}</p>
+                  {a.url && <span className="lp-visit">Visit {a.name}</span>}
                 </>
-              )}
-            </div>
+              );
+              return a.url ? <a key={a.name} href={a.url} target="_blank" rel="noreferrer">{inside}</a> : <div key={a.name}>{inside}</div>;
+            })}
+          </div>
+        </section>
+
+        <section className="lp-block" id="security">
+          <h2>Private from the start</h2>
+          <dl className="lp-facts">
+            {SECURITY.map(([title, text]) => <div key={title}><dt>{title}</dt><dd>{text}</dd></div>)}
+          </dl>
+        </section>
+      </main>
+
+      <footer className="lp-foot">
+        <div className="lp-foot-ask">
+          <h2>{signedIn ? 'Your workspace is open.' : 'Tell us about your team.'}</h2>
+          <div>
+            {!signedIn && <p>Atlas is used by agreement. Once it is signed, your workspace is ready for your people.</p>}
+            <button type="button" className="lp-btn big" onClick={primary}>{primaryLabel}</button>
           </div>
         </div>
-        <div className="lp-footer-mark" data-reveal>
-          <div className="lp-footer-word" aria-hidden>atlas<span className="dot" /></div>
-          <div className="lp-footer-made">
-            <span>A product by</span>
-            <ByHVT height={40} />
-          </div>
-        </div>
-        <div className="lp-footer-bottom">
-          <span>© {year} Harsh Vardhan Tripathi. All rights reserved.</span>
-          <span className="links">
+        <div className="lp-foot-links">
+          <div className="lp-foot-brand"><AtlasLogo size="md" theme="light" /><ByHVT height={34} /></div>
+          <nav aria-label="Footer">
+            <a href="#product">Product</a>
+            <a href="#your-rules">Your rules</a>
+            <a href="#roles">Roles</a>
+            <a href="#security">Security</a>
+          </nav>
+          <nav aria-label="Other products">
+            <a href="https://leadwise-red.vercel.app/" target="_blank" rel="noreferrer">Leadwise</a>
+            <a href="https://recap-meet.vercel.app/" target="_blank" rel="noreferrer">Recap</a>
+            <a href={HVT_SITE} target="_blank" rel="noreferrer">By HVT</a>
+          </nav>
+          <nav aria-label="Account and legal">
+            {!signedIn && <button type="button" onClick={go('/login')}>Sign in</button>}
             <button type="button" onClick={go('/contact')}>Contact</button>
             <button type="button" onClick={go('/terms')}>Terms of use</button>
-          </span>
+          </nav>
         </div>
+        <p className="lp-foot-legal">© {new Date().getFullYear()} Harsh Vardhan Tripathi. All rights reserved.</p>
       </footer>
     </div>
   );

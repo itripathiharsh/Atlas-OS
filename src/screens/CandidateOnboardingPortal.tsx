@@ -7,7 +7,6 @@ import {
   FileUp,
   Loader2,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
 import { AtlasLogo } from '../components/AtlasLogo';
 import { CandidateProof, onboardingAddonService, SUPABASE_URL } from '../services/onboardingAddonService';
@@ -181,7 +180,7 @@ export const CandidateOnboardingPortal: React.FC<CandidateOnboardingPortalProps>
       <div style={{ maxWidth: 860, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
           <AtlasLogo size="sm" theme="auto" showWordmark />
-          <span className="badge badge-yellow"><Sparkles size={11} /> {invite.org_name} · Pre-Joining Portal</span>
+          <span className="badge badge-yellow">{invite.org_name} · Before you join</span>
         </div>
 
         {/* Stepper */}

@@ -107,8 +107,7 @@ export const ApprovalsScreen: React.FC<ApprovalsScreenProps> = ({ navigate }) =>
     <div>
       <section className="hero-band">
         <div style={{ maxWidth: 1400, margin: '0 auto' }}>
-          <span className="badge badge-yellow"><Inbox size={11} /> Approvals</span>
-          <h1 className="hero-title">{approves ? <>Waiting for your <em>yes or no</em></> : <>Your <em>requests</em></>}</h1>
+          <h1 className="hero-title">Approvals</h1>
           <p className="hero-subtitle">
             {approves
               ? 'Leave, expenses, attendance corrections and overtime from the people you approve for. Your own are under My requests.'

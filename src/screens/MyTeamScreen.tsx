@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Users, Calendar, Clock, Inbox, Loader2, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { organisationService } from '../services/organisationService';
@@ -7,6 +7,8 @@ import { leaveOpsService } from '../services/leaveOpsService';
 import { hrms2026Service, AttendanceLog } from '../services/hrms2026Service';
 import { Person } from '../data/atlasData';
 import { UserAvatar } from '../components/UserAvatar';
+import { PeopleGroupsCard } from '../components/PeopleGroupsCard';
+import { PAWN } from '../lib/pawnColours';
 import { formatDay, getLocalDateString } from '../lib/dateUtils';
 import { WORK_MODE_LABEL } from '../lib/attendance';
 import { leaveName } from '../lib/leaveTypes';
@@ -58,13 +60,23 @@ export const MyTeamScreen: React.FC<MyTeamScreenProps> = ({ navigate }) => {
 
   const dayOff = holiday ? 'Holiday' : isDayOff(getLocalDateString(), week) ? 'Day off' : null;
 
+  const standing = useMemo(() => {
+    const today = getLocalDateString();
+    const inToday = reports.filter((p) => todayAtt.some((a) => a.user_id === p.id)).length;
+    const away = reports.filter((p) => !todayAtt.some((a) => a.user_id === p.id) && teamLeaves.some((l) => l.user_id === p.id && l.status === 'approved' && l.start_date <= today && l.end_date >= today)).length;
+    return [
+      { label: 'In today', count: inToday, colour: PAWN.green },
+      { label: 'On leave', count: away, colour: PAWN.blue },
+      { label: dayOff ?? 'Not in yet', count: reports.length - inToday - away, colour: PAWN.yellow },
+    ];
+  }, [reports, todayAtt, teamLeaves, dayOff]);
+
   return (
     <div>
       <section className="hero-band">
         <div style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
           <div>
-            <span className="badge badge-yellow"><Users size={11} /> My team</span>
-            <h1 className="hero-title">My <em>team</em></h1>
+            <h1 className="hero-title">My team</h1>
             <p className="hero-subtitle">Everyone who reports to you, who is in today, and who is away this month.{holiday ? ` Today is a holiday: ${holiday}.` : ''}</p>
           </div>
           <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate('/approvals')}><Inbox size={14} /> Open approvals</button>
@@ -76,6 +88,8 @@ export const MyTeamScreen: React.FC<MyTeamScreenProps> = ({ navigate }) => {
         {loading ? (
           <div className="atlas-card card-body"><Loader2 size={15} className="animate-spin" /> Loading team…</div>
         ) : (
+          <div className="stack" style={{ gap: 14 }}>
+          <PeopleGroupsCard title="Your team today" sub={`${reports.length} ${reports.length === 1 ? 'person' : 'people'}`} groups={standing} />
           <div className="panel-grid-2">
             <div className="atlas-card card-body stack">
               <h3><Users size={15} /> People ({reports.length})</h3>
@@ -108,6 +122,7 @@ export const MyTeamScreen: React.FC<MyTeamScreenProps> = ({ navigate }) => {
                 </div>
               ))}
             </div>
+          </div>
           </div>
         )}
       </div>
