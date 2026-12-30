@@ -10,7 +10,7 @@ const SECRET_RULES = [
   { id: 'aws-secret-key', name: 'AWS Secret Access Key', regex: /(?<![A-Z0-9])[A-Z0-9]{20}(?![A-Z0-9]).*?[a-zA-Z0-9/+=]{40}/ }
 ];
 
-const IGNORE_DIRS = new Set(['node_modules', '.git', 'dist', 'dist-ssr', '.gemini', 'imp']);
+const IGNORE_DIRS = new Set(['node_modules', '.git', 'dist', 'dist-ssr', 'dist-new-design', '.gemini', 'imp']);
 const IGNORE_FILES = new Set(['.env.example', 'package-lock.json', '.gitleaks.toml']);
 
 let leakedCount = 0;
