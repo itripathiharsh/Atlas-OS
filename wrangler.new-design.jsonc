@@ -1,0 +1,11 @@
+{
+  // The separate copy the team tries the new design on. It has its own database.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "atlas-new-design",
+  "compatibility_date": "2026-06-01",
+  "assets": {
+    "directory": "./dist-new-design",
+    "not_found_handling": "single-page-application"
+  },
+  "workers_dev": true
+}
